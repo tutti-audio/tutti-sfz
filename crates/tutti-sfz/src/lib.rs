@@ -142,7 +142,8 @@
 //!   the filters and `rectify` after the bands, by the laws of sfizz's `lofi` and `rectify`
 //!   effects: `(101 - bitred) 3/4` steps a unit, at least 1 bit, cut to -1 to 1, and a hold of
 //!   `c (a^(b decim) - 1)` seconds in whole frames.
-//! - `ringmod`, `drive`, `driveshape` and the noise targets do nothing.
+//! - `ringmod`, `drive`, `driveshape`, `noise_step` and `noise_tone` do nothing, nor do their
+//!   targets: the site gives them names and no behaviour, and sfizz has none.
 //! - A `varNN` adds, or under `varNN_mod=mult` multiplies, each `varNN_onccX` times its
 //!   controller through `varNN_curveccX`. A `*_mod=mult` modulation multiplies what the target
 //!   and the added modulations come to.
@@ -150,6 +151,28 @@
 //!   toward zero.
 //! - A voice runs [`MAX_FLEX_ENVELOPES`] flex envelopes of [`MAX_FLEX_POINTS`] points and
 //!   [`MAX_LFOS`] LFOs ([`Bank::generators_left_out`]).
+//!
+//! # Readings: generators and noise
+//!
+//! - `*sine`, `*saw`, `*square` and `*triangle` sound at the key's pitch, over -1 to 1.
+//!   `oscillator_phase` is in degrees, and a negative one is drawn for each voice.
+//! - `oscillator_multi` 3 to 9 is the site's unison. A controller's detune is added to
+//!   `oscillator_detune` before each oscillator takes its part of it, as the site has the
+//!   spread (sfizz moves every oscillator by the controller's cents alike).
+//! - With `oscillator_multi=2` and mode 0 the second oscillator, detuned, times
+//!   `oscillator_mod_depth` rings the first; under modes 1 and 2 it moves the first's frequency,
+//!   `f (1 + depth m)`, kept at least 0 (as sfizz, which reads phase modulation as frequency
+//!   modulation). The depth's controllers multiply it (as sfizz), so a depth left at 0 is 0.
+//! - `*noise` is white, uniform over -1 to 1, each side its own (as sfizz).
+//! - `noise_level` adds white noise at that level to whatever the region reads, before the
+//!   lofi stages and the filters; `noise_stereo` gives each side its own. Only a region that
+//!   states `noise_level` has the noise that controllers, envelopes and LFOs move.
+//!   `noise_filter=pink` makes it pink; the other filters have no cutoff to take, and leave it
+//!   white.
+//! - `stop_beats` counts from the note-on, as `delay_beats` does, at the tempo of the note-on,
+//!   and turns the voice off by its `off_mode`.
+//! - Not made: `waveguide`, `sample_dyn_paramN`, and a sample file read as a wavetable
+//!   (`oscillator=on`), which plays as a sample.
 //!
 //! # Readings: turning off
 //!
@@ -179,6 +202,7 @@ mod polyphony;
 mod random;
 mod select;
 mod sinc;
+mod tone;
 mod voice;
 
 pub use bank::{Bank, BankError, InitialController, Origin, SampleSource, SkipReason, Skipped};

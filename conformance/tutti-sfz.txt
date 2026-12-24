@@ -9,7 +9,7 @@ sfz-synth/header/control | synth | | SFZ v2, voice | covered | sounds `<control>
 sfz-synth/header/global | synth | | SFZ v2, voice | covered | sounds `<global>` |
 sfz-synth/header/curve | synth | | SFZ v2, voice | covered | sounds `<curve>` |
 sfz-synth/header/master | synth | | ARIA, voice | covered | sounds `<master>` |
-sfz-synth/header/midi | synth | | ARIA, voice | missing | sounds `<midi>` |
+sfz-synth/header/midi | synth | | ARIA, voice | missing | sounds `<midi>` | neither the site nor sfizz says what one of ARIA's MIDI pre-processors does; the sections are parsed
 sfz-synth/header/sample | synth | | SFZ v2, voice | covered | sounds `<sample>` |
 sfz-synth/opcode/script | synth | | LinuxSampler, voice | missing | sounds `script` |
 sfz-synth/opcode/count | synth | | SFZ v1, voice | covered | sounds `count` |
@@ -54,23 +54,23 @@ sfz-synth/value/offset_mode/samples | synth | | ARIA, voice | covered | sounds `
 sfz-synth/value/offset_mode/percent | synth | | ARIA, voice | covered | sounds `offset_mode=percent` |
 sfz-synth/opcode/sample | synth | | SFZ v1, voice | covered | sounds `sample` |
 sfz-synth/opcode/sample_fadeout | synth | | SFZ v2, voice | covered | sounds `sample_fadeout` |
-sfz-synth/opcode/sample_dyn_paramN | synth | | ARIA, voice | missing | sounds `sample_dyn_paramN` |
-sfz-synth/opcode/sample_dyn_paramN_onccX | synth | | ARIA, voice | missing | sounds `sample_dyn_paramN_onccX` |
+sfz-synth/opcode/sample_dyn_paramN | synth | | ARIA, voice | missing | sounds `sample_dyn_paramN` | the site names a destination for a player's own plugins, and sfizz has none
+sfz-synth/opcode/sample_dyn_paramN_onccX | synth | | ARIA, voice | missing | sounds `sample_dyn_paramN_onccX` | the site names a destination for a player's own plugins, and sfizz has none
 sfz-synth/opcode/sync_beats | synth | | SFZ v1, voice | covered | sounds `sync_beats` |
 sfz-synth/opcode/sync_offset | synth | | SFZ v1, voice | covered | sounds `sync_offset` |
 sfz-synth/opcode/delay_beats | synth | | SFZ v2, voice | covered | sounds `delay_beats` |
 sfz-synth/opcode/delay_beats_onccN | synth | | ARIA, voice | covered | sounds `delay_beats_onccN` |
 sfz-synth/opcode/delay_beats_curveccN | synth | | ARIA, voice | covered | sounds `delay_beats_curveccN` |
 sfz-synth/opcode/delay_beats_random | synth | | ARIA, voice | covered | sounds `delay_beats_random` |
-sfz-synth/opcode/stop_beats | synth | | SFZ v2, voice | missing | sounds `stop_beats` |
+sfz-synth/opcode/stop_beats | synth | | SFZ v2, voice | covered | sounds `stop_beats` |
 sfz-synth/opcode/direction | synth | | SFZ v2, voice | covered | sounds `direction` |
 sfz-synth/value/direction/forward | synth | | SFZ v2, voice | covered | sounds `direction=forward` |
 sfz-synth/value/direction/reverse | synth | | SFZ v2, voice | covered | sounds `direction=reverse` |
 sfz-synth/opcode/reverse_loccN | synth | | SFZ v2, voice | covered | sounds `reverse_loccN` |
 sfz-synth/opcode/reverse_hiccN | synth | | SFZ v2, voice | covered | sounds `reverse_hiccN` |
-sfz-synth/opcode/waveguide | synth | | SFZ v2, voice | missing | sounds `waveguide` |
-sfz-synth/value/waveguide/on | synth | | SFZ v2, voice | missing | sounds `waveguide=on` |
-sfz-synth/value/waveguide/off | synth | | SFZ v2, voice | missing | sounds `waveguide=off` |
+sfz-synth/opcode/waveguide | synth | | SFZ v2, voice | missing | sounds `waveguide` | the site says it is not properly documented, and sfizz has none
+sfz-synth/value/waveguide/on | synth | | SFZ v2, voice | missing | sounds `waveguide=on` | the site says it is not properly documented, and sfizz has none
+sfz-synth/value/waveguide/off | synth | | SFZ v2, voice | missing | sounds `waveguide=off` | the site says it is not properly documented, and sfizz has none
 sfz-synth/directive/define | synth | | SFZ v2, voice | covered | sounds `#define` |
 sfz-synth/opcode/default_path | synth | | SFZ v2, voice | covered | sounds `default_path` |
 sfz-synth/opcode/note_offset | synth | | SFZ v2, voice | covered | sounds `note_offset` |
@@ -355,35 +355,35 @@ sfz-synth/opcode/resonance_smoothccN | synth | | SFZ v2, voice | covered | sound
 sfz-synth/opcode/resonance_stepccN | synth | | SFZ v2, voice | covered | sounds `resonance_stepccN` |
 sfz-synth/opcode/resonance_random | synth | | ARIA, voice | covered | sounds `resonance_random` |
 sfz-synth/opcode/resonance2_random | synth | | ARIA, voice | covered | sounds `resonance2_random` |
-sfz-synth/opcode/noise_filter | synth | | SFZ v2, voice | missing | sounds `noise_filter` |
-sfz-synth/value/noise_filter/on | synth | | SFZ v2, voice | missing | sounds `noise_filter=on` |
-sfz-synth/value/noise_filter/off | synth | | SFZ v2, voice | missing | sounds `noise_filter=off` |
-sfz-synth/value/noise_filter/lpf_1p | synth | | SFZ v2, voice | missing | sounds `noise_filter=lpf_1p` |
-sfz-synth/value/noise_filter/hpf_1p | synth | | SFZ v2, voice | missing | sounds `noise_filter=hpf_1p` |
-sfz-synth/value/noise_filter/bpf_1p | synth | | SFZ v2, voice | missing | sounds `noise_filter=bpf_1p` |
-sfz-synth/value/noise_filter/brf_1p | synth | | SFZ v2, voice | missing | sounds `noise_filter=brf_1p` |
-sfz-synth/value/noise_filter/apf_1p | synth | | SFZ v2, voice | missing | sounds `noise_filter=apf_1p` |
-sfz-synth/value/noise_filter/lpf_2p | synth | | SFZ v2, voice | missing | sounds `noise_filter=lpf_2p` |
-sfz-synth/value/noise_filter/hpf_2p | synth | | SFZ v2, voice | missing | sounds `noise_filter=hpf_2p` |
-sfz-synth/value/noise_filter/bpf_2p | synth | | SFZ v2, voice | missing | sounds `noise_filter=bpf_2p` |
-sfz-synth/value/noise_filter/brf_2p | synth | | SFZ v2, voice | missing | sounds `noise_filter=brf_2p` |
-sfz-synth/value/noise_filter/pkf_2p | synth | | SFZ v2, voice | missing | sounds `noise_filter=pkf_2p` |
-sfz-synth/value/noise_filter/lpf_4p | synth | | SFZ v2, voice | missing | sounds `noise_filter=lpf_4p` |
-sfz-synth/value/noise_filter/hpf_4p | synth | | SFZ v2, voice | missing | sounds `noise_filter=hpf_4p` |
-sfz-synth/value/noise_filter/lpf_6p | synth | | SFZ v2, voice | missing | sounds `noise_filter=lpf_6p` |
-sfz-synth/value/noise_filter/hpf_6p | synth | | SFZ v2, voice | missing | sounds `noise_filter=hpf_6p` |
-sfz-synth/value/noise_filter/comb | synth | | SFZ v2, voice | missing | sounds `noise_filter=comb` |
-sfz-synth/value/noise_filter/pink | synth | | SFZ v2, voice | missing | sounds `noise_filter=pink` |
-sfz-synth/opcode/noise_stereo | synth | | SFZ v2, voice | missing | sounds `noise_stereo` |
-sfz-synth/value/noise_stereo/on | synth | | SFZ v2, voice | missing | sounds `noise_stereo=on` |
-sfz-synth/value/noise_stereo/off | synth | | SFZ v2, voice | missing | sounds `noise_stereo=off` |
-sfz-synth/opcode/noise_level | synth | | SFZ v2, voice | missing | sounds `noise_level` |
-sfz-synth/opcode/noise_level_onccN | synth | | SFZ v2, voice | missing | sounds `noise_level_onccN` |
-sfz-synth/opcode/noise_level_smoothccN | synth | | SFZ v2, voice | missing | sounds `noise_level_smoothccN` |
-sfz-synth/opcode/noise_step | synth | | SFZ v2, voice | missing | sounds `noise_step` |
-sfz-synth/opcode/noise_step_onccN | synth | | SFZ v2, voice | missing | sounds `noise_step_onccN` |
-sfz-synth/opcode/noise_tone | synth | | SFZ v2, voice | missing | sounds `noise_tone` |
-sfz-synth/opcode/noise_tone_onccN | synth | | SFZ v2, voice | missing | sounds `noise_tone_onccN` |
+sfz-synth/opcode/noise_filter | synth | | SFZ v2, voice | covered | sounds `noise_filter` |
+sfz-synth/value/noise_filter/on | synth | | SFZ v2, voice | missing | sounds `noise_filter=on` | it names no response; the noise is left white
+sfz-synth/value/noise_filter/off | synth | | SFZ v2, voice | covered | sounds `noise_filter=off` |
+sfz-synth/value/noise_filter/lpf_1p | synth | | SFZ v2, voice | missing | sounds `noise_filter=lpf_1p` | no opcode states the noise filter's cutoff, and sfizz has no noise filter; the noise is left white
+sfz-synth/value/noise_filter/hpf_1p | synth | | SFZ v2, voice | missing | sounds `noise_filter=hpf_1p` | no opcode states the noise filter's cutoff, and sfizz has no noise filter; the noise is left white
+sfz-synth/value/noise_filter/bpf_1p | synth | | SFZ v2, voice | missing | sounds `noise_filter=bpf_1p` | no opcode states the noise filter's cutoff, and sfizz has no noise filter; the noise is left white
+sfz-synth/value/noise_filter/brf_1p | synth | | SFZ v2, voice | missing | sounds `noise_filter=brf_1p` | no opcode states the noise filter's cutoff, and sfizz has no noise filter; the noise is left white
+sfz-synth/value/noise_filter/apf_1p | synth | | SFZ v2, voice | missing | sounds `noise_filter=apf_1p` | no opcode states the noise filter's cutoff, and sfizz has no noise filter; the noise is left white
+sfz-synth/value/noise_filter/lpf_2p | synth | | SFZ v2, voice | missing | sounds `noise_filter=lpf_2p` | no opcode states the noise filter's cutoff, and sfizz has no noise filter; the noise is left white
+sfz-synth/value/noise_filter/hpf_2p | synth | | SFZ v2, voice | missing | sounds `noise_filter=hpf_2p` | no opcode states the noise filter's cutoff, and sfizz has no noise filter; the noise is left white
+sfz-synth/value/noise_filter/bpf_2p | synth | | SFZ v2, voice | missing | sounds `noise_filter=bpf_2p` | no opcode states the noise filter's cutoff, and sfizz has no noise filter; the noise is left white
+sfz-synth/value/noise_filter/brf_2p | synth | | SFZ v2, voice | missing | sounds `noise_filter=brf_2p` | no opcode states the noise filter's cutoff, and sfizz has no noise filter; the noise is left white
+sfz-synth/value/noise_filter/pkf_2p | synth | | SFZ v2, voice | missing | sounds `noise_filter=pkf_2p` | no opcode states the noise filter's cutoff, and sfizz has no noise filter; the noise is left white
+sfz-synth/value/noise_filter/lpf_4p | synth | | SFZ v2, voice | missing | sounds `noise_filter=lpf_4p` | no opcode states the noise filter's cutoff, and sfizz has no noise filter; the noise is left white
+sfz-synth/value/noise_filter/hpf_4p | synth | | SFZ v2, voice | missing | sounds `noise_filter=hpf_4p` | no opcode states the noise filter's cutoff, and sfizz has no noise filter; the noise is left white
+sfz-synth/value/noise_filter/lpf_6p | synth | | SFZ v2, voice | missing | sounds `noise_filter=lpf_6p` | no opcode states the noise filter's cutoff, and sfizz has no noise filter; the noise is left white
+sfz-synth/value/noise_filter/hpf_6p | synth | | SFZ v2, voice | missing | sounds `noise_filter=hpf_6p` | no opcode states the noise filter's cutoff, and sfizz has no noise filter; the noise is left white
+sfz-synth/value/noise_filter/comb | synth | | SFZ v2, voice | missing | sounds `noise_filter=comb` | no opcode states the noise filter's cutoff, and sfizz has no noise filter; the noise is left white
+sfz-synth/value/noise_filter/pink | synth | | SFZ v2, voice | covered | sounds `noise_filter=pink` |
+sfz-synth/opcode/noise_stereo | synth | | SFZ v2, voice | covered | sounds `noise_stereo` |
+sfz-synth/value/noise_stereo/on | synth | | SFZ v2, voice | covered | sounds `noise_stereo=on` |
+sfz-synth/value/noise_stereo/off | synth | | SFZ v2, voice | covered | sounds `noise_stereo=off` |
+sfz-synth/opcode/noise_level | synth | | SFZ v2, voice | covered | sounds `noise_level` |
+sfz-synth/opcode/noise_level_onccN | synth | | SFZ v2, voice | covered | sounds `noise_level_onccN` |
+sfz-synth/opcode/noise_level_smoothccN | synth | | SFZ v2, voice | covered | sounds `noise_level_smoothccN` |
+sfz-synth/opcode/noise_step | synth | | SFZ v2, voice | missing | sounds `noise_step` | the site gives it a name and no behaviour, and sfizz has none
+sfz-synth/opcode/noise_step_onccN | synth | | SFZ v2, voice | missing | sounds `noise_step_onccN` | the site gives it a name and no behaviour, and sfizz has none
+sfz-synth/opcode/noise_tone | synth | | SFZ v2, voice | missing | sounds `noise_tone` | the site gives it a name and no behaviour, and sfizz has none
+sfz-synth/opcode/noise_tone_onccN | synth | | SFZ v2, voice | missing | sounds `noise_tone_onccN` | the site gives it a name and no behaviour, and sfizz has none
 sfz-synth/opcode/bend_up | synth | | SFZ v1, voice | covered | sounds `bend_up` |
 sfz-synth/opcode/bendup | synth | | SFZ v1, voice | covered | sounds `bendup` |
 sfz-synth/opcode/bend_down | synth | | SFZ v1, voice | covered | sounds `bend_down` |
@@ -625,18 +625,18 @@ sfz-synth/opcode/egN_bitred | synth | | SFZ v2, voice | covered | sounds `egN_bi
 sfz-synth/opcode/egN_bitred_onccX | synth | | SFZ v2, voice | covered | sounds `egN_bitred_onccX` |
 sfz-synth/opcode/egN_rectify | synth | | SFZ v2, voice | covered | sounds `egN_rectify` |
 sfz-synth/opcode/egN_rectify_onccX | synth | | SFZ v2, voice | covered | sounds `egN_rectify_onccX` |
-sfz-synth/opcode/egN_ringmod | synth | | SFZ v2, voice | missing | sounds `egN_ringmod` |
-sfz-synth/opcode/egN_ringmod_onccX | synth | | SFZ v2, voice | missing | sounds `egN_ringmod_onccX` |
-sfz-synth/opcode/egN_noiselevel | synth | | SFZ v2, voice | missing | sounds `egN_noiselevel` |
-sfz-synth/opcode/egN_noiselevel_onccX | synth | | SFZ v2, voice | missing | sounds `egN_noiselevel_onccX` |
-sfz-synth/opcode/egN_noisestep | synth | | SFZ v2, voice | missing | sounds `egN_noisestep` |
-sfz-synth/opcode/egN_noisestep_onccX | synth | | SFZ v2, voice | missing | sounds `egN_noisestep_onccX` |
-sfz-synth/opcode/egN_noisetone | synth | | SFZ v2, voice | missing | sounds `egN_noisetone` |
-sfz-synth/opcode/egN_noisetone_onccX | synth | | SFZ v2, voice | missing | sounds `egN_noisetone_onccX` |
-sfz-synth/opcode/egN_driveshape | synth | | SFZ v2, voice | missing | sounds `egN_driveshape` |
-sfz-synth/opcode/egN_driveshape_onccX | synth | | SFZ v2, voice | missing | sounds `egN_driveshape_onccX` |
-sfz-synth/opcode/egN_sample_dyn_paramX | synth | | ARIA, voice | missing | sounds `egN_sample_dyn_paramX` |
-sfz-synth/opcode/egN_sample_dyn_paramX_onccY | synth | | ARIA, voice | missing | sounds `egN_sample_dyn_paramX_onccY` |
+sfz-synth/opcode/egN_ringmod | synth | | SFZ v2, voice | missing | sounds `egN_ringmod` | the site gives it a name and no behaviour, and sfizz has none
+sfz-synth/opcode/egN_ringmod_onccX | synth | | SFZ v2, voice | missing | sounds `egN_ringmod_onccX` | the site gives it a name and no behaviour, and sfizz has none
+sfz-synth/opcode/egN_noiselevel | synth | | SFZ v2, voice | covered | sounds `egN_noiselevel` |
+sfz-synth/opcode/egN_noiselevel_onccX | synth | | SFZ v2, voice | covered | sounds `egN_noiselevel_onccX` |
+sfz-synth/opcode/egN_noisestep | synth | | SFZ v2, voice | missing | sounds `egN_noisestep` | the site gives it a name and no behaviour, and sfizz has none
+sfz-synth/opcode/egN_noisestep_onccX | synth | | SFZ v2, voice | missing | sounds `egN_noisestep_onccX` | the site gives it a name and no behaviour, and sfizz has none
+sfz-synth/opcode/egN_noisetone | synth | | SFZ v2, voice | missing | sounds `egN_noisetone` | the site gives it a name and no behaviour, and sfizz has none
+sfz-synth/opcode/egN_noisetone_onccX | synth | | SFZ v2, voice | missing | sounds `egN_noisetone_onccX` | the site gives it a name and no behaviour, and sfizz has none
+sfz-synth/opcode/egN_driveshape | synth | | SFZ v2, voice | missing | sounds `egN_driveshape` | the site gives it a name and no behaviour, and sfizz has none
+sfz-synth/opcode/egN_driveshape_onccX | synth | | SFZ v2, voice | missing | sounds `egN_driveshape_onccX` | the site gives it a name and no behaviour, and sfizz has none
+sfz-synth/opcode/egN_sample_dyn_paramX | synth | | ARIA, voice | missing | sounds `egN_sample_dyn_paramX` | the site names a destination for a player's own plugins, and sfizz has none
+sfz-synth/opcode/egN_sample_dyn_paramX_onccY | synth | | ARIA, voice | missing | sounds `egN_sample_dyn_paramX_onccY` | the site names a destination for a player's own plugins, and sfizz has none
 sfz-synth/opcode/amplfo_delay | synth | | SFZ v1, voice | covered | sounds `amplfo_delay` |
 sfz-synth/opcode/amplfo_depth | synth | | SFZ v1, voice | covered | sounds `amplfo_depth` |
 sfz-synth/opcode/amplfo_depthccN | synth | | SFZ v1, voice | covered | sounds `amplfo_depthccN` |
@@ -750,30 +750,30 @@ sfz-synth/opcode/lfoN_bitred | synth | | SFZ v2, voice | covered | sounds `lfoN_
 sfz-synth/opcode/lfoN_bitred_onccX | synth | | SFZ v2, voice | covered | sounds `lfoN_bitred_onccX` |
 sfz-synth/opcode/lfoN_bitred_smoothccX | synth | | SFZ v2, voice | covered | sounds `lfoN_bitred_smoothccX` |
 sfz-synth/opcode/lfoN_bitred_stepccX | synth | | SFZ v2, voice | covered | sounds `lfoN_bitred_stepccX` |
-sfz-synth/opcode/lfoN_noiselevel | synth | | SFZ v2, voice | missing | sounds `lfoN_noiselevel` |
-sfz-synth/opcode/lfoN_noiselevel_onccX | synth | | SFZ v2, voice | missing | sounds `lfoN_noiselevel_onccX` |
-sfz-synth/opcode/lfoN_noiselevel_smoothccX | synth | | SFZ v2, voice | missing | sounds `lfoN_noiselevel_smoothccX` |
-sfz-synth/opcode/lfoN_noiselevel_stepccX | synth | | SFZ v2, voice | missing | sounds `lfoN_noiselevel_stepccX` |
-sfz-synth/opcode/lfoN_noisestep | synth | | SFZ v2, voice | missing | sounds `lfoN_noisestep` |
-sfz-synth/opcode/lfoN_noisestep_onccX | synth | | SFZ v2, voice | missing | sounds `lfoN_noisestep_onccX` |
-sfz-synth/opcode/lfoN_noisestep_smoothccX | synth | | SFZ v2, voice | missing | sounds `lfoN_noisestep_smoothccX` |
-sfz-synth/opcode/lfoN_noisestep_stepccX | synth | | SFZ v2, voice | missing | sounds `lfoN_noisestep_stepccX` |
-sfz-synth/opcode/lfoN_noisetone | synth | | SFZ v2, voice | missing | sounds `lfoN_noisetone` |
-sfz-synth/opcode/lfoN_noisetone_onccX | synth | | SFZ v2, voice | missing | sounds `lfoN_noisetone_onccX` |
-sfz-synth/opcode/lfoN_noisetone_smoothccX | synth | | SFZ v2, voice | missing | sounds `lfoN_noisetone_smoothccX` |
-sfz-synth/opcode/lfoN_noisetone_stepccX | synth | | SFZ v2, voice | missing | sounds `lfoN_noisetone_stepccX` |
-sfz-synth/opcode/lfoN_drive | synth | | SFZ v2, voice | missing | sounds `lfoN_drive` |
-sfz-synth/opcode/lfoN_drive_onccX | synth | | SFZ v2, voice | missing | sounds `lfoN_drive_onccX` |
-sfz-synth/opcode/lfoN_drive_smoothccX | synth | | SFZ v2, voice | missing | sounds `lfoN_drive_smoothccX` |
-sfz-synth/opcode/lfoN_drive_stepccX | synth | | SFZ v2, voice | missing | sounds `lfoN_drive_stepccX` |
+sfz-synth/opcode/lfoN_noiselevel | synth | | SFZ v2, voice | covered | sounds `lfoN_noiselevel` |
+sfz-synth/opcode/lfoN_noiselevel_onccX | synth | | SFZ v2, voice | covered | sounds `lfoN_noiselevel_onccX` |
+sfz-synth/opcode/lfoN_noiselevel_smoothccX | synth | | SFZ v2, voice | covered | sounds `lfoN_noiselevel_smoothccX` |
+sfz-synth/opcode/lfoN_noiselevel_stepccX | synth | | SFZ v2, voice | covered | sounds `lfoN_noiselevel_stepccX` |
+sfz-synth/opcode/lfoN_noisestep | synth | | SFZ v2, voice | missing | sounds `lfoN_noisestep` | the site gives it a name and no behaviour, and sfizz has none
+sfz-synth/opcode/lfoN_noisestep_onccX | synth | | SFZ v2, voice | missing | sounds `lfoN_noisestep_onccX` | the site gives it a name and no behaviour, and sfizz has none
+sfz-synth/opcode/lfoN_noisestep_smoothccX | synth | | SFZ v2, voice | missing | sounds `lfoN_noisestep_smoothccX` | the site gives it a name and no behaviour, and sfizz has none
+sfz-synth/opcode/lfoN_noisestep_stepccX | synth | | SFZ v2, voice | missing | sounds `lfoN_noisestep_stepccX` | the site gives it a name and no behaviour, and sfizz has none
+sfz-synth/opcode/lfoN_noisetone | synth | | SFZ v2, voice | missing | sounds `lfoN_noisetone` | the site gives it a name and no behaviour, and sfizz has none
+sfz-synth/opcode/lfoN_noisetone_onccX | synth | | SFZ v2, voice | missing | sounds `lfoN_noisetone_onccX` | the site gives it a name and no behaviour, and sfizz has none
+sfz-synth/opcode/lfoN_noisetone_smoothccX | synth | | SFZ v2, voice | missing | sounds `lfoN_noisetone_smoothccX` | the site gives it a name and no behaviour, and sfizz has none
+sfz-synth/opcode/lfoN_noisetone_stepccX | synth | | SFZ v2, voice | missing | sounds `lfoN_noisetone_stepccX` | the site gives it a name and no behaviour, and sfizz has none
+sfz-synth/opcode/lfoN_drive | synth | | SFZ v2, voice | missing | sounds `lfoN_drive` | the site gives it a name and no behaviour, and sfizz has none
+sfz-synth/opcode/lfoN_drive_onccX | synth | | SFZ v2, voice | missing | sounds `lfoN_drive_onccX` | the site gives it a name and no behaviour, and sfizz has none
+sfz-synth/opcode/lfoN_drive_smoothccX | synth | | SFZ v2, voice | missing | sounds `lfoN_drive_smoothccX` | the site gives it a name and no behaviour, and sfizz has none
+sfz-synth/opcode/lfoN_drive_stepccX | synth | | SFZ v2, voice | missing | sounds `lfoN_drive_stepccX` | the site gives it a name and no behaviour, and sfizz has none
 sfz-synth/opcode/lfoN_offset | synth | | ARIA, voice | covered | sounds `lfoN_offset` |
 sfz-synth/opcode/lfoN_offsetX | synth | | ARIA, voice | covered | sounds `lfoN_offsetX` |
 sfz-synth/opcode/lfoN_ratio | synth | | ARIA, voice | covered | sounds `lfoN_ratio` |
 sfz-synth/opcode/lfoN_ratioX | synth | | ARIA, voice | covered | sounds `lfoN_ratioX` |
 sfz-synth/opcode/lfoN_scale | synth | | ARIA, voice | covered | sounds `lfoN_scale` |
 sfz-synth/opcode/lfoN_scaleX | synth | | ARIA, voice | covered | sounds `lfoN_scaleX` |
-sfz-synth/opcode/lfoN_sample_dyn_paramX | synth | | ARIA, voice | missing | sounds `lfoN_sample_dyn_paramX` |
-sfz-synth/opcode/lfoN_sample_dyn_paramX_onccY | synth | | ARIA, voice | missing | sounds `lfoN_sample_dyn_paramX_onccY` |
+sfz-synth/opcode/lfoN_sample_dyn_paramX | synth | | ARIA, voice | missing | sounds `lfoN_sample_dyn_paramX` | the site names a destination for a player's own plugins, and sfizz has none
+sfz-synth/opcode/lfoN_sample_dyn_paramX_onccY | synth | | ARIA, voice | missing | sounds `lfoN_sample_dyn_paramX_onccY` | the site names a destination for a player's own plugins, and sfizz has none
 sfz-synth/opcode/curve_index | synth | | ARIA, voice | covered | sounds `curve_index` |
 sfz-synth/opcode/vNNN | synth | | SFZ v2, voice | covered | sounds `vNNN` |
 sfz-synth/opcode/effect1 | synth | | SFZ v1, effect | covered | sounds `effect1` |
@@ -781,19 +781,19 @@ sfz-synth/opcode/effect2 | synth | | SFZ v1, effect | covered | sounds `effect2`
 sfz-synth/opcode/effect3 | synth | | SFZ v2, effect | covered | sounds `effect3` |
 sfz-synth/opcode/effect4 | synth | | SFZ v2, effect | covered | sounds `effect4` |
 sfz-synth/opcode/sample_quality | synth | | SFZ v2, voice | covered | sounds `sample_quality` |
-sfz-synth/opcode/oscillator | synth | | SFZ v2, voice | missing | sounds `oscillator` |
-sfz-synth/value/oscillator/on | synth | | SFZ v2, voice | missing | sounds `oscillator=on` |
-sfz-synth/value/oscillator/off | synth | | SFZ v2, voice | missing | sounds `oscillator=off` |
-sfz-synth/opcode/oscillator_detune | synth | | SFZ v2, voice | missing | sounds `oscillator_detune` |
-sfz-synth/opcode/oscillator_detune_onccN | synth | | SFZ v2, voice | missing | sounds `oscillator_detune_onccN` |
-sfz-synth/opcode/oscillator_mode | synth | | SFZ v2, voice | missing | sounds `oscillator_mode` |
-sfz-synth/opcode/oscillator_mod_depth | synth | | SFZ v2, voice | missing | sounds `oscillator_mod_depth` |
-sfz-synth/opcode/oscillator_mod_depth_onccN | synth | | SFZ v2, voice | missing | sounds `oscillator_mod_depth_onccN` |
-sfz-synth/opcode/oscillator_mod_smoothccN | synth | | SFZ v2, voice | missing | sounds `oscillator_mod_smoothccN` |
-sfz-synth/opcode/oscillator_multi | synth | | SFZ v2, voice | missing | sounds `oscillator_multi` |
-sfz-synth/opcode/oscillator_phase | synth | | SFZ v2, voice | missing | sounds `oscillator_phase` |
-sfz-synth/opcode/oscillator_quality | synth | | SFZ v2, voice | missing | sounds `oscillator_quality` |
-sfz-synth/opcode/oscillator_table_size | synth | | SFZ v2, voice | missing | sounds `oscillator_table_size` |
+sfz-synth/opcode/oscillator | synth | | SFZ v2, voice | missing | sounds `oscillator` | a sample file as a wavetable needs tutti-dsp's wavetable without std: its fft feature takes a std-only FFT
+sfz-synth/value/oscillator/on | synth | | SFZ v2, voice | missing | sounds `oscillator=on` | a sample file as a wavetable needs tutti-dsp's wavetable without std: its fft feature takes a std-only FFT
+sfz-synth/value/oscillator/off | synth | | SFZ v2, voice | missing | sounds `oscillator=off` | a sample file as a wavetable needs tutti-dsp's wavetable without std: its fft feature takes a std-only FFT
+sfz-synth/opcode/oscillator_detune | synth | | SFZ v2, voice | covered | sounds `oscillator_detune` |
+sfz-synth/opcode/oscillator_detune_onccN | synth | | SFZ v2, voice | covered | sounds `oscillator_detune_onccN` |
+sfz-synth/opcode/oscillator_mode | synth | | SFZ v2, voice | covered | sounds `oscillator_mode` |
+sfz-synth/opcode/oscillator_mod_depth | synth | | SFZ v2, voice | covered | sounds `oscillator_mod_depth` |
+sfz-synth/opcode/oscillator_mod_depth_onccN | synth | | SFZ v2, voice | covered | sounds `oscillator_mod_depth_onccN` |
+sfz-synth/opcode/oscillator_mod_smoothccN | synth | | SFZ v2, voice | covered | sounds `oscillator_mod_smoothccN` |
+sfz-synth/opcode/oscillator_multi | synth | | SFZ v2, voice | covered | sounds `oscillator_multi` |
+sfz-synth/opcode/oscillator_phase | synth | | SFZ v2, voice | covered | sounds `oscillator_phase` |
+sfz-synth/opcode/oscillator_quality | synth | | SFZ v2, voice | missing | sounds `oscillator_quality` | it chooses how a wavetable is read: the generators are computed, and a sample wavetable waits on tutti-dsp
+sfz-synth/opcode/oscillator_table_size | synth | | SFZ v2, voice | missing | sounds `oscillator_table_size` | the site says nothing of it, and sfizz does not read it
 # END generated by ci/sfz-rows.py
 sfz-synth/opcode/pitch_keycenter#flac | synth | | opcodes/pitch_keycenter | covered | `sample` takes the root key a FLAC file states |
 sfz-synth/opcode/loop_mode#flac | synth | | opcodes/loop_mode | covered | the loop a FLAC file states plays |

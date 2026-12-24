@@ -3,11 +3,12 @@
 use alloc::borrow::Cow;
 use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
+use tutti_dsp_oscillator::OscillatorWave;
 
 use tutti_buffers::{AnyAudioBuf, I24, PlanesBuf, Sample as _};
 use tutti_sfz_file::{
-    Control, ControllerRange, CurveIndex, DepthSource, PolyphonyLimit, Region, RegionIndex,
-    SampleRef, Sfz, Source, SourceNumber, Text, TriggerKind,
+    Control, ControllerRange, CurveIndex, DepthSource, Generator, PolyphonyLimit, Region,
+    RegionIndex, SampleRef, Sfz, Source, SourceNumber, Text, TriggerKind,
 };
 use tutti_units::{Normalized, SampleRate};
 
@@ -43,7 +44,7 @@ pub enum SkipReason {
     Channels,
     /// The file has no frame, or more than a read position counts (2^32).
     Length,
-    /// The generator (`*sine` and its kin) is not made yet.
+    /// A generator this crate does not make.
     Generator,
 }
 
@@ -146,6 +147,10 @@ pub(crate) enum Sound {
     Sample(usize),
     /// `*silence`.
     Silence,
+    /// `*sine`, `*saw`, `*square` or `*triangle`.
+    Wave(OscillatorWave),
+    /// `*noise`.
+    Noise,
     /// Nothing: it is in [`Bank::skipped`].
     Nothing,
 }
@@ -218,12 +223,21 @@ impl Bank {
                         decoded.len() - 1
                     })
                 })),
-                SampleRef::Generator(tutti_sfz_file::Generator::Silence) => None,
+                SampleRef::Generator(_) => None,
                 SampleRef::None => Some(Err(SkipReason::Missing)),
                 _ => Some(Err(SkipReason::Generator)),
             };
             sounds.push(match found {
-                None => Sound::Silence,
+                None => match region.source {
+                    SampleRef::Generator(Generator::Sine) => Sound::Wave(OscillatorWave::Sine),
+                    SampleRef::Generator(Generator::Saw) => Sound::Wave(OscillatorWave::Saw),
+                    SampleRef::Generator(Generator::Square) => Sound::Wave(OscillatorWave::Square),
+                    SampleRef::Generator(Generator::Triangle) => {
+                        Sound::Wave(OscillatorWave::Triangle)
+                    }
+                    SampleRef::Generator(Generator::Noise) => Sound::Noise,
+                    _ => Sound::Silence,
+                },
                 Some(Ok(sample)) => Sound::Sample(sample),
                 Some(Err(reason)) => {
                     skipped.push(Skipped {

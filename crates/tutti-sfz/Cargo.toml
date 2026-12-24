@@ -25,6 +25,7 @@ thiserror = { workspace = true }
 tutti-aiff = { workspace = true, optional = true }
 tutti-buffers = { workspace = true }
 tutti-dsp-interpolation = { workspace = true }
+tutti-dsp-noise = { workspace = true }
 tutti-dsp-nonlinear = { workspace = true }
 tutti-dsp-oscillator = { workspace = true }
 tutti-dsp-quantization = { workspace = true }

@@ -2,6 +2,7 @@
 
 use tutti_buffers::{Float, I24, Planes, PlanesMut};
 use tutti_dsp_interpolation::{Curvature, Exponent, Law, Modulation, Offset};
+use tutti_dsp_noise::{Noise, NoiseColour};
 use tutti_dsp_nonlinear::rectify;
 use tutti_dsp_quantization::BitCrusherControls;
 use tutti_dsp_sample::{
@@ -11,12 +12,14 @@ use tutti_dsp_sample::{
 use tutti_dsp_synthesis::{Envelope, EnvelopeDesign, EnvelopeStage};
 use tutti_sfz_file::{
     Amount, ControllerRange, End, Envelope as EnvelopeSettings, EnvelopeField, EnvelopeId,
-    FilterSlot, FrequencyDepth, Lfo as LfoSettings, LfoField, LfoId, LoopMode, LoopType, OffMode,
-    OffsetMode, PlayDirection, Region, RegionIndex, Source, SourceNumber,
+    FilterSlot, FilterType, FrequencyDepth, Lfo as LfoSettings, LfoField, LfoId, LoopMode,
+    LoopType, NoiseFilter, OffMode, OffsetMode, PlayDirection, Region, RegionIndex, Source,
+    SourceNumber,
 };
 use tutti_units::{Bipolar, Cents, Db, Hz, Normalized, Real, SampleRate, Samples, Seconds};
 
 use crate::amplitude::{self, Placement};
+use crate::tone::{Hiss, Waves};
 
 use crate::bank::{Bank, Frames, Sample, Sound};
 use crate::filter::{Chain, Controls, Design, MAX_BANDS};
@@ -169,6 +172,17 @@ struct Playing<F: Real> {
     pan_cc: f64,
     primed: bool,
     off: Option<Off>,
+    /// The oscillators of `*sine` and its kin.
+    waves: Option<Waves>,
+    /// The source of `*noise`.
+    noise: Option<Hiss<F>>,
+    /// The noise added to the source (`noise_level`), and its gain this period.
+    hiss: Option<Hiss<F>>,
+    hiss_gain: f64,
+    /// Whether the two sides of the source differ.
+    stereo: bool,
+    /// The frames left before `stop_beats` turns the voice off.
+    stop: Option<u64>,
 }
 
 /// A fade that turns a voice off.
@@ -252,11 +266,14 @@ impl<F: Float + SamplePoint<F>> Voice<F> {
     /// (`loop_mode=one_shot`, `count`, a release trigger) goes on. One still in its delay ends
     /// (`opcodes/delay`).
     pub fn release(&mut self, bank: &Bank) {
-        let Some(playing) = &self.playing else {
+        let rate = self.settings.rate;
+        let Some(playing) = &mut self.playing else {
             return;
         };
-        if !bank.is_one_shot(playing.strike.region) {
-            self.let_go(bank);
+        if !bank.is_one_shot(playing.strike.region)
+            && playing.let_go(bank, &mut self.generators, rate)
+        {
+            self.playing = None;
         }
     }
 
@@ -265,56 +282,12 @@ impl<F: Float + SamplePoint<F>> Voice<F> {
     /// by `off_curve` and `off_shape`; `fast`, the default, fades it as `time` does at the
     /// defaults, over 6 ms. A voice still in its delay ends.
     pub fn turn_off(&mut self, bank: &Bank) {
-        let Some(playing) = &mut self.playing else {
-            return;
-        };
-        let lifecycle = &bank.region(playing.strike.region).lifecycle;
-        let (time, curve, shape) = match lifecycle.off_mode {
-            OffMode::Normal => return self.let_go(bank),
-            OffMode::Time => (
-                lifecycle.off_time.get(),
-                lifecycle.off_curve,
-                lifecycle.off_shape,
-            ),
-            _ => FAST_OFF,
-        };
-        if playing.delay > 0 {
-            self.playing = None;
-            return;
-        }
-        playing.off.get_or_insert(Off {
-            frames: time.max(0.0) * self.settings.rate.get(),
-            done: 0.0,
-            curve,
-            shape,
-        });
-    }
-
-    fn let_go(&mut self, bank: &Bank) {
-        let Some(playing) = &mut self.playing else {
-            return;
-        };
-        if playing.released {
-            return;
-        }
-        if playing.delay > 0 {
-            self.playing = None;
-            return;
-        }
-        playing.released = true;
-        if let Some(reader) = &mut playing.reader {
-            reader.release();
-        }
         let rate = self.settings.rate;
-        playing.ampeg.release(rate);
-        for envelope in [&mut playing.fileg, &mut playing.pitcheg]
-            .into_iter()
-            .flatten()
-        {
-            envelope.release(rate);
-        }
-        for flex in self.generators.flex_mut() {
-            flex.release(bank);
+        let Some(playing) = &mut self.playing else {
+            return;
+        };
+        if playing.turn_off(bank, &mut self.generators, rate) {
+            self.playing = None;
         }
     }
 
@@ -349,9 +322,18 @@ impl<F: Float + SamplePoint<F>> Voice<F> {
 
         let mut at = 0;
         while at < frames {
+            if playing.stop == Some(0) {
+                playing.stop = None;
+                if playing.turn_off(bank, &mut self.generators, self.settings.rate) {
+                    self.playing = None;
+                    return;
+                }
+            }
+            let until = playing.stop.unwrap_or(u64::MAX);
             if playing.delay > 0 {
-                let silent = playing.delay.min((frames - at) as u64);
+                let silent = playing.delay.min((frames - at) as u64).min(until);
                 playing.delay -= silent;
+                playing.stop = playing.stop.map(|left| left - silent);
                 at += silent as usize;
                 continue;
             }
@@ -366,7 +348,9 @@ impl<F: Float + SamplePoint<F>> Voice<F> {
                     self.settings.rate,
                 );
             }
-            let n = (PERIOD - into).min(frames - at);
+            let n = (PERIOD - into)
+                .min(frames - at)
+                .min(usize::try_from(until).unwrap_or(usize::MAX));
             let mut left = [F::ZERO; PERIOD];
             let mut right = [F::ZERO; PERIOD];
             let ended = playing.frames(
@@ -396,6 +380,7 @@ impl<F: Float + SamplePoint<F>> Voice<F> {
                 }
             }
             playing.age += n as u64;
+            playing.stop = playing.stop.map(|left| left - n as u64);
             at += n;
             if ended {
                 self.playing = None;
@@ -436,6 +421,54 @@ fn read<F: Float, S: SamplePoint<F>>(
     right.copy_from_slice(&block[second..second + n]);
 }
 
+impl<F: Float> Playing<F> {
+    /// Releases the key. Returns whether the voice ends at once, as one still in its delay does.
+    fn let_go(&mut self, bank: &Bank, generators: &mut Generators<F>, rate: SampleRate) -> bool {
+        if self.released {
+            return false;
+        }
+        if self.delay > 0 {
+            return true;
+        }
+        self.released = true;
+        if let Some(reader) = &mut self.reader {
+            reader.release();
+        }
+        self.ampeg.release(rate);
+        for envelope in [&mut self.fileg, &mut self.pitcheg].into_iter().flatten() {
+            envelope.release(rate);
+        }
+        for flex in generators.flex_mut() {
+            flex.release(bank);
+        }
+        false
+    }
+
+    /// Turns the voice off by the region's `off_mode`. Returns whether it ends at once.
+    fn turn_off(&mut self, bank: &Bank, generators: &mut Generators<F>, rate: SampleRate) -> bool {
+        let lifecycle = &bank.region(self.strike.region).lifecycle;
+        let (time, curve, shape) = match lifecycle.off_mode {
+            OffMode::Normal => return self.let_go(bank, generators, rate),
+            OffMode::Time => (
+                lifecycle.off_time.get(),
+                lifecycle.off_curve,
+                lifecycle.off_shape,
+            ),
+            _ => FAST_OFF,
+        };
+        if self.delay > 0 {
+            return true;
+        }
+        self.off.get_or_insert(Off {
+            frames: time.max(0.0) * rate.get(),
+            done: 0.0,
+            curve,
+            shape,
+        });
+        false
+    }
+}
+
 impl<F: Float + SamplePoint<F>> Playing<F> {
     fn new<W: World>(
         bank: &Bank,
@@ -453,7 +486,7 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
         }
         let sample = match sound {
             Sound::Sample(n) => Some(bank.sample(n)),
-            Sound::Silence => None,
+            Sound::Silence | Sound::Wave(_) | Sound::Noise => None,
             Sound::Nothing => return None,
         };
         let channel = inputs.world.channel(strike.note.channel);
@@ -510,6 +543,44 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
             waits += (next - now).max(0.0) * 60.0 / song.tempo.get() * rate.get();
         }
         let delay = <f64 as Real>::floor(waits + 0.5) as u64;
+        // `stop_beats` counts from the note-on, as `delay_beats` does.
+        let stop = playback
+            .stop_beats
+            .zip(tempo.filter(|&t| t > 0.0))
+            .map(|(beats, tempo)| {
+                <f64 as Real>::floor(beats.get().max(0.0) * 60.0 / tempo * rate.get() + 0.5) as u64
+            });
+        // The draws that seed this voice's noise and its random phase.
+        let seed = strike.draws.offset.to_bits() ^ strike.draws.pan.to_bits().rotate_left(32);
+        let waves = match sound {
+            Sound::Wave(wave) => {
+                let oscillator = &region.oscillator;
+                let degrees = oscillator.phase.unwrap_or(0.0);
+                let phase = if degrees < 0.0 {
+                    (Noise::<f64>::new(NoiseColour::White, seed).tick() + 1.0) / 2.0
+                } else {
+                    degrees / 360.0
+                };
+                let voices = oscillator.voices.unwrap_or(1);
+                Some(Waves::new(wave, oscillator.mode, voices, phase))
+            }
+            _ => None,
+        };
+        let noise = (sound == Sound::Noise).then(|| Hiss::new(NoiseColour::White, seed, true));
+        // Added noise, from streams other than `*noise`'s own. `noise_filter=pink` colours it;
+        // no opcode states a cutoff for the other filters, so they leave it white.
+        let hiss = region.noise.level.is_some().then(|| {
+            let colour = match region.noise.filter {
+                Some(NoiseFilter::Type(FilterType::Pink)) => NoiseColour::Pink,
+                _ => NoiseColour::White,
+            };
+            Hiss::new(colour, seed.rotate_left(17), region.noise.stereo)
+        });
+        let stereo = match sound {
+            Sound::Sample(n) => bank.sample(n).frames.channels() == 2,
+            Sound::Noise => true,
+            _ => waves.as_ref().is_some_and(Waves::is_stereo),
+        } || (hiss.is_some() && region.noise.stereo);
 
         let mut reader = None;
         let mut end = 0.0;
@@ -700,6 +771,12 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
             pan_cc: 0.0,
             primed: false,
             off: None,
+            waves,
+            noise,
+            hiss,
+            hiss_gain: 0.0,
+            stereo,
+            stop,
         })
     }
 
@@ -945,6 +1022,32 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
         });
         self.rate = <f64 as Real>::exp2((self.pitch + self.bend + pitch + tuning.get()) / 1200.0)
             * self.step;
+        if let Some(waves) = &mut self.waves {
+            let oscillator = &region.oscillator;
+            let key = f64::from(bank.keycenter(strike.region));
+            let hertz = 440.0 * <f64 as Real>::exp2((key - 69.0) / 12.0) * self.rate;
+            let detune = moves.added(oscillator.detune.get(), |a| match a {
+                Amount::OscillatorDetune(c) => Some(c.get()),
+                _ => None,
+            });
+            // The controllers of the depth multiply it (as sfizz).
+            let depth = moves
+                .parts(Which::All, |a| match a {
+                    Amount::OscillatorModDepth(percent) => Some(percent),
+                    _ => None,
+                })
+                .fold(oscillator.mod_depth / 100.0, |depth, (_, x)| {
+                    depth * (x / 100.0)
+                });
+            waves.set(hertz, detune, depth);
+        }
+        if let Some(level) = region.noise.level {
+            let level = moves.added(level.get(), |a| match a {
+                Amount::NoiseLevel(x) => Some(x.get()),
+                _ => None,
+            });
+            self.hiss_gain = <f64 as Real>::powf(10.0, level / 20.0);
+        }
         self.lofi = modulation::lofi(
             moves.added(0.0, |a| match a {
                 Amount::BitReduction(x) => Some(x),
@@ -1146,11 +1249,9 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
         if amplifier.inverted {
             gain = -gain;
         }
-        let stereo =
-            matches!(self.sound, Sound::Sample(n) if bank.sample(n).frames.channels() == 2);
         let matrix = amplitude::matrix(
             amplifier.pan_law,
-            stereo,
+            self.stereo,
             Placement {
                 pan,
                 width,
@@ -1237,16 +1338,23 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
                 done += m;
             }
             ended = reader.is_ended();
+        } else if let Some(waves) = &mut self.waves {
+            waves.fill(left, right, rate);
+        } else if let Some(noise) = &mut self.noise {
+            noise.fill(left, right);
         } else {
             // `*silence` sounds until it is released.
             left.fill(F::ZERO);
             right.fill(F::ZERO);
         }
+        if let Some(hiss) = &mut self.hiss {
+            hiss.add(self.hiss_gain, left, right);
+        }
         if let Some(lofi) = self.lofi {
             generators.crush(&lofi, left, right);
         }
         // A mono source is filtered once and copied to the other side.
-        if matches!(self.sound, Sound::Sample(n) if bank.sample(n).frames.channels() == 2) {
+        if self.stereo {
             self.chain.process(into, PERIOD, left, Some(right));
         } else {
             self.chain.process(into, PERIOD, left, None);

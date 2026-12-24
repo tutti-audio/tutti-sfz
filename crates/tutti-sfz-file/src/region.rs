@@ -475,7 +475,7 @@ pub struct OscillatorSettings {
     pub mode: u8,
     /// `oscillator_multi`; 1 where unset.
     pub voices: Option<u8>,
-    /// `oscillator_phase`: a cycle's fraction, or -1 for a random one.
+    /// `oscillator_phase`, in degrees; a negative one is a random phase.
     pub phase: Option<f64>,
     /// `oscillator_detune`.
     pub detune: Cents,

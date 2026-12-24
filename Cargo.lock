@@ -519,6 +519,7 @@ dependencies = [
  "tutti-aiff",
  "tutti-buffers",
  "tutti-dsp-interpolation",
+ "tutti-dsp-noise",
  "tutti-dsp-nonlinear",
  "tutti-dsp-oscillator",
  "tutti-dsp-quantization",
