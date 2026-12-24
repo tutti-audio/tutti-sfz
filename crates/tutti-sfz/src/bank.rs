@@ -30,9 +30,11 @@ pub trait SampleSource {
     /// The file cannot be had.
     fn sample(&mut self, path: &Text) -> Result<Cow<'_, [u8]>, Self::Error>;
 
-    /// The table that a region with `oscillator=on` plays in place of the file at `path`, or of
-    /// the `<sample>` of that name. `cycle` is the file's first channel, one cycle of the wave; a
-    /// voice reads the table's first waveform. It is asked once for each file.
+    /// The table that a region plays in place of the file at `path`, or of the `<sample>` of
+    /// that name, where it reads the file as a wave: with `oscillator=on`, or with `oscillator`
+    /// unset where the file carries a wavetable editor's chunk. `cycle` is the whole of the
+    /// file's first channel, one cycle of the wave (as sfizz, also where the chunk states a
+    /// shorter cycle); a voice reads the table's first waveform. It is asked once for each file.
     ///
     /// A table takes a power of two samples, band-limited at each octave: the caller resamples
     /// the cycle to one and, with `std`, builds it with `Wavetable::new` of `tutti-dsp-synthesis`
@@ -64,7 +66,7 @@ pub enum SkipReason {
     Length,
     /// A generator this crate does not make.
     Generator,
-    /// `oscillator=on`, and [`SampleSource::wavetable`] gave no table.
+    /// The region reads its file as a wave, and [`SampleSource::wavetable`] gave no table.
     Wavetable,
 }
 
@@ -194,6 +196,8 @@ pub(crate) struct Sample {
     pub(crate) root: Option<u8>,
     /// The first loop the file states.
     pub(crate) looped: Option<FileLoop>,
+    /// Whether a chunk of the file marks it as a wavetable.
+    pub(crate) wavetable: bool,
 }
 
 /// What a region reads.
@@ -207,7 +211,7 @@ pub(crate) enum Sound {
     Wave(OscillatorWave),
     /// `*noise`.
     Noise,
-    /// A table in place of a file, with `oscillator=on`: the file, by number, and its table.
+    /// A table in place of a file read as a wave: the file, by number, and its table.
     Table { sample: usize, table: usize },
     /// Nothing: it is in [`Bank::skipped`].
     Nothing,
@@ -307,7 +311,12 @@ impl Bank {
                     SampleRef::Generator(Generator::Noise) => Sound::Noise,
                     _ => Sound::Silence,
                 },
-                Some(Ok(sample)) if region.oscillator.enabled == Some(true) => {
+                Some(Ok(sample))
+                    if region
+                        .oscillator
+                        .enabled
+                        .unwrap_or(decoded[sample].wavetable) =>
+                {
                     let table = *table_of.entry(sample).or_insert_with(|| {
                         let (SampleRef::File(path) | SampleRef::Embedded(path)) = &region.source
                         else {
@@ -638,12 +647,38 @@ fn plain(audio: AnyAudioBuf) -> Result<Sample, SkipReason> {
         rate,
         root: None,
         looped: None,
+        wavetable: false,
     })
 }
 
-/// The root key and the first loop of a WAV file, where its `smpl` chunk states them.
+/// Whether a WAV file has a chunk by which a wavetable editor marks its files, with as much of
+/// it as sfizz asks for (`extractWavetableInfo` in its `FileMetadata.cpp`): `clm ` of 16 bytes
+/// whose bytes 3 to 6 are the cycle length in decimal, `srge` or else `srgo` of 8, or `uhWT`
+/// of 12. The first chunk of an identifier counts, one past the size the header states too; an
+/// incomplete chunk ends the search.
+#[cfg(any(feature = "decode-wav", feature = "decode-flac"))]
+fn is_wavetable(file: &[u8]) -> bool {
+    let Ok(chunks) = tutti_wav::chunks(file) else {
+        return false;
+    };
+    let chunks: Vec<_> = chunks.map_while(Result::ok).collect();
+    let first = |id: &[u8; 4]| chunks.iter().find(|c| c.id == *id).map(|c| c.contents);
+    let clm = first(b"clm ")
+        .and_then(|c| c.first_chunk::<16>())
+        .and_then(|c| core::str::from_utf8(&c[3..7]).ok())
+        .is_some_and(|length| length.trim_ascii().parse::<u32>().is_ok());
+    let surge = first(b"srge")
+        .or_else(|| first(b"srgo"))
+        .is_some_and(|c| c.len() >= 8);
+    let uhe = first(b"uhWT").is_some_and(|c| c.len() >= 12);
+    clm || surge || uhe
+}
+
+/// What a WAV file states besides its samples: the root key and the first loop of its `smpl`
+/// chunk, and whether it is a wavetable.
 #[cfg(any(feature = "decode-wav", feature = "decode-flac"))]
 fn wav_instrument(sample: &mut Sample, file: &[u8]) {
+    sample.wavetable = is_wavetable(file);
     // A faulty `smpl` chunk leaves the samples good.
     if let Ok(Some(instrument)) = tutti_wav::Instrument::parse(file) {
         sample.root = instrument.base_note;

@@ -2,6 +2,7 @@
 
 use crate::{Disk, RATE, Rig, close};
 use tutti_buffers::{AudioBuf, Interleaved, Planes};
+use tutti_sfz::SkipReason;
 use tutti_units::{Frame, SampleRate};
 
 /// 100 frames of 16-bit mono, frame `i` at `i / 1000` of full scale, near enough.
@@ -68,6 +69,24 @@ fn wav_with_loop() -> Vec<u8> {
     let header = encoder.finish(&mut file);
     file[..header.as_bytes().len()].copy_from_slice(header.as_bytes());
     file
+}
+
+/// A FLAC file made from a WAV file with a wavetable editor's chunk is a wavetable too: the
+/// bank asks for its table.
+///
+/// Spec: sfz-synth/opcode/oscillator
+#[test]
+fn a_flac_file_keeps_the_wavetable_chunk_of_the_file_it_was_made_from() {
+    let mut wav = wav_with_loop();
+    wav.extend_from_slice(b"uhWT\x0C\0\0\0\0\0\0\0\x01\0\0\0\x64\0\0\0");
+    let size = (wav.len() - 8) as u32;
+    wav[4..8].copy_from_slice(&size.to_le_bytes());
+    let file = flac_keeping(&wav, b"riff", b"data", u32::from_le_bytes);
+    // [`Disk`] gives a table for 64 frames only, so this one of 100 frames is left out.
+    let disk = Disk(vec![("x.flac".into(), file)]);
+    let rig = Rig::flat("<region> sample=x.flac", disk);
+    let reasons: Vec<_> = rig.bank.skipped().iter().map(|s| s.reason).collect();
+    assert_eq!(reasons, [SkipReason::Wavetable]);
 }
 
 /// A FLAC file of [`audio`] that keeps the chunks of `original` as `flac

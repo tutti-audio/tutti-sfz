@@ -169,8 +169,12 @@
 //! - A file with `oscillator=on` is one cycle of a wave, played at the key's pitch from the
 //!   table that [`SampleSource::wavetable`] gives for its first channel, as sfizz reads it;
 //!   the loop and offset opcodes of a sample do not move it. The phase, multi, ring and
-//!   modulation readings here hold for it. Unset is `off`: sfizz also reads a file that carries
-//!   a wavetable editor's chunk as `on`, which is not done here.
+//!   modulation readings here hold for it.
+//! - The site states no default for `oscillator`, and unset follows the file (as sfizz): a WAV
+//!   file, or a FLAC file made from one, with a wavetable editor's `clm `, `srge`, `srgo` or
+//!   `uhWT` chunk is `on`, and any other file `off`. RF64 and BW64 files are read for these
+//!   chunks too, which sfizz does not. An AIFF file is not, which sfizz does. A chunk after an
+//!   incomplete one is not found.
 //! - `oscillator_quality` says how a table is read (as sfizz): 0 the sample nearest, 1 a line,
 //!   2 a cubic, each in one mip level, and 3 the cubic in a blend of two levels. The site states
 //!   no default, and unset is 1 (sfizz's). It does not move `*sine` and its kin, which are

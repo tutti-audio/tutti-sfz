@@ -439,6 +439,104 @@ fn a_file_is_a_sample_with_oscillator_off() {
     }
 }
 
+/// `file` with a chunk after its last one, the size in its header made to hold it or left.
+fn with_chunk(mut file: Vec<u8>, id: &[u8; 4], body: &[u8], counted: bool) -> Vec<u8> {
+    file.extend_from_slice(id);
+    file.extend_from_slice(&(body.len() as u32).to_le_bytes());
+    file.extend_from_slice(body);
+    if body.len() % 2 == 1 {
+        file.push(0);
+    }
+    if counted {
+        let size = (file.len() - 8) as u32;
+        file[4..8].copy_from_slice(&size.to_le_bytes());
+    }
+    file
+}
+
+/// [`cycle`]'s file as an RF64 file: the sizes of the file and of its samples in a `ds64`
+/// chunk.
+fn rf64(file: &[u8]) -> Vec<u8> {
+    let data = file.windows(4).position(|w| w == b"data").unwrap();
+    let data_len = u32::from_le_bytes(file[data + 4..data + 8].try_into().unwrap());
+    let mut out = b"RF64\xFF\xFF\xFF\xFFWAVEds64\x1C\0\0\0".to_vec();
+    // The file is 36 bytes longer, of which 8 are not counted.
+    out.extend_from_slice(&(file.len() as u64 + 28).to_le_bytes());
+    out.extend_from_slice(&u64::from(data_len).to_le_bytes());
+    out.extend_from_slice(&[0; 12]);
+    out.extend_from_slice(&file[12..data + 4]);
+    out.extend_from_slice(&[0xFF; 4]);
+    out.extend_from_slice(&file[data + 8..]);
+    out
+}
+
+/// Each wavetable editor's chunk, as long as sfizz asks for.
+const MARKS: [(&[u8; 4], &[u8]); 4] = [
+    (b"clm ", b"<!>2048 01000000"),
+    (b"srge", &[1, 0, 0, 0, 64, 0, 0, 0]),
+    (b"srgo", &[1, 0, 0, 0, 64, 0, 0, 0]),
+    (b"uhWT", &[0, 0, 0, 0, 1, 0, 0, 0, 64, 0, 0, 0]),
+];
+
+/// Whether a region that says `opcodes` plays `file` past its 64 frames, as a wave.
+fn is_a_wave(file: Vec<u8>, opcodes: &str) -> bool {
+    let text = format!("<region> sample=t.wav oscillator_quality=2 {opcodes}");
+    let mut rig = Rig::flat(&text, Disk(vec![("t.wav".into(), file)]));
+    let on = rig.on(69);
+    let mut voice = rig.voice(&on);
+    let left = rig.render_all(&mut voice, 2048, 0.0).0.swap_remove(0);
+    if left[100..].iter().all(|&x| x == 0.0) {
+        return false;
+    }
+    near_table(&left, 1.0, |n| sine(440.0, n));
+    true
+}
+
+/// With `oscillator` unset, a file with a wavetable editor's chunk is a wave, and
+/// `oscillator=off` still plays it as a sample.
+///
+/// Spec: sfz-synth/opcode/oscillator
+#[test]
+fn a_file_with_a_wavetable_chunk_is_a_wave() {
+    let plain = cycle().0.remove(0).1;
+    assert!(!is_a_wave(plain.clone(), ""));
+    for (id, body) in MARKS {
+        let name = id.escape_ascii();
+        let marked = with_chunk(plain.clone(), id, body, true);
+        assert!(is_a_wave(marked.clone(), ""), "{name}");
+        assert!(!is_a_wave(marked, "oscillator=off"), "{name}");
+        // A program that appends a chunk can leave the header's size as it was.
+        let appended = with_chunk(plain.clone(), id, body, false);
+        assert!(is_a_wave(appended, ""), "{name} past the end");
+        assert!(
+            is_a_wave(with_chunk(rf64(&plain), id, body, false), ""),
+            "{name} in RF64"
+        );
+    }
+}
+
+/// A chunk that is too short, or a `clm ` with no cycle length, marks nothing, and nor does a
+/// chunk that the file ends within.
+///
+/// Spec: sfz-synth/opcode/oscillator
+#[test]
+fn a_faulty_wavetable_chunk_marks_nothing() {
+    let plain = cycle().0.remove(0).1;
+    for (id, body) in MARKS {
+        let name = id.escape_ascii();
+        let short = with_chunk(plain.clone(), id, &body[..body.len() - 1], true);
+        assert!(!is_a_wave(short, ""), "{name} short");
+        let mut cut = with_chunk(plain.clone(), id, &[body, &[0; 4]].concat(), true);
+        cut.truncate(cut.len() - 2);
+        assert!(!is_a_wave(cut, ""), "{name} cut");
+    }
+    let wordless = with_chunk(plain.clone(), b"clm ", b"<!>wave 01000000", true);
+    assert!(!is_a_wave(wordless, ""));
+    // A `srge` chunk is read in place of a `srgo` chunk, even a faulty one.
+    let both = with_chunk(plain, b"srge", &[0; 4], true);
+    assert!(!is_a_wave(with_chunk(both, b"srgo", MARKS[2].1, true), ""));
+}
+
 /// The unison, ring and frequency modulation of the generators are a table's too.
 #[test]
 fn a_table_takes_the_oscillator_opcodes() {
