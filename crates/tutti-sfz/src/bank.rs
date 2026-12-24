@@ -651,18 +651,20 @@ fn plain(audio: AnyAudioBuf) -> Result<Sample, SkipReason> {
     })
 }
 
-/// Whether a WAV file has a chunk by which a wavetable editor marks its files, with as much of
-/// it as sfizz asks for (`extractWavetableInfo` in its `FileMetadata.cpp`): `clm ` of 16 bytes
-/// whose bytes 3 to 6 are the cycle length in decimal, `srge` or else `srgo` of 8, or `uhWT`
-/// of 12. The first chunk of an identifier counts, one past the size the header states too; an
-/// incomplete chunk ends the search.
-#[cfg(any(feature = "decode-wav", feature = "decode-flac"))]
-fn is_wavetable(file: &[u8]) -> bool {
-    let Ok(chunks) = tutti_wav::chunks(file) else {
-        return false;
-    };
-    let chunks: Vec<_> = chunks.map_while(Result::ok).collect();
-    let first = |id: &[u8; 4]| chunks.iter().find(|c| c.id == *id).map(|c| c.contents);
+/// Whether `chunks`, a file's in its order, have one by which a wavetable editor marks its
+/// files, with as much of it as sfizz asks for (`extractClmWavetable`, `extractSurgeWavetable`
+/// and `extractUheWavetable` in its `FileMetadata.cpp`): `clm ` of 16 bytes whose bytes 3 to 6
+/// are the cycle length in decimal, `srge` or else `srgo` of 8, or `uhWT` of 12. The first
+/// chunk of an identifier counts. sfizz asks the same of a WAV and of an AIFF file: the byte
+/// order of the container is that of the chunks' sizes, and the editor's own numbers are
+/// little-endian in both, none of which decides the mark.
+#[cfg(any(
+    feature = "decode-wav",
+    feature = "decode-aiff",
+    feature = "decode-flac"
+))]
+fn has_wavetable_mark(chunks: &[([u8; 4], &[u8])]) -> bool {
+    let first = |id: &[u8; 4]| chunks.iter().find(|c| c.0 == *id).map(|c| c.1);
     let clm = first(b"clm ")
         .and_then(|c| c.first_chunk::<16>())
         .and_then(|c| core::str::from_utf8(&c[3..7]).ok())
@@ -674,11 +676,39 @@ fn is_wavetable(file: &[u8]) -> bool {
     clm || surge || uhe
 }
 
+/// Whether a WAV file is marked as a wavetable ([`has_wavetable_mark`]), a chunk past the size
+/// the header states counting too; an incomplete chunk ends the search.
+#[cfg(any(feature = "decode-wav", feature = "decode-flac"))]
+fn is_wav_wavetable(file: &[u8]) -> bool {
+    let Ok(chunks) = tutti_wav::chunks(file) else {
+        return false;
+    };
+    let chunks: Vec<_> = chunks
+        .map_while(Result::ok)
+        .map(|c| (c.id, c.contents))
+        .collect();
+    has_wavetable_mark(&chunks)
+}
+
+/// Whether an AIFF or AIFF-C file is marked as a wavetable, its chunks read as
+/// [`is_wav_wavetable`] reads a WAV file's.
+#[cfg(feature = "decode-aiff")]
+fn is_aiff_wavetable(file: &[u8]) -> bool {
+    let Ok(chunks) = tutti_aiff::chunks(file) else {
+        return false;
+    };
+    let chunks: Vec<_> = chunks
+        .map_while(Result::ok)
+        .map(|c| (c.id, c.contents))
+        .collect();
+    has_wavetable_mark(&chunks)
+}
+
 /// What a WAV file states besides its samples: the root key and the first loop of its `smpl`
 /// chunk, and whether it is a wavetable.
 #[cfg(any(feature = "decode-wav", feature = "decode-flac"))]
 fn wav_instrument(sample: &mut Sample, file: &[u8]) {
-    sample.wavetable = is_wavetable(file);
+    sample.wavetable = is_wav_wavetable(file);
     // A faulty `smpl` chunk leaves the samples good.
     if let Ok(Some(instrument)) = tutti_wav::Instrument::parse(file) {
         sample.root = instrument.base_note;
@@ -712,6 +742,7 @@ fn decode_wav(file: &[u8]) -> Result<Sample, SkipReason> {
 fn decode_aiff(file: &[u8]) -> Result<Sample, SkipReason> {
     let mut sample = plain(tutti_aiff::decode(file).map_err(|_| SkipReason::Decode)?)?;
     aiff_instrument(&mut sample, file);
+    sample.wavetable = is_aiff_wavetable(file);
     Ok(sample)
 }
 

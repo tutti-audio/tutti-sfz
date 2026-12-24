@@ -89,6 +89,29 @@ fn a_flac_file_keeps_the_wavetable_chunk_of_the_file_it_was_made_from() {
     assert_eq!(reasons, [SkipReason::Wavetable]);
 }
 
+/// A FLAC file made from an AIFF file with a wavetable editor's chunk is not one, as sfizz reads
+/// only the `riff` blocks of a FLAC file (`openFlac`): the bank takes it as a sample.
+#[test]
+fn a_flac_file_made_from_an_aiff_file_is_a_sample() {
+    let mut aiff = aiff_with_loop();
+    aiff.extend_from_slice(b"uhWT\0\0\0\x0C\0\0\0\0\x01\0\0\0\x64\0\0\0");
+    let size = (aiff.len() - 8) as u32;
+    aiff[4..8].copy_from_slice(&size.to_be_bytes());
+    let skipped = |name: &str, file: Vec<u8>| {
+        let text = format!("<region> sample={name}");
+        let rig = Rig::flat(&text, Disk(vec![(name.into(), file)]));
+        rig.bank
+            .skipped()
+            .iter()
+            .map(|s| s.reason)
+            .collect::<Vec<_>>()
+    };
+    // The AIFF file itself is marked: [`Disk`] has no table of its 100 frames.
+    assert_eq!(skipped("x.aif", aiff.clone()), [SkipReason::Wavetable]);
+    let file = flac_keeping(&aiff, b"aiff", b"SSND", u32::from_be_bytes);
+    assert_eq!(skipped("x.flac", file), []);
+}
+
 /// A FLAC file of [`audio`] that keeps the chunks of `original` as `flac
 /// --keep-foreign-metadata` does: APPLICATION blocks (RFC 9639 §8.4) of identifier `id`, the
 /// first with the 12 bytes the file starts with and each other with one chunk, that of the

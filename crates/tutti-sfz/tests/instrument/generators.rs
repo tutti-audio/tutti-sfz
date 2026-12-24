@@ -6,10 +6,11 @@ use std::borrow::Cow;
 use std::sync::{Arc, Weak};
 
 use assert_no_alloc::assert_no_alloc;
+use tutti_buffers::AudioBuf;
 use tutti_dsp_synthesis::{TableSize, Wavetable};
 use tutti_sfz::{Bank, Inputs, SampleSource, Selector, SkipReason, Transport};
 use tutti_sfz_file::Text;
-use tutti_units::{Beat, Bpm};
+use tutti_units::{Beat, Bpm, SampleRate};
 
 use crate::{Disk, NoSample, RATE, Rig, close, parse, strikes, unity, wav};
 
@@ -470,6 +471,36 @@ fn rf64(file: &[u8]) -> Vec<u8> {
     out
 }
 
+/// `file`, an AIFF file, with a chunk after its last one, the size in its header made to hold it
+/// or left.
+fn with_aiff_chunk(mut file: Vec<u8>, id: &[u8; 4], body: &[u8], counted: bool) -> Vec<u8> {
+    file.extend_from_slice(id);
+    file.extend_from_slice(&(body.len() as u32).to_be_bytes());
+    file.extend_from_slice(body);
+    if body.len() % 2 == 1 {
+        file.push(0);
+    }
+    if counted {
+        let size = (file.len() - 8) as u32;
+        file[4..8].copy_from_slice(&size.to_be_bytes());
+    }
+    file
+}
+
+/// [`cycle`]'s wave as an AIFF file of 32-bit integers and as an AIFF-C file of 32-bit floats.
+fn aiff_cycles() -> [Vec<u8>; 2] {
+    let sine: Vec<f64> = (0..64).map(|i| (TAU * f64::from(i) / 64.0).sin()).collect();
+    let rate = SampleRate::new(f64::from(RATE)).unwrap();
+    let ints: Vec<i32> = sine.iter().map(|x| (x * 2_147_483_647.0) as i32).collect();
+    let floats: Vec<f32> = sine.iter().map(|&x| x as f32).collect();
+    let files = [
+        tutti_aiff::encode(&AudioBuf::from_mono(rate, &ints)).unwrap(),
+        tutti_aiff::encode(&AudioBuf::from_mono(rate, &floats)).unwrap(),
+    ];
+    assert_eq!([&files[0][8..12], &files[1][8..12]], [b"AIFF", b"AIFC"]);
+    files
+}
+
 /// Each wavetable editor's chunk, as long as sfizz asks for.
 const MARKS: [(&[u8; 4], &[u8]); 4] = [
     (b"clm ", b"<!>2048 01000000"),
@@ -512,6 +543,28 @@ fn a_file_with_a_wavetable_chunk_is_a_wave() {
             is_a_wave(with_chunk(rf64(&plain), id, body, false), ""),
             "{name} in RF64"
         );
+    }
+}
+
+/// An AIFF or AIFF-C file with a wavetable editor's chunk is a wave too, the editor's bytes as
+/// in a WAV file (sfizz's `openAiff`).
+///
+/// Spec: sfz-synth/opcode/oscillator
+#[test]
+fn an_aiff_file_with_a_wavetable_chunk_is_a_wave() {
+    for plain in aiff_cycles() {
+        let form = plain[8..12].escape_ascii().to_string();
+        assert!(!is_a_wave(plain.clone(), ""), "{form}");
+        for (id, body) in MARKS {
+            let name = format!("{form} {}", id.escape_ascii());
+            let marked = with_aiff_chunk(plain.clone(), id, body, true);
+            assert!(is_a_wave(marked.clone(), ""), "{name}");
+            assert!(!is_a_wave(marked, "oscillator=off"), "{name}");
+            let appended = with_aiff_chunk(plain.clone(), id, body, false);
+            assert!(is_a_wave(appended, ""), "{name} past the end");
+            let short = with_aiff_chunk(plain.clone(), id, &body[..body.len() - 1], true);
+            assert!(!is_a_wave(short, ""), "{name} short");
+        }
     }
 }
 
