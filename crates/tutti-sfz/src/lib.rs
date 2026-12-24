@@ -126,7 +126,8 @@
 //! - `_delay` starts the cycle late and gives nothing before it, `_fade` is a line from nothing,
 //!   `lfoN_count` cycles after which the LFO is at 0; these and `_phase` are read at the
 //!   note-on. A frequency is kept within 0 and 100 Hz (as sfizz). `lfoN_smooth` is a one-pole
-//!   of that time in seconds, moved once a period. No LFO runs on between notes.
+//!   of that many milliseconds, moved once a period, as `smoothccN` is (sfizz does not read
+//!   it). No LFO runs on between notes.
 //! - `lfoN_freq_lfoX` from a lower numbered LFO moves a higher one in the same period, from a
 //!   higher one a lower one in the next.
 //! - `_depth_lfoX` scales LFO X's effect, 100 leaving it as it is, several multiplying;

@@ -467,7 +467,9 @@ pub struct Lfo {
     pub step_count: Option<u32>,
     /// `lfoN_stepX`.
     pub steps: Vec<(u32, Bipolar)>,
-    /// `lfoN_smooth`.
+    /// `lfoN_smooth`, stated in milliseconds. The site gives no unit and sfizz does not read
+    /// the opcode: it is read as `smoothccN` is, which the site and sfizz both give in
+    /// milliseconds.
     pub smooth: Seconds,
 }
 

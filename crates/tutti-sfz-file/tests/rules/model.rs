@@ -3,10 +3,10 @@
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_sfz_file::{
     Amount, Bus, Combine, CurveIndex, DepthSource, EffectKind, End, EnvelopeId, FilterSlot,
-    FilterType, FrequencyDepth, Generator, Keycenter, LegatoPriority, LoopMode, OffMode,
+    FilterType, FrequencyDepth, Generator, Keycenter, LegatoPriority, LfoField, LoopMode, OffMode,
     PolyphonyScope, Region, SampleRef, Source, SourceNumber, Text, TriggerKind,
 };
-use tutti_units::{Bpm, Cents, Hz, Samples, Semitones};
+use tutti_units::{Bpm, Cents, Hz, Samples, Seconds, Semitones};
 
 use super::read;
 
@@ -478,4 +478,25 @@ fn a_band_width_is_in_octaves() {
         panic!("{:?}", sfz.effects()[0].kind);
     };
     assert_eq!(band.bandwidth.to_semitones(), Semitones::new(18.0));
+}
+
+/// `lfoN_smooth` is in milliseconds, as `smoothccN` is (the site and sfizz give that in
+/// milliseconds; neither gives `lfoN_smooth` a unit of its own).
+///
+/// Spec: sfz/opcode/lfoN_smooth, sfz/opcode/lfoN_smooth_onccX
+#[test]
+fn an_lfo_smoothing_is_in_milliseconds() {
+    let sfz = read("<region> sample=a lfo1_smooth=25 lfo1_smooth_oncc1=40 lfo1_smooth_stepcc1=8");
+    let region = &sfz.regions()[0];
+    assert_eq!(region.lfos.assigned[0].1.smooth, Seconds::new(0.025));
+    let moved = region
+        .modulations
+        .iter()
+        .find(|m| matches!(m.amount, Amount::Lfo(_, LfoField::Smooth(_))))
+        .unwrap();
+    assert!(matches!(
+        moved.amount,
+        Amount::Lfo(_, LfoField::Smooth(s)) if s == Seconds::new(0.04)
+    ));
+    assert_eq!(moved.step, Some(0.008));
 }

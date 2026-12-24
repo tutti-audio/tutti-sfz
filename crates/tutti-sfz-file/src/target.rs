@@ -58,6 +58,8 @@ impl Target {
                 | Amount::Lfo(_, LfoField::Step(..))
                 | Amount::Envelope(_, EnvelopeField::Start(_) | EnvelopeField::Sustain(_)),
             ) => 0.01,
+            // Stated in milliseconds, kept in seconds.
+            Some(Amount::Lfo(_, LfoField::Smooth(_))) => 0.001,
             _ => 1.0,
         }
     }
@@ -141,7 +143,7 @@ impl Target {
             "lfoN_phase" => Amount::Lfo(self.lfo(), LfoField::Phase(x)),
             "lfoN_wave" => Amount::Lfo(self.lfo(), LfoField::Wave(x)),
             "lfoN_stepN" => Amount::Lfo(self.lfo(), LfoField::Step(self.number(1), part)),
-            "lfoN_smooth" => Amount::Lfo(self.lfo(), LfoField::Smooth(time)),
+            "lfoN_smooth" => Amount::Lfo(self.lfo(), LfoField::Smooth(Seconds::new(x / 1000.0))),
             "lfoN_depth" => Amount::Lfo(self.lfo(), LfoField::Depth(x)),
             "lfoN_depthadd" => Amount::Lfo(self.lfo(), LfoField::DepthAdd(x)),
             name => {

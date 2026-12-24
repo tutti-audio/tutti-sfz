@@ -300,7 +300,7 @@ lfoN_wave       | int    | wave(s, $1, 1).wave = $x
 lfoN_waveX      | int    | wave(s, $1, $2).wave = $x
 lfoN_steps      | count  | lfo(s, $1).step_count = Some($x)
 lfoN_stepX      | sig    | lfo(s, $1).steps.push(($2, $x))
-lfoN_smooth     | s      | lfo(s, $1).smooth = $x
+lfoN_smooth     | ms     | lfo(s, $1).smooth = $x
 lfoN_offset     | f      | wave(s, $1, 1).offset = $x
 lfoN_offsetX    | f      | wave(s, $1, $2).offset = $x
 lfoN_ratio      | f      | wave(s, $1, 1).ratio = $x
@@ -506,7 +506,7 @@ tdfir_wet       | pct    | convolution(s).wet = Some($x)
 @lfoN_phase     | f     | Amount::Lfo(LfoId::Assigned($1), LfoField::Phase($x))
 @lfoN_wave      | f     | Amount::Lfo(LfoId::Assigned($1), LfoField::Wave($x))
 @lfoN_stepX     | sig   | Amount::Lfo(LfoId::Assigned($1), LfoField::Step($2, $x))
-@lfoN_smooth    | s     | Amount::Lfo(LfoId::Assigned($1), LfoField::Smooth($x))
+@lfoN_smooth    | ms    | Amount::Lfo(LfoId::Assigned($1), LfoField::Smooth($x))
 @egN_timeX      | s     | Amount::Envelope(EnvelopeId::Flex($1), EnvelopeField::Time($2, $x))
 @egN_levelX     | bip   | Amount::Envelope(EnvelopeId::Flex($1), EnvelopeField::Level($2, $x))
 # Parameters of effects

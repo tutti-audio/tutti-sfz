@@ -4825,20 +4825,20 @@ fn names_modulation() {
         ("<region> sample=a.wav", "<region> sample=a.wav lfo2_smooth=0", |s| {
             lfo(s, 2).smooth = Seconds::new(0.0);
         }),
-        ("<region> sample=a.wav", "<region> sample=a.wav lfo2_smooth=1.5", |s| {
-            lfo(s, 2).smooth = Seconds::new(1.5);
+        ("<region> sample=a.wav", "<region> sample=a.wav lfo2_smooth=5", |s| {
+            lfo(s, 2).smooth = Seconds::new(0.005);
         }),
-        ("<region> sample=a.wav", "<region> sample=a.wav lfo2_smooth=100", |s| {
-            lfo(s, 2).smooth = Seconds::new(100.0);
+        ("<region> sample=a.wav", "<region> sample=a.wav lfo2_smooth=1000", |s| {
+            lfo(s, 2).smooth = Seconds::new(1.0);
         }),
         ("<region> sample=a.wav", "<region> sample=a.wav lfo2_smooth_oncc3=0", |s| {
             push(s, Source::Controller(SourceNumber::new(3)), Amount::Lfo(LfoId::Assigned(2), LfoField::Smooth(Seconds::new(0.0))));
         }),
-        ("<region> sample=a.wav", "<region> sample=a.wav lfo2_smooth_oncc3=1.5", |s| {
-            push(s, Source::Controller(SourceNumber::new(3)), Amount::Lfo(LfoId::Assigned(2), LfoField::Smooth(Seconds::new(1.5))));
+        ("<region> sample=a.wav", "<region> sample=a.wav lfo2_smooth_oncc3=5", |s| {
+            push(s, Source::Controller(SourceNumber::new(3)), Amount::Lfo(LfoId::Assigned(2), LfoField::Smooth(Seconds::new(0.005))));
         }),
-        ("<region> sample=a.wav", "<region> sample=a.wav lfo2_smooth_oncc3=100", |s| {
-            push(s, Source::Controller(SourceNumber::new(3)), Amount::Lfo(LfoId::Assigned(2), LfoField::Smooth(Seconds::new(100.0))));
+        ("<region> sample=a.wav", "<region> sample=a.wav lfo2_smooth_oncc3=1000", |s| {
+            push(s, Source::Controller(SourceNumber::new(3)), Amount::Lfo(LfoId::Assigned(2), LfoField::Smooth(Seconds::new(1.0))));
         }),
         ("<region> sample=a.wav", "<region> sample=a.wav lfo2_volume=-12", |s| {
             push(s, Source::Lfo(LfoId::Assigned(2)), Amount::Volume(Db::new(-12.0)));

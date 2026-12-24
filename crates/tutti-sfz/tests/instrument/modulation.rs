@@ -723,7 +723,8 @@ fn steps_take_the_place_of_the_wave() {
 /// Spec: sfz-synth/opcode/lfoN_smooth, sfz-synth/opcode/lfoN_smooth_onccX
 #[test]
 fn a_smoothed_lfo_moves_as_a_one_pole() {
-    for stated in ["lfo01_smooth=0.02", "lfo01_smooth_oncc1=0.02"] {
+    // In milliseconds, as `smoothccN` is.
+    for stated in ["lfo01_smooth=20", "lfo01_smooth_oncc1=20"] {
         let got = gains(
             &sound(
                 &format!("sample=d.wav lfo01_freq=10 lfo01_volume=6 {stated}"),

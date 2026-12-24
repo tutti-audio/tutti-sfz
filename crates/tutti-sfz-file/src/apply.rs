@@ -996,7 +996,8 @@ impl<'a> Builder<'a> {
             "lfoN_phase" => set(&mut self.lfo(first).phase, v.number()),
             "lfoN_count" => some(&mut self.lfo(first).count, v.count()),
             "lfoN_steps" => some(&mut self.lfo(first).step_count, v.count()),
-            "lfoN_smooth" => set(&mut self.lfo(first).smooth, seconds(v)),
+            // Milliseconds, as the smoothing of a controller is (`modulations/smoothccN`).
+            "lfoN_smooth" => set(&mut self.lfo(first).smooth, milliseconds(v)),
             "lfoN_stepN" => {
                 if let Some(x) = v.signed_percent() {
                     let steps = &mut self.lfo(first).steps;
@@ -1247,9 +1248,7 @@ impl<'a> Builder<'a> {
         match modifier {
             Modifier::Curve => Part::Curve(curve_index(v)),
             // Milliseconds (`modulations/smoothccN`).
-            Modifier::Smooth => {
-                Part::Smooth(v.number().map(|ms| Seconds::new(ms.max(0.0) / 1000.0)))
-            }
+            Modifier::Smooth => Part::Smooth(milliseconds(v)),
             Modifier::Step => Part::Step(v.number()),
             _ => Part::Depth(v.number()),
         }
@@ -1397,6 +1396,11 @@ enum Part {
     Curve(Option<CurveIndex>),
     Smooth(Option<Seconds>),
     Step(Option<f64>),
+}
+
+/// A time stated in milliseconds, at least 0.
+fn milliseconds(v: &mut Value<'_>) -> Option<Seconds> {
+    v.number().map(|ms| Seconds::new(ms.max(0.0) / 1000.0))
 }
 
 fn saturate(x: i64) -> i32 {
