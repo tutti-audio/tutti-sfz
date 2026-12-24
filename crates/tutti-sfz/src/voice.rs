@@ -786,8 +786,8 @@ fn layout(
         let faded = core::num::NonZeroUsize::new(fade).and_then(|frames| {
             read.with_crossfade(Crossfade {
                 frames,
-                // The page names no curve: an equal-gain S, as sfizz's.
-                law: tutti_dsp_interpolation::FadeLaw::EqualAmplitude,
+                // The page names no curve: a raised cosine of equal gain, as sfizz's.
+                law: tutti_dsp_interpolation::FadeLaw::RaisedCosine,
             })
             .ok()
         });

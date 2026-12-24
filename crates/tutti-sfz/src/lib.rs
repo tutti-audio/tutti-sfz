@@ -44,7 +44,8 @@
 //!   the random draw, controllers, the wheel and the device's tuning.
 //! - `sample_quality=1` is linear, 2 and the default cubic Hermite, 3 to 10 windowed sincs of
 //!   growing width ([`SincTables`]).
-//! - A loop crossfade is an equal-gain S shorter than the loop and its lead-in.
+//! - A loop crossfade is a raised cosine of equal gain, `(1 - cos(pi x)) / 2` coming in,
+//!   shorter than the loop and its lead-in.
 //! - Delays of every kind add; beats are at the tempo of the note-on.
 //! - Until the amplitude envelope is made, a released region falls by the release of
 //!   `ampeg_release`.

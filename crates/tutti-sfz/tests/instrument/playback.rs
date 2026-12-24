@@ -313,6 +313,12 @@ fn a_loop_crossfade_joins_the_ends() {
         .fold(0.0, f32::max);
     assert!(jumps < 0.02, "a plain loop jumps 0.099: {jumps}");
     close(&got[..190], from(0.0, 1.0));
+    // The frames a period back, 100 below, come in on a raised cosine over frames 190 to 199.
+    close(&got[190..200], |i| {
+        let x = (i + 1) as f64 / 11.0;
+        let incoming = (1.0 - (std::f64::consts::PI * x).cos()) / 2.0;
+        ((190 + i) as f64 - 100.0 * incoming) / 1000.0
+    });
 }
 
 /// A tuned loop sounds its own pitch once the voice is in it.

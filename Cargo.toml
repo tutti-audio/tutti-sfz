@@ -41,10 +41,10 @@ tutti-midi1 = { git = "https://github.com/tutti-audio/tutti-midi-spec", rev = "9
 # `tutti-sfz`: the sample planes a bank holds and a voice reads.
 tutti-buffers = { git = "https://github.com/tutti-audio/tutti-buffers", rev = "e3444dea79eb4f3964fd3b64b7ca33a6bdfb7774", version = "0.1.0", default-features = false }
 # `tutti-sfz`: the voice's parts.
-tutti-dsp-sample = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "dffa231a01ce8880c7a71ebf1447d605624bd7e1", version = "0.1.0" }
-tutti-dsp-interpolation = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "dffa231a01ce8880c7a71ebf1447d605624bd7e1", version = "0.1.0" }
-tutti-dsp-synthesis = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "dffa231a01ce8880c7a71ebf1447d605624bd7e1", version = "0.1.0" }
-tutti-dsp-window = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "dffa231a01ce8880c7a71ebf1447d605624bd7e1", version = "0.1.0" }
+tutti-dsp-sample = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "f3771de6b56ba95cfa2580ada365fd43a7ba3b71", version = "0.1.0" }
+tutti-dsp-interpolation = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "f3771de6b56ba95cfa2580ada365fd43a7ba3b71", version = "0.1.0" }
+tutti-dsp-synthesis = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "f3771de6b56ba95cfa2580ada365fd43a7ba3b71", version = "0.1.0" }
+tutti-dsp-window = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "f3771de6b56ba95cfa2580ada365fd43a7ba3b71", version = "0.1.0" }
 # `tutti-sfz`: the sample decoders, each behind its `decode-*` feature.
 tutti-wav = { git = "https://github.com/tutti-audio/tutti-audio-formats", rev = "c2a2ae5263404c5a5c838d92d5e88f3fed3fd805", version = "0.1.0" }
 tutti-aiff = { git = "https://github.com/tutti-audio/tutti-audio-formats", rev = "c2a2ae5263404c5a5c838d92d5e88f3fed3fd805", version = "0.1.0" }
