@@ -32,9 +32,12 @@ site's prose nor sfizz's code is copied here.
 `cargo xtask check-conformance` holds the lists and the tags to each other and runs in CI; the
 `missing` rows are the work list.
 
-The rows for names are generated: `ci/sfz-rows.py write <syntax.yml>` writes them, and
-`check <syntax.yml>` fails when the lists, the range table or the name tests differ from it.
-`ci/fetch-syntax.sh` fetches the file.
+The rows for names are generated from the list, and so is one test case for every name: the
+instrument of a text without the opcode, changed where `ci/sfz-paths.txt` says the name lands, in
+its unit, and equal to the instrument of the text with it. That file is where to review a path or a
+conversion. `ci/sfz-rows.py write <syntax.yml>` writes the rows, the range table and the cases, and
+`check <syntax.yml>` fails when a file differs from it. `ci/fetch-syntax.sh` fetches the list. The
+script needs Python's standard library only; `ci/yaml_subset.py` reads the list.
 
 ## Minimum Rust version
 

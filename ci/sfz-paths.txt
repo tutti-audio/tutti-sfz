@@ -1,0 +1,566 @@
+# Where each name of `syntax.yml` lands in the model, and in what unit, as the site's pages give
+# them. `ci/sfz-rows.py` writes one test case for every name from these lines, so a wrong path or
+# unit is a line here to review.
+#
+#   name | unit | edit [| values]        what stating the name changes
+#   name ? edit ? word:Variant ..       the variant each keyword states
+#   @name | unit | amount               what a modulation of `name` moves
+#
+# `$x` is the value in its unit, `$raw` the value as written and `$1`, `$2` the numbers of the name.
+# `R.` is the region, `E.` the effect, `C.` the control settings, `M.` the metadata.
+#
+# Units: s seconds, ms milliseconds, pct 0..100 as 0..1, sig -100..100 as -1..1, unit 0..1,
+# bip -1..1, frames and off frame counts, f a plain number, int and count integers, key a note,
+# u7 a 7-bit value, cc7 0..127 as 0..1, idx a curve number, flag 0 or 1, text a string.
+
+# Sample playback
+script          | text   | s.script = Some($x)
+count           | count  | R.playback.count = Some($x)
+delay           | s      | R.playback.delay = $x
+delay_samples   | frames | R.playback.delay_samples = $x
+delay_beats     | beat   | R.playback.delay_beats = $x
+sync_beats      | beat   | R.playback.sync_beats = Some($x)
+sync_offset     | beat   | R.playback.sync_offset = $x
+stop_beats      | beat   | R.playback.stop_beats = Some($x)
+offset          | frames | R.playback.offset = $x
+end             | frames | R.playback.end = Some(End::Frame($x))
+loop_count      | count  | R.playback.loop_count = Some($x)
+loop_crossfade  | s      | R.playback.loop_crossfade = $x
+loop_end        | frames | R.playback.loop_end = Some($x)
+loop_start      | frames | R.playback.loop_start = Some($x)
+loop_tune       | cents  | R.playback.loop_tune = $x
+loop_mode ? R.playback.loop_mode = Some(LoopMode::$V) ? no_loop:NoLoop one_shot:OneShot loop_continuous:Continuous loop_sustain:Sustain
+loop_type ? R.playback.loop_type = LoopType::$V ? forward:Forward backward:Backward alternate:Alternate
+offset_mode ? R.playback.offset_mode = OffsetMode::$V ? samples:Samples percent:Percent
+direction ? R.playback.direction = PlayDirection::$V ? forward:Forward reverse:Reverse
+sample          | path   | R.source = SampleRef::File($x)
+sample_fadeout  | s      | R.playback.sample_fadeout = $x
+sample_dyn_paramN | f    | R.playback.dynamic_parameters.push(($1, $x))
+md5             | text   | M.checksums.insert(RegionIndex(0), $x)
+waveguide ? R.playback.waveguide = $V ? on:true off:false
+offset_random   | off    | push(s, Source::Random, Amount::Offset($x))
+delay_random    | s      | push(s, Source::Random, Amount::Delay($x))
+delay_beats_random | beat | push(s, Source::Random, Amount::DelayBeats($x))
+reverse_loccN   | cc7    | end_of(&mut R.playback.reverse_when, $1, false, $x)
+reverse_hiccN   | cc7    | end_of(&mut R.playback.reverse_when, $1, true, $x)
+
+# Instrument settings
+default_path    | dir    | R.source = SampleRef::File($x)
+note_offset     | int    | C.note_offset = $x; moved(s, i64::from($raw), i64::from($raw))
+octave_offset   | int    | C.octave_offset = $x; moved(s, 12 * i64::from($raw), 12 * i64::from($raw))
+sw_note_offset  | int    | C.switch_note_offset = $x; moved(s, 0, i64::from($raw))
+sw_octave_offset | int   | C.switch_octave_offset = $x; moved(s, 0, 12 * i64::from($raw))
+label_ccN       | text   | M.controllers.insert($1, $x)
+label_keyN      | text   | M.keys.insert($1, $x)
+label_outputN   | text   | M.outputs.insert($1, $x)
+set_ccN         | cc7    | C.controllers.push(set_controller($1, $x, false))
+set_hdccN       | unit   | C.controllers.push(set_controller($1, $x, true))
+global_label    | text   | M.headers.insert(HeaderId(0), $x)
+master_label    | text   | M.headers.insert(HeaderId(0), $x)
+group_label     | text   | M.headers.insert(HeaderId(0), $x)
+region_label    | text   | M.regions.insert(RegionIndex(0), $x)
+sw_label        | text   | M.switches.insert(RegionIndex(0), $x)
+loop_end_offset | int    | R.playback.loop_end_offset = $x
+group           | int    | R.lifecycle.group = $x
+off_by          | int    | R.lifecycle.off_by = $x
+off_mode ? R.lifecycle.off_mode = OffMode::$V ? fast:Fast normal:Normal time:Time
+output          | int    | R.lifecycle.output = $x | 0 1 31
+polyphony       | count  | limit(s).voices = Some($x)
+note_polyphony  | count  | limit(s).note_voices = Some($x)
+polyphony_stealing | count | limit(s).stealing = Some($x)
+note_selfmask ? limit(s).self_mask = $V ? on:true off:false
+rt_dead ? R.lifecycle.rt_dead = $V ? on:true off:false
+off_curve ? R.lifecycle.off_curve = $V ? -2:-2 -1:-1 0:0 1:1 2:2 10:10
+off_shape       | f      | R.lifecycle.off_shape = $x
+off_time        | s      | R.lifecycle.off_time = $x
+
+# Region logic
+key             | key    | R.keys = Some($x..=$x); R.pitch.keycenter = Keycenter::Note($x)
+lokey           | key    | R.keys = Some($x..=key(127))
+hikey           | key    | R.keys = Some(key(0)..=$x)
+lovel           | u7     | R.velocities.0 = $x..=u7(127)
+hivel           | u7     | R.velocities.0 = u7(1)..=$x
+lochan          | int    | R.conditions.channels = $x..=16
+hichan          | int    | R.conditions.channels = 1..=$x
+lobend          | int    | R.conditions.bend = $x..=8192
+hibend          | int    | R.conditions.bend = -8192..=$x
+loccN           | cc7    | end_of(&mut R.conditions.controllers, $1, false, $x)
+hiccN           | cc7    | end_of(&mut R.conditions.controllers, $1, true, $x)
+lohdccN         | unit   | end_of(&mut R.conditions.controllers, $1, false, $x)
+hihdccN         | unit   | end_of(&mut R.conditions.controllers, $1, true, $x)
+on_loccN        | cc7    | trigger_end(&mut R.trigger.on, $1, false, $raw, $x) | -1 0 64 127
+on_hiccN        | cc7    | trigger_end(&mut R.trigger.on, $1, true, $raw, $x) | -1 0 64 127
+on_lohdccN      | unit   | trigger_end(&mut R.trigger.on, $1, false, $raw, $x) | -1 0 0.375 1
+on_hihdccN      | unit   | trigger_end(&mut R.trigger.on, $1, true, $raw, $x) | -1 0 0.375 1
+stop_loccN      | cc7    | trigger_end(&mut R.trigger.stop, $1, false, $raw, $x) | -1 0 64 127
+stop_hiccN      | cc7    | trigger_end(&mut R.trigger.stop, $1, true, $raw, $x) | -1 0 64 127
+stop_lohdccN    | unit   | trigger_end(&mut R.trigger.stop, $1, false, $raw, $x) | -1 0 0.375 1
+stop_hihdccN    | unit   | trigger_end(&mut R.trigger.stop, $1, true, $raw, $x) | -1 0 0.375 1
+sostenuto_cc    | count  | R.pedals.sostenuto.controller = SourceNumber::new($x)
+sustain_cc      | count  | R.pedals.sustain.controller = SourceNumber::new($x)
+sostenuto_lo    | f      | R.pedals.sostenuto.threshold = $x
+sustain_lo      | f      | R.pedals.sustain.threshold = $x
+sostenuto_sw ? R.conditions.sostenuto_down = Some($V) ? on:true off:false
+sustain_sw ? R.conditions.sustain_down = Some($V) ? on:true off:false
+sw_lokey        | key    | R.conditions.switches.low = Some($x)
+sw_hikey        | key    | R.conditions.switches.high = Some($x)
+sw_last         | key    | R.conditions.switches.last = Some($x..=$x)
+sw_down         | key    | R.conditions.switches.down = Some($x)
+sw_up           | key    | R.conditions.switches.up = Some($x)
+sw_previous     | key    | R.conditions.switches.previous = Some($x)
+sw_default      | key    | R.conditions.switches.default = Some($x)
+sw_lolast       | key    | R.conditions.switches.last = Some($x..=$x)
+sw_hilast       | key    | R.conditions.switches.last = Some($x..=$x)
+sw_vel ? R.conditions.switches.velocity = SwitchVelocity::$V ? current:Current previous:Previous
+loprog          | u7     | R.conditions.programs = $x..=u7(127)
+hiprog          | u7     | R.conditions.programs = u7(0)..=$x
+varNN_mod ? variable(s, $1).combine = Combine::$V ? add:Add mult:Multiply
+varNN_onccX     | unit   | variable(s, $1).sources.push(variable_source($2, $x))
+varNN_curveccX  | idx    | variable(s, $1).sources[0].curve = CurveIndex::new($x)
+lobpm           | bpm    | R.conditions.tempo_at_least = Some($x)
+hibpm           | bpm    | R.conditions.tempo_below = Some($x)
+lochanaft       | u7     | R.conditions.channel_pressure = $x..=u7(127)
+hichanaft       | u7     | R.conditions.channel_pressure = u7(0)..=$x
+lopolyaft       | u7     | R.conditions.poly_pressure = $x..=u7(127)
+hipolyaft       | u7     | R.conditions.poly_pressure = u7(0)..=$x
+lorand          | unit   | R.conditions.random = $x..=Normalized::MAX
+hirand          | unit   | R.conditions.random = Normalized::MIN..=$x
+seq_length      | int    | R.conditions.sequence_length = $x
+seq_position    | int    | R.conditions.sequence_position = $x
+lotimer         | s      | R.conditions.since_at_least = Some($x)
+hitimer         | s      | R.conditions.since_at_most = Some($x)
+trigger ? R.trigger.kind = TriggerKind::$V ? attack:Attack release:Release first:First legato:Legato release_key:ReleaseKey
+
+# Amplifier
+pan             | sig    | R.amplifier.pan = $x
+position        | sig    | R.amplifier.position = $x
+position_keycenter | key | R.amplifier.position_keycenter = $x
+position_keytrack | f    | R.amplifier.position_keytrack = $x
+position_veltrack | f    | R.amplifier.position_veltrack = $x
+volume          | db     | R.amplifier.volume = $x
+global_volume   | db     | R.amplifier.global_volume = $x
+master_volume   | db     | R.amplifier.master_volume = $x
+group_volume    | db     | R.amplifier.group_volume = $x
+width           | width  | R.amplifier.width = $x
+amp_keycenter   | key    | R.amplifier.keycenter = $x
+amp_keytrack    | db     | R.amplifier.keytrack = $x
+amp_veltrack    | sig    | R.amplifier.veltrack = $x
+amp_veltrack_random | sig | R.amplifier.veltrack_random = $x
+amp_velcurve_N  | unit   | R.amplifier.velocity_curve.push((u7($1), $x))
+amp_random      | db     | push(s, Source::Random, Amount::Volume($x))
+pan_random      | sig    | push(s, Source::Random, Amount::Pan($x))
+position_random | sig    | push(s, Source::Random, Amount::Position($x))
+rt_decay        | db     | R.amplifier.release_decay = $x
+rt_decayN       | db     | stage(s, $1).rate = Some($x)
+rt_decayN_time  | s      | stage(s, $1).time = Some($x)
+xf_cccurve ? R.amplifier.crossfades.controller_curve = CrossfadeCurve::$V ? gain:Gain power:Power
+xf_keycurve ? R.amplifier.crossfades.key_curve = CrossfadeCurve::$V ? gain:Gain power:Power
+xf_velcurve ? R.amplifier.crossfades.velocity_curve = CrossfadeCurve::$V ? gain:Gain power:Power
+xfin_lokey      | key    | R.amplifier.crossfades.key_in.start = $x
+xfin_hikey      | key    | R.amplifier.crossfades.key_in.end = $x
+xfout_lokey     | key    | R.amplifier.crossfades.key_out.start = $x
+xfout_hikey     | key    | R.amplifier.crossfades.key_out.end = $x
+xfin_lovel      | u7     | R.amplifier.crossfades.velocity_in.start = $x
+xfin_hivel      | u7     | R.amplifier.crossfades.velocity_in.end = $x
+xfout_lovel     | u7     | R.amplifier.crossfades.velocity_out.start = $x
+xfout_hivel     | u7     | R.amplifier.crossfades.velocity_out.end = $x
+xfin_loccN      | u7     | fade(s, $1).fade_in.start = $x
+xfin_hiccN      | u7     | fade(s, $1).fade_in.end = $x
+xfout_loccN     | u7     | fade(s, $1).fade_out.start = $x
+xfout_hiccN     | u7     | fade(s, $1).fade_out.end = $x
+phase ? R.amplifier.inverted = $V ? normal:false invert:true
+amplitude       | pct    | R.amplifier.amplitude = $x
+global_amplitude | pct   | R.amplifier.global_amplitude = $x
+master_amplitude | pct   | R.amplifier.master_amplitude = $x
+group_amplitude | pct    | R.amplifier.group_amplitude = $x
+pan_law ? R.amplifier.pan_law = Some(PanLaw::$V) ? mma:Mma balance:Balance
+pan_keycenter   | key    | R.amplifier.pan_keycenter = $x
+pan_keytrack    | sig    | R.amplifier.pan_keytrack = $x
+pan_veltrack    | sig    | R.amplifier.pan_veltrack = $x
+
+# Equalizer, filters, noise
+eqN_bw          | oct    | band(s, $1).bandwidth = $x
+eqN_freq        | hz     | band(s, $1).frequency = $x
+eqN_gain        | db     | band(s, $1).gain = $x
+eqN_dynamic     | flag   | band(s, $1).dynamic = $x
+eqN_mode ? band(s, $1).mode = Some(FrequencyMode::$V) ? cents:Cents hz:Hertz
+eqN_type ? band(s, $1).kind = BandType::$V ? peak:Peak lshelf:LowShelf hshelf:HighShelf
+cutoff          | hz     | filter(s, 0).cutoff = Some($x)
+cutoff2         | hz     | filter(s, 1).cutoff = Some($x)
+fil_gain        | db     | filter(s, 0).gain = $x
+fil2_gain       | db     | filter(s, 1).gain = $x
+fil_keycenter   | key    | filter(s, 0).keycenter = $x
+fil2_keycenter  | key    | filter(s, 1).keycenter = $x
+fil_keytrack    | cents  | filter(s, 0).keytrack = $x
+fil2_keytrack   | cents  | filter(s, 1).keytrack = $x
+fil_mode ? filter(s, 0).mode = Some(FrequencyMode::$V) ? cents:Cents hz:Hertz
+fil2_mode ? filter(s, 1).mode = Some(FrequencyMode::$V) ? cents:Cents hz:Hertz
+fil_random      | cents  | push(s, Source::Random, Amount::Cutoff(FilterSlot::First, FrequencyDepth::Cents($x)))
+cutoff2_random  | cents  | push(s, Source::Random, Amount::Cutoff(FilterSlot::Second, FrequencyDepth::Cents($x)))
+fil_type ? filter(s, 0).kind = FilterType::$V ? lpf_1p:Lpf1p hpf_1p:Hpf1p lpf_2p:Lpf2p hpf_2p:Hpf2p bpf_2p:Bpf2p brf_2p:Brf2p bpf_1p:Bpf1p brf_1p:Brf1p apf_1p:Apf1p lpf_2p_sv:Lpf2pSv hpf_2p_sv:Hpf2pSv bpf_2p_sv:Bpf2pSv brf_2p_sv:Brf2pSv pkf_2p:Pkf2p lpf_4p:Lpf4p hpf_4p:Hpf4p lpf_6p:Lpf6p hpf_6p:Hpf6p comb:Comb pink:Pink lsh:LowShelf hsh:HighShelf peq:Peak
+fil2_type ? filter(s, 1).kind = FilterType::$V ? lpf_1p:Lpf1p hpf_1p:Hpf1p lpf_2p:Lpf2p hpf_2p:Hpf2p bpf_2p:Bpf2p brf_2p:Brf2p bpf_1p:Bpf1p brf_1p:Brf1p apf_1p:Apf1p lpf_2p_sv:Lpf2pSv hpf_2p_sv:Hpf2pSv bpf_2p_sv:Bpf2pSv brf_2p_sv:Brf2pSv pkf_2p:Pkf2p lpf_4p:Lpf4p hpf_4p:Hpf4p lpf_6p:Lpf6p hpf_6p:Hpf6p comb:Comb pink:Pink lsh:LowShelf hsh:HighShelf peq:Peak
+fil_veltrack    | cents  | filter(s, 0).veltrack = $x
+fil2_veltrack   | cents  | filter(s, 1).veltrack = $x
+resonance       | db     | filter(s, 0).resonance = $x
+resonance2      | db     | filter(s, 1).resonance = $x
+resonance_random | db    | push(s, Source::Random, Amount::Resonance(FilterSlot::First, $x))
+resonance2_random | db   | push(s, Source::Random, Amount::Resonance(FilterSlot::Second, $x))
+noise_filter ? R.noise.filter = $V ? on:Some(NoiseFilter::On) off:None lpf_1p:Some(NoiseFilter::Type(FilterType::Lpf1p)) hpf_1p:Some(NoiseFilter::Type(FilterType::Hpf1p)) bpf_1p:Some(NoiseFilter::Type(FilterType::Bpf1p)) brf_1p:Some(NoiseFilter::Type(FilterType::Brf1p)) apf_1p:Some(NoiseFilter::Type(FilterType::Apf1p)) lpf_2p:Some(NoiseFilter::Type(FilterType::Lpf2p)) hpf_2p:Some(NoiseFilter::Type(FilterType::Hpf2p)) bpf_2p:Some(NoiseFilter::Type(FilterType::Bpf2p)) brf_2p:Some(NoiseFilter::Type(FilterType::Brf2p)) pkf_2p:Some(NoiseFilter::Type(FilterType::Pkf2p)) lpf_4p:Some(NoiseFilter::Type(FilterType::Lpf4p)) hpf_4p:Some(NoiseFilter::Type(FilterType::Hpf4p)) lpf_6p:Some(NoiseFilter::Type(FilterType::Lpf6p)) hpf_6p:Some(NoiseFilter::Type(FilterType::Hpf6p)) comb:Some(NoiseFilter::Type(FilterType::Comb)) pink:Some(NoiseFilter::Type(FilterType::Pink))
+noise_stereo ? R.noise.stereo = $V ? on:true off:false
+noise_level     | db     | R.noise.level = Some($x)
+noise_step      | int    | R.noise.step = Some($x)
+noise_tone      | int    | R.noise.tone = Some($x)
+
+# Pitch
+bend_up         | cents  | R.pitch.bend_up = $x
+bend_down       | cents  | R.pitch.bend_down = $x
+bend_smooth     | ms     | R.pitch.bend_smooth = $x
+bend_step       | cents  | R.pitch.bend_step_up = $x; R.pitch.bend_step_down = $x
+bend_stepup     | cents  | R.pitch.bend_step_up = $x
+bend_stepdown   | cents  | R.pitch.bend_step_down = $x
+tune            | cents  | R.pitch.tune = $x
+group_tune      | cents  | R.pitch.group_tune = $x
+master_tune     | cents  | R.pitch.master_tune = $x
+global_tune     | cents  | R.pitch.global_tune = $x
+pitch_keycenter | key    | R.pitch.keycenter = Keycenter::Note($x)
+pitch_keytrack  | cents  | R.pitch.keytrack = $x
+pitch_random    | cents  | push(s, Source::Random, Amount::Pitch($x))
+pitch_veltrack  | cents  | R.pitch.veltrack = $x
+transpose       | semi   | R.pitch.transpose = $x
+
+# Envelopes of fixed names
+ampeg_delay     | s      | R.envelopes.amplitude.delay = $x
+ampeg_start     | pct    | R.envelopes.amplitude.start = $x
+ampeg_attack    | s      | R.envelopes.amplitude.attack = $x
+ampeg_hold      | s      | R.envelopes.amplitude.hold = $x
+ampeg_decay     | s      | R.envelopes.amplitude.decay = $x
+ampeg_sustain   | pct    | R.envelopes.amplitude.sustain = $x
+ampeg_release   | s      | R.envelopes.amplitude.release = $x
+ampeg_attack_shape | f   | R.envelopes.amplitude.attack_shape = $x
+ampeg_decay_shape  | f   | R.envelopes.amplitude.decay_shape = $x
+ampeg_release_shape | f  | R.envelopes.amplitude.release_shape = $x
+ampeg_decay_zero   | flag | R.envelopes.amplitude.decay_zero = $x
+ampeg_release_zero | flag | R.envelopes.amplitude.release_zero = $x
+ampeg_dynamic   | flag   | R.envelopes.amplitude.dynamic = $x
+pitcheg_delay   | s      | R.envelopes.pitch.delay = $x
+pitcheg_start   | pct    | R.envelopes.pitch.start = $x
+pitcheg_attack  | s      | R.envelopes.pitch.attack = $x
+pitcheg_hold    | s      | R.envelopes.pitch.hold = $x
+pitcheg_decay   | s      | R.envelopes.pitch.decay = $x
+pitcheg_sustain | pct    | R.envelopes.pitch.sustain = $x
+pitcheg_release | s      | R.envelopes.pitch.release = $x
+pitcheg_attack_shape | f | R.envelopes.pitch.attack_shape = $x
+pitcheg_decay_shape  | f | R.envelopes.pitch.decay_shape = $x
+pitcheg_release_shape | f | R.envelopes.pitch.release_shape = $x
+pitcheg_decay_zero   | flag | R.envelopes.pitch.decay_zero = $x
+pitcheg_release_zero | flag | R.envelopes.pitch.release_zero = $x
+pitcheg_dynamic | flag   | R.envelopes.pitch.dynamic = $x
+fileg_delay     | s      | R.envelopes.filter.delay = $x
+fileg_start     | pct    | R.envelopes.filter.start = $x
+fileg_attack    | s      | R.envelopes.filter.attack = $x
+fileg_hold      | s      | R.envelopes.filter.hold = $x
+fileg_decay     | s      | R.envelopes.filter.decay = $x
+fileg_sustain   | pct    | R.envelopes.filter.sustain = $x
+fileg_release   | s      | R.envelopes.filter.release = $x
+fileg_attack_shape | f   | R.envelopes.filter.attack_shape = $x
+fileg_decay_shape  | f   | R.envelopes.filter.decay_shape = $x
+fileg_release_shape | f  | R.envelopes.filter.release_shape = $x
+fileg_decay_zero   | flag | R.envelopes.filter.decay_zero = $x
+fileg_release_zero | flag | R.envelopes.filter.release_zero = $x
+fileg_dynamic   | flag   | R.envelopes.filter.dynamic = $x
+
+# Flex envelopes
+egN_points      | count  | flex(s, $1).count = Some($x)
+egN_timeX       | s      | point(s, $1, $2).time = $x
+egN_levelX      | bip    | point(s, $1, $2).level = $x
+egN_ampeg       | flag   | flex(s, $1).amplitude = $x
+egN_dynamic     | flag   | flex(s, $1).dynamic = $x
+egN_shapeX      | f      | point(s, $1, $2).shape = $x
+egN_curveX      | idx    | point(s, $1, $2).curve = CurveIndex::new($x)
+egN_sustain     | count  | flex(s, $1).sustain = Some($x)
+egN_loop        | count  | flex(s, $1).loop_to = Some($x)
+egN_loop_count  | count  | flex(s, $1).loop_count = Some($x)
+
+# LFOs
+amplfo_delay    | s      | R.lfos.amplitude.delay = $x
+amplfo_fade     | s      | R.lfos.amplitude.fade = $x
+amplfo_freq     | hz     | R.lfos.amplitude.frequency = $x
+pitchlfo_delay  | s      | R.lfos.pitch.delay = $x
+pitchlfo_fade   | s      | R.lfos.pitch.fade = $x
+pitchlfo_freq   | hz     | R.lfos.pitch.frequency = $x
+fillfo_delay    | s      | R.lfos.filter.delay = $x
+fillfo_fade     | s      | R.lfos.filter.fade = $x
+fillfo_freq     | hz     | R.lfos.filter.frequency = $x
+lfoN_freq       | hz     | lfo(s, $1).frequency = $x
+lfoN_delay      | s      | lfo(s, $1).delay = $x
+lfoN_fade       | s      | lfo(s, $1).fade = $x
+lfoN_phase      | f      | lfo(s, $1).phase = $x
+lfoN_count      | count  | lfo(s, $1).count = Some($x)
+lfoN_wave       | int    | wave(s, $1, 1).wave = $x
+lfoN_waveX      | int    | wave(s, $1, $2).wave = $x
+lfoN_steps      | count  | lfo(s, $1).step_count = Some($x)
+lfoN_stepX      | sig    | lfo(s, $1).steps.push(($2, $x))
+lfoN_smooth     | s      | lfo(s, $1).smooth = $x
+lfoN_offset     | f      | wave(s, $1, 1).offset = $x
+lfoN_offsetX    | f      | wave(s, $1, $2).offset = $x
+lfoN_ratio      | f      | wave(s, $1, 1).ratio = $x
+lfoN_ratioX     | f      | wave(s, $1, $2).ratio = $x
+lfoN_scale      | f      | wave(s, $1, 1).scale = $x
+lfoN_scaleX     | f      | wave(s, $1, $2).scale = $x
+
+# Curves
+curve_index     | int    | let c = s.curves.remove(&curve(7)).unwrap(); s.curves.insert(curve($x), c) | 7 9 254
+vNNN            | f      | s.curves.get_mut(&curve(7)).unwrap().stated.insert($1, $x)
+
+# Loading and oscillator
+load_mode       | int    | M.load_mode = Some($x)
+load_start      | count  | M.load_start = Some($x)
+load_end        | count  | M.load_end = Some($x)
+sample_quality  | int    | R.playback.quality = Some($x)
+image           | text   | M.image = Some($x)
+oscillator ? R.oscillator.enabled = Some($V) ? on:true off:false
+oscillator_detune | cents | R.oscillator.detune = $x
+oscillator_mode | int    | R.oscillator.mode = $x
+oscillator_mod_depth | f | R.oscillator.mod_depth = $x
+oscillator_multi | int   | R.oscillator.voices = Some($x)
+oscillator_phase | f     | R.oscillator.phase = Some($x)
+oscillator_quality | int | R.oscillator.quality = Some($x)
+oscillator_table_size | count | R.oscillator.table_size = Some($x)
+
+# Effects
+effect1         | pct    | R.sends[0] = $x
+effect2         | pct    | R.sends[1] = $x
+effect3         | pct    | R.sends[2] = $x
+effect4         | pct    | R.sends[3] = $x
+directtomain    | pct    | s.routing.direct_to_main = $x
+fxNtomain       | pct    | s.routing.to_main[$1 - 1] = $x
+fxNtomix        | pct    | s.routing.to_mix[$1 - 1] = $x
+bus ? E.bus = $V ? main:Bus::Main aux1:Bus::Aux(1) aux2:Bus::Aux(2) aux3:Bus::Aux(3) aux4:Bus::Aux(4) aux5:Bus::Aux(5) aux6:Bus::Aux(6) aux7:Bus::Aux(7) aux8:Bus::Aux(8) fx1:Bus::Fx(1) fx2:Bus::Fx(2) fx3:Bus::Fx(3) fx4:Bus::Fx(4) midi:Bus::Midi
+type ? E.kind = $V ? apan:EffectKind::AutoPan(Default::default()) comp:EffectKind::Compressor(Default::default()) delay:EffectKind::Delay(Default::default()) disto:EffectKind::Distortion(Default::default()) eq:EffectKind::Equalizer(EqualizerBand::new(1)) filter:EffectKind::Filter(Default::default()) fverb:EffectKind::Reverb(Default::default()) gate:EffectKind::Gate(Default::default()) limiter:EffectKind::Limiter lofi:EffectKind::LoFi(Default::default()) mverb:EffectKind::ModernReverb phaser:EffectKind::Phaser(Default::default()) static:EffectKind::Static(Default::default()) strings:EffectKind::Strings(Default::default()) tdfir:EffectKind::Convolution(Default::default()) com.mda.Limiter:EffectKind::Vendor(text("com.mda.Limiter")) com.mda.Overdrive:EffectKind::Vendor(text("com.mda.Overdrive")) com.mda.Leslie:EffectKind::Vendor(text("com.mda.Leslie")) com.mda.RingMod:EffectKind::Vendor(text("com.mda.RingMod")) com.mda.Delay:EffectKind::Vendor(text("com.mda.Delay")) com.mda.Bandisto:EffectKind::Vendor(text("com.mda.Bandisto")) com.mda.Ambience:EffectKind::Vendor(text("com.mda.Ambience")) com.mda.DubDelay:EffectKind::Vendor(text("com.mda.DubDelay")) com.mda.Detune:EffectKind::Vendor(text("com.mda.Detune")) com.mda.Dither:EffectKind::Vendor(text("com.mda.Dither")) com.mda.Combo:EffectKind::Vendor(text("com.mda.Combo")) com.mda.Degrade:EffectKind::Vendor(text("com.mda.Degrade")) com.mda.SubSynth:EffectKind::Vendor(text("com.mda.SubSynth")) com.mda.RezFilter:EffectKind::Vendor(text("com.mda.RezFilter"))
+dsp_order       | int    | E.dsp_order = Some($x)
+param_offset    | count  | E.param_offset = Some(SourceNumber::new($x)) | 0 300 1023
+internal ? E.internal = Some($V) ? on:true off:false
+vendor_specific | text   | E.vendor_specific = Some($x)
+apan_freq       | hz     | auto_pan(s).rate = Some($x)
+apan_depth      | pct    | auto_pan(s).depth = Some($x)
+apan_dry        | pct    | auto_pan(s).dry = Some($x)
+apan_wet        | pct    | auto_pan(s).wet = Some($x)
+apan_phase      | f      | auto_pan(s).phase = Some($x)
+apan_waveform   | text   | auto_pan(s).waveform = Some($x)
+comp_threshold  | db     | compressor(s).threshold = Some($x)
+comp_ratio      | f      | compressor(s).ratio = Some($x)
+comp_attack     | s      | compressor(s).attack = Some($x)
+comp_release    | s      | compressor(s).release = Some($x)
+comp_gain       | f      | compressor(s).gain = Some($x)
+comp_stlink ? compressor(s).stereo_link = Some($V) ? on:true off:false
+delay_mode ? delay(s).mode = Some($V) ? detune:text("detune") chorus:text("chorus") cross:text("cross") flanger:text("flanger") lrc:text("lrc") mod:text("mod") multimod:text("multimod") panning:text("panning") ping:text("ping") rlc:text("rlc") stereo:text("stereo") tlcr:text("tlcr")
+delay_input     | pct    | delay(s).input = Some($x)
+delay_dry       | pct    | delay(s).dry = Some($x)
+delay_wet       | pct    | delay(s).wet = Some($x)
+delay_feedback  | pct    | delay(s).feedback = Some($x)
+delay_timel     | s      | delay(s).left.time = Some($x)
+delay_timec     | s      | delay(s).center.time = Some($x)
+delay_timer     | s      | delay(s).right.time = Some($x)
+delay_levell    | pct    | delay(s).left.level = Some($x)
+delay_levelc    | pct    | delay(s).center.level = Some($x)
+delay_levelr    | pct    | delay(s).right.level = Some($x)
+delay_panl      | pct    | delay(s).left.pan = Some($x)
+delay_panc      | pct    | delay(s).center.pan = Some($x)
+delay_panr      | pct    | delay(s).right.pan = Some($x)
+delay_time_tap  | text   | delay(s).time_tap = Some($x)
+delay_spread    | pct    | delay(s).spread = Some($x)
+delay_damplo    | pct    | delay(s).damp_low = Some($x)
+delay_damphi    | pct    | delay(s).damp_high = Some($x)
+delay_filter    | text   | delay(s).filter = Some($x)
+delay_cutoff    | hz     | delay(s).cutoff = Some($x)
+delay_resonance | f      | delay(s).resonance = Some($x)
+delay_lfofreq   | hz     | delay(s).lfo_rate = Some($x)
+delay_moddepth  | pct    | delay(s).mod_depth = Some($x)
+disto_depth     | pct    | distortion(s).depth = Some($x)
+disto_tone      | pct    | distortion(s).tone = Some($x)
+disto_stages    | count  | distortion(s).stages = Some($x)
+disto_dry       | pct    | distortion(s).dry = Some($x)
+disto_wet       | pct    | distortion(s).wet = Some($x)
+eq_type ? equalizer(s).kind = BandType::$V ? peak:Peak lshelf:LowShelf hshelf:HighShelf
+eq_freq         | hz     | equalizer(s).frequency = $x
+eq_bw           | oct    | equalizer(s).bandwidth = $x
+eq_gain         | db     | equalizer(s).gain = $x
+filter_type ? effect_filter(s).kind = FilterType::$V ? lpf_1p:Lpf1p hpf_2p:Hpf2p bpf_2p:Bpf2p lsh:LowShelf peq:Peak
+filter_cutoff   | hz     | effect_filter(s).cutoff = Some($x)
+filter_resonance | db    | effect_filter(s).resonance = $x
+reverb_type ? reverb(s).preset = Some($V) ? chamber:text("chamber") large_hall:text("large_hall") large_room:text("large_room") mid_hall:text("mid_hall") mid_room:text("mid_room") small_hall:text("small_hall") small_room:text("small_room")
+reverb_size     | pct    | reverb(s).size = Some($x)
+reverb_damp     | pct    | reverb(s).damp = Some($x)
+reverb_tone     | pct    | reverb(s).tone = Some($x)
+reverb_predelay | s      | reverb(s).predelay = Some($x)
+reverb_input    | pct    | reverb(s).input = Some($x)
+reverb_dry      | pct    | reverb(s).dry = Some($x)
+reverb_wet      | pct    | reverb(s).wet = Some($x)
+gate_threshold  | db     | gate(s).threshold = Some($x)
+gate_attack     | s      | gate(s).attack = Some($x)
+gate_release    | s      | gate(s).release = Some($x)
+gate_stlink ? gate(s).stereo_link = Some($V) ? on:true off:false
+bitred          | f      | lofi(s).bit_reduction = Some($x)
+decim           | f      | lofi(s).decimation = Some($x)
+phaser_freq     | hz     | phaser(s).rate = Some($x)
+phaser_depth    | pct    | phaser(s).depth = Some($x)
+phaser_feedback | pct    | phaser(s).feedback = Some($x)
+phaser_stages   | count  | phaser(s).stages = Some($x)
+phaser_waveform | text   | phaser(s).waveform = Some($x)
+phaser_wet      | pct    | phaser(s).wet = Some($x)
+static_level    | pct    | static_(s).level = Some($x)
+static_tone     | pct    | static_(s).tone = Some($x)
+static_filter   | text   | static_(s).filter = Some($x)
+static_stereo   | text   | static_(s).stereo = Some($x)
+static_cyclic_level | pct | static_(s).cyclic_level = Some($x)
+static_cyclic_time  | s  | static_(s).cyclic_time = Some($x)
+static_random_level | pct | static_(s).random_level = Some($x)
+static_random_mintime | s | static_(s).random_min = Some($x)
+static_random_maxtime | s | static_(s).random_max = Some($x)
+strings_number  | count  | strings(s).number = Some($x)
+tdfir_impulse   | text   | convolution(s).impulse = Some($x)
+tdfir_gain      | f      | convolution(s).gain = Some($x)
+tdfir_dry       | pct    | convolution(s).dry = Some($x)
+tdfir_wet       | pct    | convolution(s).wet = Some($x)
+
+# What a modulation of each name moves
+@volume         | db    | Amount::Volume($x)
+@gain           | db    | Amount::Volume($x)
+@amplitude      | sig   | Amount::Amplitude($x)
+@pan            | sig   | Amount::Pan($x)
+@width          | sig   | Amount::Width($x)
+@position       | sig   | Amount::Position($x)
+@amp_veltrack   | sig   | Amount::VelocityTracking($x)
+@pitch          | cents | Amount::Pitch($x)
+@tune           | cents | Amount::Pitch($x)
+@delay          | s     | Amount::Delay($x)
+@delay_beats    | beat  | Amount::DelayBeats($x)
+@delay_samples  | off   | Amount::DelayFrames($x)
+@offset         | off   | Amount::Offset($x)
+@loop_start     | off   | Amount::LoopStart($x)
+@loop_length    | off   | Amount::LoopLength($x)
+@cutoff         | cents | Amount::Cutoff(FilterSlot::First, FrequencyDepth::Cents($x))
+@cutoff2        | cents | Amount::Cutoff(FilterSlot::Second, FrequencyDepth::Cents($x))
+@resonance      | db    | Amount::Resonance(FilterSlot::First, $x)
+@resonance2     | db    | Amount::Resonance(FilterSlot::Second, $x)
+@fil_gain       | db    | Amount::FilterGain(FilterSlot::First, $x)
+@fil2_gain      | db    | Amount::FilterGain(FilterSlot::Second, $x)
+@eqN_freq       | hz    | Amount::BandFrequency($1, FrequencyDepth::Hertz($x))
+@eqN_bw         | oct   | Amount::BandWidth($1, $x)
+@eqN_gain       | db    | Amount::BandGain($1, $x)
+@noise_level    | db    | Amount::NoiseLevel($x)
+@noise_step     | f     | Amount::NoiseStep($x)
+@noise_tone     | f     | Amount::NoiseTone($x)
+@sample_dyn_paramN | f  | Amount::SampleParameter($1, $x)
+@oscillator_detune | cents | Amount::OscillatorDetune($x)
+@oscillator_mod_depth | f | Amount::OscillatorModDepth($x)
+@oscillator_mod | f     | Amount::OscillatorModDepth($x)
+@decim          | f     | Amount::Decimation($x)
+@bitred         | f     | Amount::BitReduction($x)
+@rectify        | f     | Amount::Rectify($x)
+@ringmod        | f     | Amount::RingModulation($x)
+@drive          | f     | Amount::Drive($x)
+@driveshape     | f     | Amount::DriveShape($x)
+@noiselevel     | db    | Amount::NoiseLevel($x)
+@noisestep      | f     | Amount::NoiseStep($x)
+@noisetone      | f     | Amount::NoiseTone($x)
+@eqXfreq        | hz    | Amount::BandFrequency($2, FrequencyDepth::Hertz($x))
+@eqXbw          | oct   | Amount::BandWidth($2, $x)
+@eqXgain        | db    | Amount::BandGain($2, $x)
+@sample_dyn_paramX | f  | Amount::SampleParameter($2, $x)
+@freq_lfoX      | hz    | Amount::Lfo(LfoId::Assigned($2), LfoField::Frequency($x))
+@depth_lfoX     | f     | Amount::Lfo(LfoId::Assigned($2), LfoField::Depth($x))
+@depthadd_lfoX  | f     | Amount::Lfo(LfoId::Assigned($2), LfoField::DepthAdd($x))
+@ampeg_delay    | s     | Amount::Envelope(EnvelopeId::Amplitude, EnvelopeField::Delay($x))
+@ampeg_start    | sig   | Amount::Envelope(EnvelopeId::Amplitude, EnvelopeField::Start($x))
+@ampeg_attack   | s     | Amount::Envelope(EnvelopeId::Amplitude, EnvelopeField::Attack($x))
+@ampeg_hold     | s     | Amount::Envelope(EnvelopeId::Amplitude, EnvelopeField::Hold($x))
+@ampeg_decay    | s     | Amount::Envelope(EnvelopeId::Amplitude, EnvelopeField::Decay($x))
+@ampeg_sustain  | sig   | Amount::Envelope(EnvelopeId::Amplitude, EnvelopeField::Sustain($x))
+@ampeg_release  | s     | Amount::Envelope(EnvelopeId::Amplitude, EnvelopeField::Release($x))
+@pitcheg_delay  | s     | Amount::Envelope(EnvelopeId::Pitch, EnvelopeField::Delay($x))
+@pitcheg_start  | sig   | Amount::Envelope(EnvelopeId::Pitch, EnvelopeField::Start($x))
+@pitcheg_attack | s     | Amount::Envelope(EnvelopeId::Pitch, EnvelopeField::Attack($x))
+@pitcheg_hold   | s     | Amount::Envelope(EnvelopeId::Pitch, EnvelopeField::Hold($x))
+@pitcheg_decay  | s     | Amount::Envelope(EnvelopeId::Pitch, EnvelopeField::Decay($x))
+@pitcheg_sustain | sig  | Amount::Envelope(EnvelopeId::Pitch, EnvelopeField::Sustain($x))
+@pitcheg_release | s    | Amount::Envelope(EnvelopeId::Pitch, EnvelopeField::Release($x))
+@fileg_delay    | s     | Amount::Envelope(EnvelopeId::Filter, EnvelopeField::Delay($x))
+@fileg_start    | sig   | Amount::Envelope(EnvelopeId::Filter, EnvelopeField::Start($x))
+@fileg_attack   | s     | Amount::Envelope(EnvelopeId::Filter, EnvelopeField::Attack($x))
+@fileg_hold     | s     | Amount::Envelope(EnvelopeId::Filter, EnvelopeField::Hold($x))
+@fileg_decay    | s     | Amount::Envelope(EnvelopeId::Filter, EnvelopeField::Decay($x))
+@fileg_sustain  | sig   | Amount::Envelope(EnvelopeId::Filter, EnvelopeField::Sustain($x))
+@fileg_release  | s     | Amount::Envelope(EnvelopeId::Filter, EnvelopeField::Release($x))
+@pitcheg_depth  | cents | Amount::Pitch($x)
+@fileg_depth    | cents | Amount::Cutoff(FilterSlot::First, FrequencyDepth::Cents($x))
+@amplfo_depth   | db    | Amount::Volume($x)
+@pitchlfo_depth | cents | Amount::Pitch($x)
+@fillfo_depth   | cents | Amount::Cutoff(FilterSlot::First, FrequencyDepth::Cents($x))
+@amplfo_freq    | hz    | Amount::Lfo(LfoId::Amplitude, LfoField::Frequency($x))
+@pitchlfo_freq  | hz    | Amount::Lfo(LfoId::Pitch, LfoField::Frequency($x))
+@fillfo_freq    | hz    | Amount::Lfo(LfoId::Filter, LfoField::Frequency($x))
+@lfoN_freq      | hz    | Amount::Lfo(LfoId::Assigned($1), LfoField::Frequency($x))
+@lfoN_delay     | s     | Amount::Lfo(LfoId::Assigned($1), LfoField::Delay($x))
+@lfoN_fade      | s     | Amount::Lfo(LfoId::Assigned($1), LfoField::Fade($x))
+@lfoN_phase     | f     | Amount::Lfo(LfoId::Assigned($1), LfoField::Phase($x))
+@lfoN_wave      | f     | Amount::Lfo(LfoId::Assigned($1), LfoField::Wave($x))
+@lfoN_stepX     | sig   | Amount::Lfo(LfoId::Assigned($1), LfoField::Step($2, $x))
+@lfoN_smooth    | s     | Amount::Lfo(LfoId::Assigned($1), LfoField::Smooth($x))
+@egN_timeX      | s     | Amount::Envelope(EnvelopeId::Flex($1), EnvelopeField::Time($2, $x))
+@egN_levelX     | bip   | Amount::Envelope(EnvelopeId::Flex($1), EnvelopeField::Level($2, $x))
+# Parameters of effects
+@apan_depth     | f | effect(EffectParameter::AutoPanDepth, $x)
+@apan_dry       | f | effect(EffectParameter::AutoPanDry, $x)
+@apan_freq      | f | effect(EffectParameter::AutoPanRate, $x)
+@apan_phase     | f | effect(EffectParameter::AutoPanPhase, $x)
+@apan_wet       | f | effect(EffectParameter::AutoPanWet, $x)
+@fx.bitred      | f | effect(EffectParameter::BitReduction, $x)
+@fx.decim       | f | effect(EffectParameter::Decimation, $x)
+@bypass         | f | effect(EffectParameter::Bypass, $x)
+@delay_cutoff   | f | effect(EffectParameter::DelayCutoff, $x)
+@delay_damphi   | f | effect(EffectParameter::DelayDampHigh, $x)
+@delay_damplo   | f | effect(EffectParameter::DelayDampLow, $x)
+@delay_dry      | f | effect(EffectParameter::DelayDry, $x)
+@delay_feedback | f | effect(EffectParameter::DelayFeedback, $x)
+@delay_input    | f | effect(EffectParameter::DelayInput, $x)
+@delay_lfofreq  | f | effect(EffectParameter::DelayLfoRate, $x)
+@delay_moddepth | f | effect(EffectParameter::DelayModDepth, $x)
+@delay_panc     | f | effect(EffectParameter::DelayPanCenter, $x)
+@delay_panl     | f | effect(EffectParameter::DelayPanLeft, $x)
+@delay_panr     | f | effect(EffectParameter::DelayPanRight, $x)
+@delay_resonance | f | effect(EffectParameter::DelayResonance, $x)
+@delay_spread   | f | effect(EffectParameter::DelaySpread, $x)
+@delay_syncc    | f | effect(EffectParameter::DelaySyncCenter, $x)
+@delay_syncl    | f | effect(EffectParameter::DelaySyncLeft, $x)
+@delay_syncr    | f | effect(EffectParameter::DelaySyncRight, $x)
+@delay_timec    | f | effect(EffectParameter::DelayTimeCenter, $x)
+@delay_timel    | f | effect(EffectParameter::DelayTimeLeft, $x)
+@delay_timer    | f | effect(EffectParameter::DelayTimeRight, $x)
+@delay_wet      | f | effect(EffectParameter::DelayWet, $x)
+@disto_depth    | f | effect(EffectParameter::DistortionDepth, $x)
+@disto_dry      | f | effect(EffectParameter::DistortionDry, $x)
+@disto_tone     | f | effect(EffectParameter::DistortionTone, $x)
+@disto_wet      | f | effect(EffectParameter::DistortionWet, $x)
+@eq_bw          | f | effect(EffectParameter::BandWidth, $x)
+@eq_freq        | f | effect(EffectParameter::BandFrequency, $x)
+@eq_gain        | f | effect(EffectParameter::BandGain, $x)
+@filter_cutoff  | f | effect(EffectParameter::FilterCutoff, $x)
+@filter_resonance | f | effect(EffectParameter::FilterResonance, $x)
+@gate           | f | effect(EffectParameter::GateOpen, $x)
+@phaser_depth   | f | effect(EffectParameter::PhaserDepth, $x)
+@phaser_feedback | f | effect(EffectParameter::PhaserFeedback, $x)
+@phaser_freq    | f | effect(EffectParameter::PhaserRate, $x)
+@phaser_phase   | f | effect(EffectParameter::PhaserPhase, $x)
+@phaser_wet     | f | effect(EffectParameter::PhaserWet, $x)
+@reverb_damp    | f | effect(EffectParameter::ReverbDamp, $x)
+@reverb_dry     | f | effect(EffectParameter::ReverbDry, $x)
+@reverb_input   | f | effect(EffectParameter::ReverbInput, $x)
+@reverb_predelay | f | effect(EffectParameter::ReverbPredelay, $x)
+@reverb_size    | f | effect(EffectParameter::ReverbSize, $x)
+@reverb_tone    | f | effect(EffectParameter::ReverbTone, $x)
+@reverb_wet     | f | effect(EffectParameter::ReverbWet, $x)
+@static_level   | f | effect(EffectParameter::StaticLevel, $x)
+@strings_wet    | f | effect(EffectParameter::StringsWet, $x)
+@tdfir_dry      | f | effect(EffectParameter::ConvolutionDry, $x)
+@tdfir_wet      | f | effect(EffectParameter::ConvolutionWet, $x)

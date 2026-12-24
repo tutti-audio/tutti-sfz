@@ -14,6 +14,14 @@ exclude = ["tests/"]
 [lints]
 workspace = true
 
+[dependencies]
+thiserror = { workspace = true }
+tutti-midi1 = { workspace = true }
+tutti-units = { workspace = true }
+
+[dev-dependencies]
+tutti-sfz-testing = { workspace = true }
+
 [package.metadata.docs.rs]
 all-features = true
 rustdoc-args = ["--cfg", "docsrs"]

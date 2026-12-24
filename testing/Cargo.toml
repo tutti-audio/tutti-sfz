@@ -3,7 +3,7 @@ name = "tutti-sfz-testing"
 version = "0.0.0"
 edition.workspace = true
 rust-version.workspace = true
-description = "Builds SFZ text and include trees in code, faults included, for tests"
+description = "Builds SFZ include trees and embedded sample data in code, faults included, for tests"
 license.workspace = true
 repository.workspace = true
 publish = false
@@ -11,3 +11,6 @@ publish = false
 [lints]
 workspace = true
 
+[dependencies]
+thiserror = { workspace = true }
+tutti-sfz-file = { workspace = true }
