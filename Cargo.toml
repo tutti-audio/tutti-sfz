@@ -35,9 +35,9 @@ debug_assert_with_mut_call = "warn"
 
 [workspace.dependencies]
 # The units.
-tutti-units = { git = "https://github.com/tutti-audio/tutti-units", rev = "168c3c7cd1b445cf867d26cd5559771c2737a787", version = "0.1.0", default-features = false }
+tutti-units = { git = "https://github.com/tutti-audio/tutti-units", rev = "e06bea403988b546cde1eea78549bc8bce67276e", version = "0.1.0", default-features = false }
 # `U7` and `NoteNumber`.
-tutti-midi1 = { git = "https://github.com/tutti-audio/tutti-midi-spec", rev = "5ebba0a9802339f96eaa8fa39fe1602e259b0d11", version = "0.1.0", default-features = false }
+tutti-midi1 = { git = "https://github.com/tutti-audio/tutti-midi-spec", rev = "9cfc21ef1b97b3dd6408a40292d140f15d13e877", version = "0.1.0", default-features = false }
 # `no_std`: the `Error` derive of the error types, with core's `Error`.
 thiserror = { version = "2", default-features = false }
 tutti-sfz-file = { path = "crates/tutti-sfz-file", version = "0.1.0" }

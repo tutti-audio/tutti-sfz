@@ -16,6 +16,8 @@ of the table that is not at its crate's level.
 
 `crates/tutti-sfz` (selection and a voice) is empty and not published.
 
+Both crates build for `thumbv7em-none-eabihf`, a target with no 64-bit atomics and no std. CI checks it.
+
 ## The specification
 
 The specification is [sfzformat.com](https://sfzformat.com): the repository `sfz/sfz.github.io`
