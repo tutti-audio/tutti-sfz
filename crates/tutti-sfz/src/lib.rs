@@ -160,9 +160,11 @@
 //!   `oscillator_detune` before each oscillator takes its part of it, as the site has the
 //!   spread (sfizz moves every oscillator by the controller's cents alike).
 //! - With `oscillator_multi=2` and mode 0 the second oscillator, detuned, times
-//!   `oscillator_mod_depth` rings the first; under modes 1 and 2 it moves the first's frequency,
-//!   `f (1 + depth m)`, kept at least 0 (as sfizz, which reads phase modulation as frequency
-//!   modulation). The depth's controllers multiply it (as sfizz), so a depth left at 0 is 0.
+//!   `oscillator_mod_depth` rings the first. Under `oscillator_mode=1` it moves the first's
+//!   phase by `depth m` cycles: phase modulation, a depth of 100 % a whole cycle at the second's
+//!   full scale. The site names no unit, and sfizz reads mode 1 as mode 2. Under mode 2 it moves
+//!   the first's frequency, `f (1 + depth m)`, backwards below 0 Hz. The depth's controllers
+//!   multiply it (as sfizz), so a depth left at 0 is 0.
 //! - `*noise` is white, uniform over -1 to 1, each side its own (as sfizz).
 //! - `noise_level` adds white noise at that level to whatever the region reads, before the
 //!   lofi stages and the filters; `noise_stereo` gives each side its own. Only a region that

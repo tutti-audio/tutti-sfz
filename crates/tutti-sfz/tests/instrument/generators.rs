@@ -158,22 +158,38 @@ fn two_oscillators_ring_at_the_depth() {
     close(&got, |_| 0.0);
 }
 
-/// `oscillator_mode` 1 and 2 move the first oscillator's frequency by the second:
-/// `f (1 + depth * m)`, phase modulation read as frequency modulation.
+/// `oscillator_mode=1` is phase modulation: the second oscillator times the depth is added to
+/// the first's phase, in cycles.
 ///
 /// Spec: sfz-synth/opcode/oscillator_mode
 #[test]
-fn modes_one_and_two_modulate_the_frequency() {
-    let carried: Vec<f64> = (0..2048)
-        .scan(0.0_f64, |phase, n| {
-            let x = (TAU * *phase).sin();
-            *phase += 440.0 * (1.0 + 0.1 * sine(440.0, n)) / f64::from(RATE);
-            Some(x)
-        })
-        .collect();
-    for mode in [1, 2] {
+fn mode_one_modulates_the_phase() {
+    let got = left(
+        "sample=*sine oscillator_mode=1 oscillator_mod_depth=40",
+        2048,
+    );
+    close(&got, |n| {
+        (TAU * (cycles(440.0, n) + 0.4 * sine(440.0, n))).sin()
+    });
+}
+
+/// `oscillator_mode=2` is frequency modulation, `f (1 + depth * m)`, which runs the phase
+/// backwards where the depth takes it below 0 Hz.
+///
+/// Spec: sfz-synth/opcode/oscillator_mode
+#[test]
+fn mode_two_modulates_the_frequency_through_zero() {
+    for depth in [10, 250] {
+        let carried: Vec<f64> = (0..2048)
+            .scan(0.0_f64, |phase, n| {
+                let x = (TAU * *phase).sin();
+                let ratio = 1.0 + f64::from(depth) / 100.0 * sine(440.0, n);
+                *phase += 440.0 * ratio / f64::from(RATE);
+                Some(x)
+            })
+            .collect();
         let got = left(
-            &format!("sample=*sine oscillator_mode={mode} oscillator_mod_depth=10"),
+            &format!("sample=*sine oscillator_mode=2 oscillator_mod_depth={depth}"),
             2048,
         );
         close(&got, |n| carried[n]);

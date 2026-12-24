@@ -3,7 +3,7 @@
 use tutti_buffers::Float;
 use tutti_dsp_noise::{Noise, NoiseColour};
 use tutti_dsp_oscillator::{Oscillator, OscillatorStep, OscillatorWave};
-use tutti_units::{Hz, Phase, Real, SampleRate};
+use tutti_units::{Hz, Phase, PhaseIncrement, Real, SampleRate};
 
 /// The oscillators of one voice, at most (`opcodes/oscillator_multi`).
 const MAX_OSCILLATORS: usize = 9;
@@ -19,6 +19,8 @@ enum Blend {
     Unison,
     /// The first times the second.
     Ring,
+    /// The second moves the phase of the first.
+    Phase,
     /// The second moves the frequency of the first.
     Frequency,
 }
@@ -43,6 +45,7 @@ impl Waves {
         let (blend, voices) = match (mode, voices) {
             (0, 2) => (Blend::Ring, 2),
             (0, n) => (Blend::Unison, n),
+            (1, _) => (Blend::Phase, 2),
             _ => (Blend::Frequency, 2),
         };
         let oscillator = Phase::wrapped(phase).map_or(Oscillator::new(wave), |phase| {
@@ -72,7 +75,7 @@ impl Waves {
                     *out = cents(spread * detune);
                 }
             }
-            Blend::Ring | Blend::Frequency => {
+            Blend::Ring | Blend::Phase | Blend::Frequency => {
                 self.hertz[0] = hertz;
                 self.hertz[1] = cents(detune);
             }
@@ -119,18 +122,22 @@ impl Waves {
                     }
                 }
             }
-            Blend::Ring | Blend::Frequency => {
+            Blend::Ring | Blend::Phase | Blend::Frequency => {
                 let [first, second, ..] = &mut self.oscillators;
                 let carrier = step(self.hertz[0]);
                 let modulator = OscillatorStep::<f64>::new(Hz::new(self.hertz[1]), rate);
                 for (l, r) in left.iter_mut().zip(right.iter_mut()) {
                     // The modulator is read in `f64`, for the carrier's frequency.
                     let m: f64 = self.depth * second.tick(modulator);
-                    let x: F = if self.blend == Blend::Ring {
-                        F::from_design(m) * first.tick(carrier)
-                    } else {
-                        // The frequency is `f (1 + m)`, at least 0 and at most Nyquist.
-                        first.tick(step(self.hertz[0] * (1.0 + m)))
+                    let x: F = match self.blend {
+                        Blend::Ring => F::from_design(m) * first.tick(carrier),
+                        // `m` cycles on from the carrier's phase.
+                        Blend::Phase => first.tick_modulated(carrier, PhaseIncrement::new(m)),
+                        // The frequency is `f (1 + m)`, backwards below 0 Hz.
+                        _ => first.tick(OscillatorStep::signed(
+                            Hz::new(self.hertz[0] * (1.0 + m)),
+                            rate,
+                        )),
                     };
                     *l = x;
                     *r = x;
