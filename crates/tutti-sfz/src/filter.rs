@@ -6,7 +6,7 @@ use tutti_dsp_section::{
     q_from_bandwidth, q_from_cutoff_gain,
 };
 use tutti_sfz_file::{BandType, FilterType};
-use tutti_units::{Cents, Db, Hz, Q, Real, SampleRate};
+use tutti_units::{Db, Hz, Octaves, Q, Real, SampleRate};
 
 /// The equalizer bands a voice runs. The specification has three (`opcodes/eqN_freq`);
 /// [`Bank::bands_left_out`](crate::Bank::bands_left_out) names the regions with more than this.
@@ -245,7 +245,7 @@ impl<F: Real> Chain<F> {
         let design = (centre.get() > 0.0).then(|| {
             let centre = clamp_cutoff(centre, rate);
             // `syntax.yml`'s narrowest width.
-            let width = Cents::new(octaves.max(0.001) * 1200.0);
+            let width = Octaves::new(octaves.max(0.001));
             let q = q_from_bandwidth(width, centre, rate).unwrap_or(Q::BUTTERWORTH);
             let gain = clamp_gain(gain);
             let shape = match kind {
