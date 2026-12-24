@@ -1,0 +1,44 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/tutti-sfz-file",
+    "crates/tutti-sfz",
+    "testing",
+    "xtask",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+# Equals the pinned development toolchain in `rust-toolchain.toml`.
+rust-version = "1.100"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/tutti-audio/tutti-sfz"
+
+[workspace.lints.rustdoc]
+broken_intra_doc_links = "deny"
+private_intra_doc_links = "deny"
+
+# `cfg(docsrs)` (docs.rs) is set from outside the build.
+[workspace.lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(docsrs)'] }
+missing_docs = "warn"
+missing_debug_implementations = "deny"
+unreachable_pub = "deny"
+
+[workspace.lints.clippy]
+too_many_arguments = "allow"
+type_complexity = "allow"
+missing_errors_doc = "warn"
+missing_panics_doc = "warn"
+debug_assert_with_mut_call = "warn"
+
+[workspace.dependencies]
+# The units.
+tutti-units = { git = "https://github.com/tutti-audio/tutti-units", rev = "6dbc46f1d487a0f70e2555514f097f1fdb8f4acd", version = "0.1.0", default-features = false }
+# `U7` and `NoteNumber`.
+tutti-midi1 = { git = "https://github.com/tutti-audio/tutti-midi-spec", rev = "5ebba0a9802339f96eaa8fa39fe1602e259b0d11", version = "0.1.0", default-features = false }
+# `no_std`: the `Error` derive of the error types, with core's `Error`.
+thiserror = { version = "2", default-features = false }
+tutti-sfz-file = { path = "crates/tutti-sfz-file", version = "0.1.0" }
+tutti-sfz-testing = { path = "testing" }

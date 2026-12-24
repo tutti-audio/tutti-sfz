@@ -1,0 +1,12 @@
+[package]
+name = "tutti-sfz"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "What an SFZ instrument sounds: selection and a voice, with no graph"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true

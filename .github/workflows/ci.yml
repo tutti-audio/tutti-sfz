@@ -1,0 +1,122 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - run: cargo fmt --all --check
+      # Dependencies go one way: each normal, build and optional one points to a lower level.
+      - run: ci/check-layers.sh
+      - run: ci/check-layers-test.sh
+      - run: cargo clippy --workspace --all-targets --all-features --locked
+      - run: cargo clippy --workspace --all-targets --no-default-features --locked
+      - run: cargo test --workspace --all-features --locked
+      - run: cargo test --workspace --locked
+      - run: cargo test --workspace --all-features --doc --locked
+      - run: cargo doc --workspace --no-deps --all-features --locked
+        env:
+          RUSTDOCFLAGS: -D warnings
+      # The private items' docs link to each other too: a broken or redundant link there fails the build.
+      - run: cargo doc --workspace --no-deps --all-features --document-private-items --locked
+        env:
+          RUSTDOCFLAGS: -D warnings
+      # Every crate builds for the web.
+      - run: cargo check --target wasm32-unknown-unknown --locked -p tutti-sfz-file -p tutti-sfz
+      # The no_std crates build for a target with no std (alloc comes with it).
+      - run: cargo build --target x86_64-unknown-none --locked -p tutti-sfz-file -p tutti-sfz
+
+  # The spec is the oracle: every clause of conformance/*.txt says where it stands, and the
+  # `/// Spec:` test tags name those clauses (xtask/src/conformance).
+  conformance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - run: cargo xtask check-conformance
+      # The names come from the site's machine-readable list at the revision `ci/sfz-revision`
+      # pins. It is fetched, not committed.
+      - run: ci/fetch-syntax.sh "$RUNNER_TEMP/syntax.yml"
+      - run: python3 -I ci/sfz-rows.py check "$RUNNER_TEMP/syntax.yml"
+
+  # `cfg(docsrs)` is how docs.rs builds the docs: it needs nightly (`feature(doc_cfg)`).
+  docsrs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+      - run: cargo +nightly doc --workspace --all-features --no-deps --locked
+        env:
+          RUSTDOCFLAGS: --cfg docsrs -D warnings
+
+  # Each dependency's lower bound is a version that builds: resolve every direct
+  # dependency to its minimum and check all targets.
+  min-versions:
+    runs-on: ubuntu-latest
+    env:
+      RUSTUP_TOOLCHAIN: nightly
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install nightly --profile minimal
+      - run: cargo update -Zdirect-minimal-versions
+      - run: cargo check --workspace --all-features --all-targets
+
+  # What each published crate holds: the files it names exist, and nothing of the development
+  # tree (tests, workflows, the CI configuration) goes with it.
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - run: |
+          for crate in tutti-sfz-file; do
+            files=$(cargo package -p "$crate" --list --locked)
+            for required in Cargo.toml README.md LICENSE-MIT LICENSE-APACHE src/lib.rs; do
+              echo "$files" | grep -qx "$required" || { echo "missing from the $crate package: $required"; exit 1; }
+            done
+            if echo "$files" | grep -E '^(tests|benches|\.github)/|^(deny\.toml|release-plz\.toml|rust-toolchain\.toml)$'; then
+              echo "development files in the $crate package"; exit 1
+            fi
+          done
+      # Builds the packaged crates the way crates.io would. The tutti-audio dependencies are git
+      # dependencies until they are on crates.io, so this step fails until they are: it is
+      # reported and does not fail the job.
+      - run: cargo package --workspace --locked
+        continue-on-error: true
+
+  # Licences, advisories, bans and sources of the dependency tree, from deny.toml.
+  deny:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # The binary, not the Docker action: the action pulls its image from Docker Hub, which
+      # refuses the runners at times. Same deny.toml, same version as a local `cargo deny`.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny@0.20.2
+      - run: cargo deny check
+
+  # The one job a branch rule requires: it fails when any job above did not succeed.
+  result:
+    name: CI result
+    if: always()
+    needs: [check, conformance, docsrs, min-versions, package, deny]
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          test "${{ needs.check.result }}" = success
+          test "${{ needs.conformance.result }}" = success
+          test "${{ needs.docsrs.result }}" = success
+          test "${{ needs.min-versions.result }}" = success
+          test "${{ needs.package.result }}" = success
+          test "${{ needs.deny.result }}" = success

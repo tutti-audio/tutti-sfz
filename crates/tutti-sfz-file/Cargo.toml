@@ -1,0 +1,19 @@
+[package]
+name = "tutti-sfz-file"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Reads SFZ instrument text into a typed, fully inherited model: no I/O, no synthesis"
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["sfz", "sampler", "parser", "no_std"]
+categories = ["multimedia::audio", "parser-implementations", "no-std"]
+exclude = ["tests/"]
+
+[lints]
+workspace = true
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
