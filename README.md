@@ -14,7 +14,7 @@ of the table that is not at its crate's level.
 |---|---|---|
 | 0 | [`tutti-sfz-file`](crates/tutti-sfz-file) | Reads SFZ text into a typed, fully inherited model: no I/O, no synthesis. `no_std`. |
 
-`crates/tutti-sfz` (selection and a voice) is empty and not published.
+`crates/tutti-sfz` (selection and a voice) is not published: it depends on git revisions.
 
 Both crates build for `thumbv7em-none-eabihf`, a target with no 64-bit atomics and no std. CI checks it.
 

@@ -38,6 +38,10 @@ debug_assert_with_mut_call = "warn"
 tutti-units = { git = "https://github.com/tutti-audio/tutti-units", rev = "e06bea403988b546cde1eea78549bc8bce67276e", version = "0.1.0", default-features = false }
 # `U7` and `NoteNumber`.
 tutti-midi1 = { git = "https://github.com/tutti-audio/tutti-midi-spec", rev = "9cfc21ef1b97b3dd6408a40292d140f15d13e877", version = "0.1.0", default-features = false }
+# `tutti-sfz`: the sample planes a bank holds and a voice reads.
+# `tutti-sfz`: the voice's parts.
+# `tutti-sfz`: the sample decoders, each behind its `decode-*` feature.
+assert_no_alloc = "1.1.2"
 # `no_std`: the `Error` derive of the error types, with core's `Error`.
 thiserror = { version = "2", default-features = false }
 tutti-sfz-file = { path = "crates/tutti-sfz-file", version = "0.1.0" }

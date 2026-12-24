@@ -170,6 +170,11 @@ impl Sfz {
         &self.regions
     }
 
+    /// The regions with their numbers, in the order of the text.
+    pub fn indexed_regions(&self) -> impl Iterator<Item = (RegionIndex, &Region)> {
+        (0..).map(RegionIndex).zip(&self.regions)
+    }
+
     /// What `<control>` sets.
     pub fn control(&self) -> &Control {
         &self.control

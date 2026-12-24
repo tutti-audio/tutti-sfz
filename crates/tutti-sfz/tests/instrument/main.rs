@@ -1,0 +1,210 @@
+//! An instrument played from its text. Selection runs under `assert_no_alloc`, which aborts the
+//! test on an allocation.
+
+mod polyphony;
+mod select;
+
+use assert_no_alloc::{AllocDisabler, assert_no_alloc};
+use tutti_midi1::channel_voice::NoteNumber;
+use tutti_midi1::control_change::ControllerNumber;
+use tutti_midi1::{MidiChannel, U7};
+use tutti_sfz::{
+    Bank, ChannelInputs, Note, NoteRecord, Orders, Selector, Strike, Transport, World,
+};
+use tutti_sfz_file::{Limits, NoIncludes, RegionIndex, Sfz, SourceNumber};
+use tutti_units::{Bipolar, Normalized, Seconds};
+
+#[global_allocator]
+static ALLOCATOR: AllocDisabler = AllocDisabler;
+
+fn parse(text: &str) -> Sfz {
+    tutti_sfz_file::parse(text.as_bytes(), &mut NoIncludes, &Limits::default()).unwrap()
+}
+
+#[derive(Debug, Clone)]
+struct Channel {
+    controllers: [f64; 128],
+    wheel: f64,
+    pressure: u8,
+    program: u8,
+}
+
+impl ChannelInputs for Channel {
+    fn controller(&self, number: ControllerNumber) -> Normalized {
+        Normalized::clamped(self.controllers[usize::from(number.get())])
+    }
+    fn pitch_wheel(&self) -> Bipolar {
+        Bipolar::clamped(self.wheel)
+    }
+    fn channel_pressure(&self) -> U7 {
+        U7::new(self.pressure).unwrap()
+    }
+    fn program(&self) -> U7 {
+        U7::new(self.program).unwrap()
+    }
+}
+
+#[derive(Debug)]
+struct Surroundings {
+    channels: Vec<Channel>,
+    now: f64,
+    transport: Option<Transport>,
+    sounding: bool,
+}
+
+impl World for Surroundings {
+    type Channel = Channel;
+
+    fn channel(&self, channel: MidiChannel) -> &Channel {
+        &self.channels[usize::from(channel.get())]
+    }
+    fn now(&self) -> Seconds {
+        Seconds::new(self.now)
+    }
+    fn transport(&self) -> Option<Transport> {
+        self.transport
+    }
+    fn is_sounding(&self, _: NoteRecord) -> bool {
+        self.sounding
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Order {
+    Start(Strike),
+    Release(NoteRecord, usize),
+    Stop(usize),
+    Choke(i32),
+}
+
+#[derive(Debug)]
+struct Record(Vec<Order>);
+
+impl Orders for Record {
+    fn start(&mut self, strike: Strike) {
+        self.0.push(Order::Start(strike));
+    }
+    fn release(&mut self, record: NoteRecord, region: RegionIndex) {
+        self.0.push(Order::Release(record, usize::from(region)));
+    }
+    fn stop(&mut self, region: RegionIndex) {
+        self.0.push(Order::Stop(usize::from(region)));
+    }
+    fn choke(&mut self, group: i32) {
+        self.0.push(Order::Choke(group));
+    }
+}
+
+/// An instrument with its selector and channels.
+#[derive(Debug)]
+struct Rig {
+    bank: Bank,
+    selector: Selector,
+    world: Surroundings,
+    channel: MidiChannel,
+}
+
+fn starts(orders: &[Order]) -> Vec<usize> {
+    strikes(orders)
+        .iter()
+        .map(|s| usize::from(s.region))
+        .collect()
+}
+
+fn strikes(orders: &[Order]) -> Vec<Strike> {
+    orders
+        .iter()
+        .filter_map(|o| match o {
+            Order::Start(strike) => Some(*strike),
+            _ => None,
+        })
+        .collect()
+}
+
+fn releases(orders: &[Order]) -> Vec<usize> {
+    orders
+        .iter()
+        .filter_map(|o| match o {
+            Order::Release(_, region) => Some(*region),
+            _ => None,
+        })
+        .collect()
+}
+
+fn key(n: u8) -> NoteNumber {
+    NoteNumber::new(n).unwrap()
+}
+
+impl Rig {
+    fn new(text: &str) -> Self {
+        let bank = Bank::new(&parse(text)).unwrap();
+        let mut channel = Channel {
+            controllers: [0.0; 128],
+            wheel: 0.0,
+            pressure: 0,
+            program: 0,
+        };
+        for initial in bank.initial_controllers() {
+            if let Some(c) = channel
+                .controllers
+                .get_mut(usize::from(initial.number.get()))
+            {
+                *c = initial.value.get();
+            }
+        }
+        Self {
+            selector: Selector::new(&bank, 1),
+            bank,
+            world: Surroundings {
+                channels: vec![channel; 16],
+                now: 0.0,
+                transport: None,
+                sounding: true,
+            },
+            channel: MidiChannel::new(0).unwrap(),
+        }
+    }
+
+    fn call(
+        &mut self,
+        f: impl FnOnce(&mut Selector, &Bank, &Surroundings, &mut Record),
+    ) -> Vec<Order> {
+        let mut out = Record(Vec::with_capacity(1024));
+        assert_no_alloc(|| f(&mut self.selector, &self.bank, &self.world, &mut out));
+        out.0
+    }
+
+    fn on_at(&mut self, k: u8, velocity: u8) -> Vec<Order> {
+        let note = Note {
+            channel: self.channel,
+            key: key(k),
+            velocity: U7::new(velocity).unwrap(),
+        };
+        self.call(|s, bank, world, out| s.note_on(bank, note, world, out))
+    }
+
+    /// A note-on at velocity 100.
+    fn on(&mut self, k: u8) -> Vec<Order> {
+        self.on_at(k, 100)
+    }
+
+    fn off(&mut self, k: u8) -> Vec<Order> {
+        let channel = self.channel;
+        self.call(|s, bank, world, out| {
+            s.note_off(bank, channel, key(k), U7::new(64).unwrap(), world, out);
+        })
+    }
+
+    fn cc(&mut self, number: u16, value: u8) -> Vec<Order> {
+        let channel = self.channel;
+        self.world.channels[usize::from(channel.get())].controllers[usize::from(number)] =
+            f64::from(value) / 127.0;
+        self.call(|s, bank, world, out| {
+            s.controller(bank, channel, SourceNumber::new(number), world, out);
+        })
+    }
+
+    fn here(&mut self) -> &mut Channel {
+        &mut self.world.channels[usize::from(self.channel.get())]
+    }
+}

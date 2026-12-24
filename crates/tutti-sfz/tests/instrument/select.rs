@@ -1,0 +1,376 @@
+//! Which regions a message starts.
+
+use crate::{Order, Rig, releases, starts, strikes};
+use tutti_sfz::Transport;
+use tutti_units::{Beat, Bpm, Db};
+
+const NONE: [usize; 0] = [];
+
+/// Spec: sfz-synth/opcode/key, sfz-synth/opcode/lokey, sfz-synth/opcode/hikey,
+/// sfz-synth/opcode/lovel, sfz-synth/opcode/hivel, sfz-synth/opcode/lochan,
+/// sfz-synth/opcode/hichan, sfz-synth/header/region, sfz-synth/header/group,
+/// sfz-synth/header/global, sfz-synth/header/master
+#[test]
+fn key_velocity_and_channel_ranges() {
+    let mut rig = Rig::new(
+        "<global> sample=*silence <master> lochan=1 hichan=2 <group> lovel=64 hivel=100
+         <region> lokey=c4 hikey=d4 <region> key=60",
+    );
+    assert_eq!(starts(&rig.on_at(60, 64)), [0, 1]);
+    assert_eq!(starts(&rig.on_at(62, 100)), [0]);
+    for (k, velocity) in [(59, 64), (63, 64), (60, 63), (60, 101)] {
+        assert_eq!(starts(&rig.on_at(k, velocity)), NONE, "{k} {velocity}");
+    }
+    rig.channel = tutti_midi1::MidiChannel::new(1).unwrap();
+    assert_eq!(starts(&rig.on_at(61, 80)), [0]);
+    rig.channel = tutti_midi1::MidiChannel::new(2).unwrap();
+    assert_eq!(starts(&rig.on_at(61, 80)), NONE);
+}
+
+/// Spec: sfz-synth/opcode/loccN, sfz-synth/opcode/hiccN, sfz-synth/opcode/lohdccN,
+/// sfz-synth/opcode/hihdccN, sfz-synth/opcode/lobend, sfz-synth/opcode/hibend,
+/// sfz-synth/opcode/lochanaft, sfz-synth/opcode/hichanaft, sfz-synth/opcode/lopolyaft,
+/// sfz-synth/opcode/hipolyaft, sfz-synth/opcode/loprog, sfz-synth/opcode/hiprog
+#[test]
+fn channel_state_ranges() {
+    let mut rig = Rig::new(
+        "<global> sample=*silence key=60
+         <region> locc1=10 hicc1=20
+         <region> lohdcc2=0.5 hihdcc2=0.6
+         <region> lobend=-4096 hibend=0
+         <region> lochanaft=30 hichanaft=40
+         <region> lopolyaft=50 hipolyaft=60
+         <region> loprog=3 hiprog=4",
+    );
+    // At rest only the bend range, which has 0 in it, holds.
+    assert_eq!(starts(&rig.on(60)), [2]);
+    rig.cc(1, 10);
+    rig.cc(2, 70); // 70/127 = 0.551
+    assert_eq!(starts(&rig.on(60)), [0, 1, 2]);
+    rig.cc(1, 21);
+    rig.cc(2, 77); // 0.606
+    rig.here().wheel = 0.01;
+    assert_eq!(starts(&rig.on(60)), NONE);
+    rig.here().wheel = -0.5;
+    assert_eq!(starts(&rig.on(60)), [2]);
+    rig.here().wheel = -0.51;
+    rig.here().pressure = 40;
+    rig.here().program = 4;
+    assert_eq!(starts(&rig.on(60)), [3, 5]);
+    rig.here().pressure = 41;
+    rig.here().program = 5;
+    rig.selector.poly_pressure(
+        rig.channel,
+        crate::key(60),
+        tutti_midi1::U7::new(55).unwrap(),
+    );
+    assert_eq!(starts(&rig.on(60)), [4]);
+}
+
+/// Spec: sfz-synth/opcode/lobpm, sfz-synth/opcode/hibpm
+#[test]
+fn tempo_range_is_closed_below_and_open_above() {
+    let mut rig = Rig::new("<region> sample=*silence key=60 lobpm=100 hibpm=120");
+    assert_eq!(starts(&rig.on(60)), NONE, "no transport");
+    for (tempo, sounds) in [(99.9, false), (100.0, true), (119.9, true), (120.0, false)] {
+        rig.world.transport = Some(Transport {
+            tempo: Bpm::new(tempo).unwrap(),
+            position: Beat::new(0.0),
+            playing: true,
+        });
+        assert_eq!(!starts(&rig.on(60)).is_empty(), sounds, "{tempo}");
+    }
+}
+
+/// The page's two round-robin instruments: `lorand`/`hirand` divide one draw a note, and
+/// `seq_position` steps through `seq_length`.
+///
+/// Spec: sfz-synth/opcode/lorand, sfz-synth/opcode/hirand, sfz-synth/opcode/seq_length,
+/// sfz-synth/opcode/seq_position
+#[test]
+fn random_and_sequence_pick_one_region() {
+    let mut rig = Rig::new(
+        "<global> sample=*silence
+         <region> key=60 lorand=0 hirand=0.25
+         <region> key=60 lorand=0.25 hirand=1
+         <region> key=62 seq_length=3 seq_position=1
+         <region> key=62 seq_length=3 seq_position=2
+         <region> key=62 seq_length=3 seq_position=3",
+    );
+    let mut first = 0;
+    for _ in 0..400 {
+        let got = starts(&rig.on(60));
+        assert_eq!(got.len(), 1, "one draw picks one region");
+        first += usize::from(got[0] == 0);
+        rig.off(60);
+    }
+    // 400 draws of probability 1/4: 100, within five standard deviations (8.7).
+    assert!((57..=143).contains(&first), "{first}");
+    let steps: Vec<_> = (0..6).flat_map(|_| starts(&rig.on(62))).collect();
+    assert_eq!(steps, [2, 3, 4, 2, 3, 4]);
+}
+
+/// Spec: sfz-synth/opcode/lotimer, sfz-synth/opcode/hitimer
+#[test]
+fn timers_count_from_the_last_start_of_the_group() {
+    let mut rig = Rig::new(
+        "<global> sample=*silence
+         <region> key=60 group=1 lotimer=1
+         <region> key=61 group=2 hitimer=1",
+    );
+    assert_eq!(starts(&rig.on(60)), [0], "nothing started yet");
+    rig.world.now = 0.9;
+    assert_eq!(starts(&rig.on(60)), NONE);
+    rig.world.now = 1.0;
+    assert_eq!(starts(&rig.on(60)), [0]);
+    assert_eq!(starts(&rig.on(61)), [1], "group 2 has its own timer");
+    rig.world.now = 2.5;
+    assert_eq!(starts(&rig.on(61)), NONE);
+}
+
+/// Spec: sfz-synth/opcode/sw_lokey, sfz-synth/opcode/sw_hikey, sfz-synth/opcode/sw_last,
+/// sfz-synth/opcode/sw_default, sfz-synth/opcode/sw_lolast, sfz-synth/opcode/sw_hilast
+#[test]
+fn a_key_switch_chooses_until_the_next() {
+    let mut rig = Rig::new(
+        "<global> sample=*silence sw_lokey=24 sw_hikey=28 sw_default=24
+         <region> key=60 sw_last=24
+         <region> key=60 sw_last=25
+         <region> key=60 sw_lolast=26 sw_hilast=27",
+    );
+    assert_eq!(starts(&rig.on(60)), [0]);
+    for (switch, chosen) in [(25, 1), (26, 2), (27, 2), (24, 0)] {
+        rig.on(switch);
+        rig.off(switch);
+        assert_eq!(starts(&rig.on(60)), [chosen], "switch {switch}");
+    }
+    rig.on(28);
+    assert_eq!(starts(&rig.on(60)), NONE, "a switch no region has");
+}
+
+/// Spec: sfz-synth/opcode/sw_down, sfz-synth/opcode/sw_up, sfz-synth/opcode/sw_previous
+#[test]
+fn switches_on_keys_down_and_the_key_before() {
+    let mut rig = Rig::new(
+        "<global> sample=*silence
+         <region> key=60 sw_down=30
+         <region> key=60 sw_up=30
+         <region> key=62 sw_previous=60",
+    );
+    assert_eq!(starts(&rig.on(60)), [1]);
+    assert_eq!(starts(&rig.on(62)), [2]);
+    assert_eq!(starts(&rig.on(62)), NONE);
+    rig.on(30);
+    assert_eq!(starts(&rig.on(60)), [0]);
+    rig.off(30);
+    assert_eq!(starts(&rig.on(60)), [1]);
+}
+
+/// Spec: sfz-synth/opcode/sw_vel, sfz-synth/value/sw_vel/current,
+/// sfz-synth/value/sw_vel/previous
+#[test]
+fn sw_vel_previous_uses_the_velocity_before() {
+    let mut rig = Rig::new(
+        "<global> sample=*silence lovel=100
+         <region> key=62 sw_vel=previous
+         <region> key=62 sw_vel=current",
+    );
+    rig.on_at(60, 120);
+    let got = rig.on_at(62, 10);
+    assert_eq!(starts(&got), [0]);
+    assert_eq!(strikes(&got)[0].note.velocity.get(), 120);
+    let got = rig.on_at(62, 110);
+    assert_eq!(starts(&got), [1], "the velocity before is 10");
+    assert_eq!(strikes(&got)[0].note.velocity.get(), 110);
+}
+
+/// Spec: sfz-synth/opcode/trigger, sfz-synth/value/trigger/attack,
+/// sfz-synth/value/trigger/first, sfz-synth/value/trigger/legato
+#[test]
+fn first_and_legato_count_the_other_keys() {
+    let mut rig = Rig::new(
+        "<global> sample=*silence
+         <region> trigger=attack <region> trigger=first <region> trigger=legato",
+    );
+    assert_eq!(starts(&rig.on(60)), [0, 1]);
+    assert_eq!(starts(&rig.on(62)), [0, 2]);
+    rig.off(60);
+    rig.off(62);
+    assert_eq!(starts(&rig.on(64)), [0, 1]);
+}
+
+/// A release region sounds at note-off with the note-on's velocity, and only while the note's
+/// voices sound unless `rt_dead=on`.
+///
+/// Spec: sfz-synth/value/trigger/release, sfz-synth/opcode/rt_dead, sfz-synth/value/rt_dead/on,
+/// sfz-synth/value/rt_dead/off
+#[test]
+fn release_regions_follow_the_note() {
+    let mut rig = Rig::new(
+        "<global> sample=*silence key=60
+         <region>
+         <region> trigger=release lovel=90
+         <region> trigger=release rt_dead=on
+         <region> trigger=release rt_dead=off",
+    );
+    let on = rig.on_at(60, 90);
+    assert_eq!(starts(&on), [0]);
+    let off = rig.off(60);
+    assert_eq!(releases(&off), [0]);
+    assert_eq!(starts(&off), [1, 2, 3]);
+    let strike = strikes(&off)[0];
+    assert_eq!(strike.note.velocity.get(), 90);
+    assert_eq!(strike.record, strikes(&on)[0].record);
+    rig.world.sounding = false;
+    rig.on_at(60, 90);
+    assert_eq!(starts(&rig.off(60)), [2]);
+}
+
+/// Spec: sfz-synth/value/trigger/release_key, sfz-synth/opcode/sustain_cc,
+/// sfz-synth/opcode/sustain_lo, sfz-synth/opcode/sustain_sw, sfz-synth/value/sustain_sw/on,
+/// sfz-synth/value/sustain_sw/off
+#[test]
+fn the_sustain_pedal_delays_a_release() {
+    let mut rig = Rig::new(
+        "<global> sample=*silence key=60
+         <region>
+         <region> sustain_sw=off
+         <region> sustain_cc=2 sustain_lo=100
+         <region> trigger=release sustain_sw=on
+         <region> trigger=release_key",
+    );
+    rig.on(60);
+    rig.cc(64, 127);
+    rig.cc(2, 99);
+    let off = rig.off(60);
+    assert_eq!(releases(&off), [1, 2], "64 down; CC 2 below its threshold");
+    assert_eq!(starts(&off), [4], "release_key ignores the pedal");
+    let up = rig.cc(64, 0);
+    assert_eq!(releases(&up), [0]);
+    assert_eq!(starts(&up), [3]);
+    rig.on(60);
+    rig.cc(2, 100);
+    let off = rig.off(60);
+    assert_eq!(releases(&off), [0, 1]);
+}
+
+/// Sostenuto takes only the keys down when the pedal goes down.
+///
+/// Spec: sfz-synth/opcode/sostenuto_cc, sfz-synth/opcode/sostenuto_lo,
+/// sfz-synth/opcode/sostenuto_sw, sfz-synth/value/sostenuto_sw/on,
+/// sfz-synth/value/sostenuto_sw/off
+#[test]
+fn sostenuto_takes_the_keys_down_at_that_moment() {
+    let mut rig = Rig::new(
+        "<global> sample=*silence
+         <region> <region> sostenuto_sw=off
+         <region> sostenuto_cc=67 sostenuto_lo=10 sostenuto_sw=on",
+    );
+    rig.on(60);
+    rig.cc(66, 127);
+    rig.cc(67, 9);
+    rig.on(62);
+    assert_eq!(releases(&rig.off(62)), [0, 1, 2], "struck after the pedal");
+    assert_eq!(releases(&rig.off(60)), [1, 2], "taken by 66; 67 below 10");
+    assert_eq!(releases(&rig.cc(66, 0)), [0]);
+    rig.on(64);
+    rig.cc(67, 10);
+    assert_eq!(releases(&rig.off(64)), [0, 1]);
+    assert_eq!(releases(&rig.cc(67, 0)), [2]);
+}
+
+/// Spec: sfz-synth/opcode/on_loccN, sfz-synth/opcode/start_loccN, sfz-synth/opcode/on_hiccN,
+/// sfz-synth/opcode/start_hiccN, sfz-synth/opcode/on_lohdccN,
+/// sfz-synth/opcode/start_lohdccN, sfz-synth/opcode/on_hihdccN,
+/// sfz-synth/opcode/start_hihdccN, sfz-synth/opcode/stop_loccN, sfz-synth/opcode/stop_hiccN,
+/// sfz-synth/opcode/stop_lohdccN, sfz-synth/opcode/stop_hihdccN
+#[test]
+fn a_controller_starts_and_stops_regions() {
+    let mut rig = Rig::new(
+        "<global> sample=*silence
+         <region> on_locc4=64 on_hicc4=127 pitch_keycenter=50
+         <region> start_locc4=64 start_hicc4=127
+         <region> on_lohdcc5=0.5 on_hihdcc5=1
+         <region> start_lohdcc5=0.5 start_hihdcc5=1
+         <region> key=60 stop_locc6=10 stop_hicc6=20
+         <region> key=61 stop_lohdcc6=0.5 stop_hihdcc6=1",
+    );
+    let got = rig.cc(4, 64);
+    assert_eq!(starts(&got), [0, 1]);
+    let strike = strikes(&got)[0];
+    assert_eq!(
+        (strike.note.key.get(), strike.note.velocity.get()),
+        (50, 127)
+    );
+    assert_eq!(starts(&rig.cc(4, 64)), NONE, "the value did not change");
+    assert_eq!(starts(&rig.cc(4, 63)), NONE);
+    assert_eq!(starts(&rig.cc(5, 64)), [2, 3]);
+    assert_eq!(
+        starts(&rig.on(60)),
+        [4],
+        "a key does not start an on_loccN region"
+    );
+    assert_eq!(rig.cc(6, 10), [Order::Stop(4)]);
+    assert_eq!(rig.cc(6, 64), [Order::Stop(5)]);
+}
+
+/// A new region's `group` turns off what has it in `off_by`; group 0 turns off nothing.
+///
+/// Spec: sfz-synth/opcode/group, sfz-synth/opcode/polyphony_group, sfz-synth/opcode/off_by,
+/// sfz-synth/opcode/offby
+#[test]
+fn a_new_group_chokes_before_it_starts() {
+    let mut rig = Rig::new(
+        "<global> sample=*silence
+         <region> key=60 group=1 off_by=2
+         <region> key=61 polyphony_group=2 offby=1
+         <region> key=61 polyphony_group=2
+         <region> key=62",
+    );
+    let got = rig.on(61);
+    assert_eq!(got[0], Order::Choke(2), "before the start, once");
+    assert_eq!(starts(&got), [1, 2]);
+    assert_eq!(got.len(), 3);
+    assert_eq!(rig.on(60)[0], Order::Choke(1));
+    assert_eq!(rig.on(62).len(), 1);
+}
+
+/// `rt_decay` takes its decibels for each second the key was down; the stages of `rt_decayN`
+/// each for their own time.
+///
+/// Spec: sfz-synth/opcode/rt_decay, sfz-synth/opcode/rt_decayN, sfz-synth/opcode/rt_decayN_time
+#[test]
+fn release_decay_grows_with_the_time_down() {
+    let mut rig = Rig::new(
+        "<global> sample=*silence key=60 trigger=release
+         <region> rt_decay=6
+         <region> rt_decay1=12 rt_decay1_time=1 rt_decay2=2",
+    );
+    rig.on(60);
+    rig.world.now = 2.5;
+    let got = strikes(&rig.off(60));
+    assert_eq!(got[0].attenuation, Db::new(15.0));
+    assert_eq!(got[1].attenuation, Db::new(12.0 + 1.5 * 2.0));
+}
+
+/// Spec: sfz-synth/opcode/note_offset, sfz-synth/opcode/octave_offset,
+/// sfz-synth/opcode/sw_note_offset, sfz-synth/opcode/sw_octave_offset,
+/// sfz-synth/opcode/set_ccN, sfz-synth/opcode/set_hdccN, sfz-synth/opcode/set_realccN,
+/// sfz-synth/directive/define, sfz-synth/header/control
+#[test]
+fn control_header_sets_offsets_and_controllers() {
+    let mut rig = Rig::new(
+        "#define $K 60
+         <control> note_offset=1 octave_offset=1 sw_note_offset=2 sw_octave_offset=1
+         set_cc20=127 set_hdcc21=0.25 set_realcc22=0.75
+         <global> sample=*silence sw_lokey=20 sw_hikey=22 sw_default=22
+         <region> key=$K locc20=127 locc21=31 hicc21=32 locc22=95 sw_last=22",
+    );
+    // Keys move by 1 + 12; switch keys by that and 2 + 12 more.
+    assert_eq!(starts(&rig.on(73)), [0]);
+    assert_eq!(starts(&rig.on(60)), NONE);
+    rig.on(48);
+    assert_eq!(starts(&rig.on(73)), NONE, "switch 48 is 21, not 22");
+    rig.on(49);
+    assert_eq!(starts(&rig.on(73)), [0]);
+}
