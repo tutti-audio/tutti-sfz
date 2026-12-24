@@ -161,17 +161,20 @@
 //!   spread (sfizz moves every oscillator by the controller's cents alike).
 //! - With `oscillator_multi=2` and mode 0 the second oscillator, detuned, times
 //!   `oscillator_mod_depth` rings the first. Under `oscillator_mode=1` it moves the first's
-//!   phase by `depth m` cycles: phase modulation, a depth of 100 % a whole cycle at the second's
-//!   full scale. The site names no unit, and sfizz reads mode 1 as mode 2. Under mode 2 it moves
+//!   phase by `depth m` cycles. The site names the mode phase modulation and gives no unit, so
+//!   the depth is read in cycles, 100 % a whole one at the second's full scale; sfizz makes
+//!   mode 1 frequency modulation instead. Under mode 2 it moves
 //!   the first's frequency, `f (1 + depth m)`, backwards below 0 Hz. The depth's controllers
 //!   multiply it (as sfizz), so a depth left at 0 is 0.
 //! - A file with `oscillator=on` is one cycle of a wave, played at the key's pitch from the
 //!   table that [`SampleSource::wavetable`] gives for its first channel, as sfizz reads it;
-//!   the loop and offset opcodes of a sample do not move it. The multi, ring and frequency
-//!   readings here hold for it, except that it has no phase to set or to offset:
-//!   `oscillator_phase` leaves it at the start of its cycle, `oscillator_mode=1` moves its
-//!   frequency as mode 2 does, and its frequency stops at 0 Hz. Unset is `off`: sfizz also
-//!   reads a file that carries a wavetable editor's chunk as `on`, which is not done here.
+//!   the loop and offset opcodes of a sample do not move it. The phase, multi, ring and
+//!   modulation readings here hold for it. Unset is `off`: sfizz also reads a file that carries
+//!   a wavetable editor's chunk as `on`, which is not done here.
+//! - `oscillator_quality` says how a table is read (as sfizz): 0 the sample nearest, 1 a line,
+//!   2 a cubic, each in one mip level, and 3 the cubic in a blend of two levels. The site states
+//!   no default, and unset is 1 (sfizz's). It does not move `*sine` and its kin, which are
+//!   computed.
 //! - `*noise` is white, uniform over -1 to 1, each side its own (as sfizz).
 //! - `noise_level` adds white noise at that level to whatever the region reads, before the
 //!   lofi stages and the filters; `noise_stereo` gives each side its own. Only a region that
@@ -180,8 +183,7 @@
 //!   white.
 //! - `stop_beats` counts from the note-on, as `delay_beats` does, at the tempo of the note-on,
 //!   and turns the voice off by its `off_mode`.
-//! - Not made: `waveguide`, `sample_dyn_paramN` and `oscillator_quality`, a table being read by
-//!   cubic interpolation alone.
+//! - Not made: `waveguide` and `sample_dyn_paramN`.
 //!
 //! # Readings: turning off
 //!

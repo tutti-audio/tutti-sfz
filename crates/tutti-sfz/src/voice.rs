@@ -605,7 +605,10 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
         let seed = strike.draws.offset.to_bits() ^ strike.draws.pan.to_bits().rotate_left(32);
         let cycle = match sound {
             Sound::Wave(wave) => Some(Cycle::Computed(wave)),
-            Sound::Table { .. } => Some(Cycle::Table),
+            Sound::Table { .. } => {
+                // Unset is 1, as sfizz has it: the site states no default.
+                Some(Cycle::Table(region.oscillator.quality.unwrap_or(1)))
+            }
             _ => None,
         };
         let waves = cycle.map(|cycle| {

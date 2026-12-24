@@ -3,7 +3,7 @@
 use tutti_buffers::Float;
 use tutti_dsp_noise::{Noise, NoiseColour};
 use tutti_dsp_oscillator::{Oscillator, OscillatorStep, OscillatorWave};
-use tutti_dsp_synthesis::{Wavetable, WavetablePhase, WavetableStep};
+use tutti_dsp_synthesis::{Wavetable, WavetableInterpolation, WavetablePhase, WavetableStep};
 use tutti_units::{Hz, Normalized, Phase, PhaseIncrement, Real, SampleRate};
 
 /// The oscillators of one voice, at most (`opcodes/oscillator_multi`).
@@ -31,15 +31,48 @@ enum Blend {
 pub(crate) enum Cycle {
     /// `*sine`, `*saw`, `*square` or `*triangle`.
     Computed(OscillatorWave),
-    /// The table of a file, which the bank keeps and lends to [`Waves::fill`].
-    Table,
+    /// The table of a file, which the bank keeps and lends to [`Waves::fill`], read at
+    /// `oscillator_quality`.
+    Table(u8),
+}
+
+/// How `oscillator_quality` reads a table (as sfizz): the sample nearest, a line or a cubic in
+/// one mip level, and at 3 the cubic in the blend of two.
+#[derive(Debug, Clone, Copy)]
+struct Reading {
+    interpolation: WavetableInterpolation,
+    blended: bool,
+}
+
+impl Reading {
+    fn new(quality: u8) -> Self {
+        Self {
+            interpolation: match quality {
+                0 => WavetableInterpolation::Nearest,
+                1 => WavetableInterpolation::Linear,
+                _ => WavetableInterpolation::Cubic,
+            },
+            blended: quality >= 3,
+        }
+    }
+
+    /// The step of `table` at `hertz`, backwards below 0 Hz, in its first waveform.
+    fn step(self, table: &Wavetable<f32>, hertz: f64, rate: SampleRate) -> WavetableStep<f32> {
+        let step = WavetableStep::signed(table, Hz::new(hertz), rate, Normalized::MIN)
+            .with_interpolation(self.interpolation);
+        if self.blended {
+            step
+        } else {
+            step.with_one_level()
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
 enum Oscillators {
     Computed([Oscillator; MAX_OSCILLATORS]),
     /// The phases alone: the voice owns no table, so nothing it drops frees one.
-    Table([WavetablePhase; MAX_OSCILLATORS]),
+    Table([WavetablePhase; MAX_OSCILLATORS], Reading),
 }
 
 /// The oscillators of a voice.
@@ -55,9 +88,8 @@ pub(crate) struct Waves {
 }
 
 impl Waves {
-    /// Oscillators of `cycle` as `oscillator_mode` and `oscillator_multi` set them out. The
-    /// computed ones start at `phase`, a part of a cycle; a table starts at the start of its
-    /// cycle.
+    /// Oscillators of `cycle` as `oscillator_mode` and `oscillator_multi` set them out, each at
+    /// `phase`, a part of a cycle.
     pub(crate) fn new(cycle: Cycle, mode: u8, voices: u8, phase: f64) -> Self {
         let voices = usize::from(voices).clamp(1, MAX_OSCILLATORS);
         let (blend, voices) = match (mode, voices) {
@@ -73,7 +105,11 @@ impl Waves {
                 });
                 Oscillators::Computed([oscillator; MAX_OSCILLATORS])
             }
-            Cycle::Table => Oscillators::Table([WavetablePhase::new(); MAX_OSCILLATORS]),
+            Cycle::Table(quality) => {
+                let placed =
+                    Phase::wrapped(phase).map_or(WavetablePhase::new(), WavetablePhase::with_phase);
+                Oscillators::Table([placed; MAX_OSCILLATORS], Reading::new(quality))
+            }
         };
         Self {
             oscillators,
@@ -145,9 +181,9 @@ impl Waves {
                                 add(l, r, oscillators[i].tick(step));
                             }
                         }
-                        Oscillators::Table(phases) => {
+                        Oscillators::Table(phases, reading) => {
                             if let Some(table) = table {
-                                let step = table_step(table, hertz, rate);
+                                let step = reading.step(table, hertz, rate);
                                 for (l, r) in frames {
                                     add(l, r, widen(phases[i].tick(table, step)));
                                 }
@@ -179,23 +215,31 @@ impl Waves {
                             };
                         }
                     }
-                    Oscillators::Table([first, second, ..]) => {
+                    Oscillators::Table([first, second, ..], reading) => {
                         let Some(table) = table else {
                             left.fill(F::ZERO);
                             right.fill(F::ZERO);
                             return;
                         };
-                        let carrier = table_step(table, self.hertz[0], rate);
-                        let modulator = table_step(table, self.hertz[1], rate);
+                        let carrier = reading.step(table, self.hertz[0], rate);
+                        let modulator = reading.step(table, self.hertz[1], rate);
                         for l in left.iter_mut() {
                             let m = self.depth * f64::from(second.tick(table, modulator));
-                            *l = if self.blend == Blend::Ring {
-                                F::from_design(m) * widen(first.tick(table, carrier))
-                            } else {
-                                // Phase modulation moves the frequency of a table too, which
-                                // stops at 0 Hz.
-                                let step = table_step(table, self.hertz[0] * (1.0 + m), rate);
-                                widen(first.tick(table, step))
+                            *l = match self.blend {
+                                Blend::Ring => {
+                                    F::from_design(m) * widen(first.tick(table, carrier))
+                                }
+                                // `m` cycles on from the carrier's phase.
+                                Blend::Phase => widen(first.tick_modulated(
+                                    table,
+                                    carrier,
+                                    PhaseIncrement::new(m),
+                                )),
+                                // The frequency is `f (1 + m)`, backwards below 0 Hz.
+                                _ => {
+                                    let hertz = self.hertz[0] * (1.0 + m);
+                                    widen(first.tick(table, reading.step(table, hertz, rate)))
+                                }
                             };
                         }
                     }
@@ -204,11 +248,6 @@ impl Waves {
             }
         }
     }
-}
-
-/// The step of `table` at `hertz`, in its first waveform.
-fn table_step(table: &Wavetable<f32>, hertz: f64, rate: SampleRate) -> WavetableStep<f32> {
-    WavetableStep::new(table, Hz::new(hertz), rate, Normalized::MIN)
 }
 
 /// A table's sample in the voice's width.

@@ -6,7 +6,7 @@ use std::borrow::Cow;
 use std::sync::{Arc, Weak};
 
 use assert_no_alloc::assert_no_alloc;
-use tutti_dsp_synthesis::Wavetable;
+use tutti_dsp_synthesis::{TableSize, Wavetable};
 use tutti_sfz::{Bank, Inputs, SampleSource, Selector, SkipReason, Transport};
 use tutti_sfz_file::Text;
 use tutti_units::{Beat, Bpm};
@@ -416,7 +416,7 @@ fn near_table(got: &[f32], gain: f64, want: impl Fn(usize) -> f64) {
 #[test]
 fn a_file_read_as_a_wavetable_is_one_cycle_at_the_keys_pitch() {
     for (key, hertz) in [(69, 440.0), (81, 880.0)] {
-        let [l, r] = table_sides("oscillator=on", key, 2048);
+        let [l, r] = table_sides("oscillator=on oscillator_quality=2", key, 2048);
         near_table(&l, 1.0, |n| sine(hertz, n));
         assert_eq!(l, r);
     }
@@ -445,7 +445,7 @@ fn a_table_takes_the_oscillator_opcodes() {
     // Three oscillators a semitone apart: the middle one on both sides at half, the outer ones
     // on one side each.
     let [l, r] = table_sides(
-        "oscillator=on oscillator_multi=3 oscillator_detune=100",
+        "oscillator=on oscillator_quality=2 oscillator_multi=3 oscillator_detune=100",
         69,
         1024,
     );
@@ -453,7 +453,7 @@ fn a_table_takes_the_oscillator_opcodes() {
     near_table(&l, 1.5, |n| 0.5 * at(-100.0, n) + at(100.0, n));
     near_table(&r, 1.5, |n| at(0.0, n) + 0.5 * at(-100.0, n));
     let [ring, _] = table_sides(
-        "oscillator=on oscillator_multi=2 oscillator_mod_depth=100",
+        "oscillator=on oscillator_quality=2 oscillator_multi=2 oscillator_mod_depth=100",
         69,
         1024,
     );
@@ -466,7 +466,7 @@ fn a_table_takes_the_oscillator_opcodes() {
         })
         .collect();
     let [moved, _] = table_sides(
-        "oscillator=on oscillator_mode=2 oscillator_mod_depth=10",
+        "oscillator=on oscillator_quality=2 oscillator_mode=2 oscillator_mod_depth=10",
         69,
         1024,
     );
@@ -528,4 +528,126 @@ fn a_voice_frees_no_table() {
     };
     assert_no_alloc(|| voice.start(&next.bank, strike, &inputs));
     close(&next.render(&mut voice, 256), |n| sine(440.0, n));
+}
+
+/// A table starts at `oscillator_phase`, and a negative one is drawn for each voice.
+///
+/// Spec: sfz-synth/opcode/oscillator_phase
+#[test]
+fn a_table_starts_at_its_phase() {
+    let [l, _] = table_sides(
+        "oscillator=on oscillator_quality=2 oscillator_phase=90",
+        69,
+        1024,
+    );
+    near_table(&l, 1.0, |n| (TAU * cycles(440.0, n)).cos());
+    let mut rig = Rig::flat(
+        "<region> sample=t.wav oscillator=on oscillator_phase=-1",
+        cycle(),
+    );
+    let mut first = || {
+        let on = rig.on(69);
+        let mut voice = rig.voice(&on);
+        rig.render(&mut voice, 1)[0]
+    };
+    let (a, b) = (first(), first());
+    assert!((a - b).abs() > 1e-3, "{a} {b}");
+}
+
+/// A table takes phase modulation as phase modulation, and frequency modulation backwards
+/// through 0 Hz.
+///
+/// Spec: sfz-synth/opcode/oscillator_mode
+#[test]
+fn a_table_is_modulated_in_phase_and_through_zero() {
+    let [moved, _] = table_sides(
+        "oscillator=on oscillator_quality=2 oscillator_mode=1 oscillator_mod_depth=40",
+        69,
+        1024,
+    );
+    // The modulator's error is in the phase too, `0.4 * 2 pi` of it.
+    near_table(&moved, 1.0 + 0.4 * TAU, |n| {
+        (TAU * (cycles(440.0, n) + 0.4 * sine(440.0, n))).sin()
+    });
+    let carried: Vec<f64> = (0..1024)
+        .scan(0.0_f64, |phase, n| {
+            let x = (TAU * *phase).sin();
+            *phase += 440.0 * (1.0 + 2.5 * sine(440.0, n)) / f64::from(RATE);
+            Some(x)
+        })
+        .collect();
+    let [through, _] = table_sides(
+        "oscillator=on oscillator_quality=2 oscillator_mode=2 oscillator_mod_depth=250",
+        69,
+        1024,
+    );
+    for (n, (&x, &want)) in through.iter().zip(&carried).enumerate() {
+        assert!((f64::from(x) - want).abs() < 2e-3, "frame {n}: {x} {want}");
+    }
+}
+
+/// `oscillator_quality` 0 reads the sample nearest and 1 a line between two, which is what a
+/// region that says nothing reads; 2 is a cubic.
+///
+/// Spec: sfz-synth/opcode/oscillator_quality
+#[test]
+fn a_table_is_read_as_its_quality_says() {
+    let sample = |i: usize| f64::from((TAU * (i % 64) as f64 / 64.0).sin() as f32);
+    let at = |n: usize| cycles(440.0, n) * 64.0;
+    let read = |quality: &str| {
+        let [l, _] = table_sides(&format!("oscillator=on {quality}"), 69, 1024);
+        l
+    };
+    close(&read("oscillator_quality=0"), |n| {
+        sample(at(n).round() as usize)
+    });
+    for quality in ["oscillator_quality=1", ""] {
+        close(&read(quality), |n| {
+            let (i, t) = (at(n) as usize, at(n).fract());
+            sample(i) + t * (sample(i + 1) - sample(i))
+        });
+    }
+    near_table(&read("oscillator_quality=2"), 1.0, |n| sine(440.0, n));
+}
+
+/// [`cycle`], with a table whose mip level `j` is the cycle at `(j + 1) / 10`, so that a level
+/// is told by its loudness.
+struct Levelled(Disk);
+
+impl SampleSource for Levelled {
+    type Error = NoSample;
+
+    fn sample(&mut self, path: &Text) -> Result<Cow<'_, [u8]>, NoSample> {
+        self.0.sample(path)
+    }
+
+    fn wavetable(&mut self, _: &Text, cycle: &[f32]) -> Option<Arc<Wavetable<f32>>> {
+        let levels = (1..=5_u8)
+            .flat_map(|level| cycle.iter().map(move |x| x * f32::from(level) / 10.0))
+            .collect();
+        Wavetable::from_levels(TableSize::new(64)?, levels)
+            .ok()
+            .map(Arc::new)
+    }
+}
+
+/// `oscillator_quality` 3 blends two mip levels, by the octave the pitch is in; below it one
+/// level is read. Key 83 is 987.77 Hz, between a 64-sample table's 750 Hz and 1500 Hz.
+///
+/// Spec: sfz-synth/opcode/oscillator_quality
+#[test]
+fn quality_three_blends_two_levels() {
+    let hertz = 440.0 * (14.0_f64 / 12.0).exp2();
+    for (quality, gain) in [(2, 0.1), (3, 0.1 * (1.0 + (hertz / 750.0).log2()))] {
+        let text = unity(&format!(
+            "<region> sample=t.wav oscillator=on oscillator_quality={quality}"
+        ));
+        let mut rig = Rig::flat("<region> sample=*sine", disk());
+        rig.bank = Bank::new(&parse(&text), &mut Levelled(cycle())).unwrap();
+        rig.selector = Selector::new(&rig.bank, 1);
+        let on = rig.on(83);
+        let mut voice = rig.voice(&on);
+        let got = rig.render(&mut voice, 512);
+        near_table(&got, 1.0, |n| gain * sine(hertz, n));
+    }
 }
