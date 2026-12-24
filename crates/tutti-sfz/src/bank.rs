@@ -1,9 +1,58 @@
-//! An instrument's regions.
+//! An instrument's regions and its decoded samples.
 
+use alloc::borrow::Cow;
+use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 
-use tutti_sfz_file::{Control, PolyphonyLimit, Region, RegionIndex, Sfz, SourceNumber};
-use tutti_units::Normalized;
+use tutti_buffers::{AnyAudioBuf, I24, PlanesBuf, Sample as _};
+use tutti_sfz_file::{
+    Control, CurveIndex, PolyphonyLimit, Region, RegionIndex, SampleRef, Sfz, SourceNumber, Text,
+    TriggerKind,
+};
+use tutti_units::{Normalized, SampleRate};
+
+/// Where a bank has its sample files from. The caller owns every file and search path.
+pub trait SampleSource {
+    /// Why a file cannot be had.
+    type Error: core::error::Error;
+
+    /// The bytes of the whole file at `path`, as the instrument's text names it.
+    ///
+    /// # Errors
+    ///
+    /// The file cannot be had.
+    fn sample(&mut self, path: &Text) -> Result<Cow<'_, [u8]>, Self::Error>;
+}
+
+/// Why a region makes no sound.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum SkipReason {
+    /// The region names no sample, or the [`SampleSource`] had no file.
+    Missing,
+    /// The file could not be decoded.
+    Decode,
+    /// The file's format has its `decode-*` feature off.
+    CodecDisabled,
+    /// The file is of no format this crate reads.
+    UnknownFormat,
+    /// The file has more than two channels, or none.
+    Channels,
+    /// The file has no frame, or more than a read position counts (2^32).
+    Length,
+    /// The generator (`*sine` and its kin) is not made yet.
+    Generator,
+}
+
+/// A region that cannot sound.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Skipped {
+    /// The region.
+    pub region: RegionIndex,
+    /// Why.
+    pub reason: SkipReason,
+}
 
 /// Why a bank was refused.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -37,12 +86,77 @@ pub struct InitialController {
     pub origin: Origin,
 }
 
-/// An instrument ready to be played: its regions and what `<control>` sets.
+/// The frames of a decoded file, one plane a channel, in the format the file has them in.
+///
+/// Unsigned 8-bit becomes 16-bit, exactly. A 64-bit float becomes 32-bit, rounded. Every other
+/// format is kept.
+#[derive(Debug, Clone)]
+pub(crate) enum Frames {
+    I16(PlanesBuf<i16>),
+    I24(PlanesBuf<I24>),
+    I32(PlanesBuf<i32>),
+    F32(PlanesBuf<f32>),
+}
+
+impl Frames {
+    fn channels(&self) -> usize {
+        match self {
+            Self::I16(p) => p.channels().count(),
+            Self::I24(p) => p.channels().count(),
+            Self::I32(p) => p.channels().count(),
+            Self::F32(p) => p.channels().count(),
+        }
+    }
+
+    pub(crate) fn len(&self) -> usize {
+        match self {
+            Self::I16(p) => p.frames().get(),
+            Self::I24(p) => p.frames().get(),
+            Self::I32(p) => p.frames().get(),
+            Self::F32(p) => p.frames().get(),
+        }
+    }
+}
+
+/// A loop a sample file states: its frames, the end excluded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct FileLoop {
+    pub(crate) start: u64,
+    pub(crate) end: u64,
+}
+
+/// A decoded file.
+#[derive(Debug, Clone)]
+pub(crate) struct Sample {
+    pub(crate) frames: Frames,
+    pub(crate) rate: SampleRate,
+    /// The root key the file states.
+    pub(crate) root: Option<u8>,
+    /// The first loop the file states.
+    pub(crate) looped: Option<FileLoop>,
+}
+
+/// What a region reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Sound {
+    /// A decoded file, by number.
+    Sample(usize),
+    /// `*silence`.
+    Silence,
+    /// Nothing: it is in [`Bank::skipped`].
+    Nothing,
+}
+
+/// An instrument ready to sound: its regions, curves and decoded samples.
 #[derive(Debug, Clone)]
 pub struct Bank {
     regions: Vec<(RegionIndex, Region)>,
     control: Control,
+    curves: BTreeMap<u8, tutti_sfz_file::Curve>,
     polyphony: Vec<PolyphonyLimit>,
+    sounds: Vec<Sound>,
+    samples: Vec<Sample>,
+    skipped: Vec<Skipped>,
     initial: Vec<InitialController>,
     /// The regions a note of each key may start or release, by number.
     pub(crate) by_key: Vec<Vec<u32>>,
@@ -53,12 +167,16 @@ pub struct Bank {
 }
 
 impl Bank {
-    /// The bank of `sfz`.
+    /// The bank of `sfz`, with each sample file it names asked of `samples` once and decoded once.
+    ///
+    /// A region with no file that can be had and decoded is listed in
+    /// [`skipped`](Self::skipped) and takes no part: no message starts it. The rest of the
+    /// instrument loads.
     ///
     /// # Errors
     ///
     /// [`BankError::TooManyRegions`] past `u32::MAX` regions.
-    pub fn new(sfz: &Sfz) -> Result<Self, BankError> {
+    pub fn new<S: SampleSource>(sfz: &Sfz, samples: &mut S) -> Result<Self, BankError> {
         let count = sfz.regions().len();
         if u32::try_from(count).is_err() {
             return Err(BankError::TooManyRegions(count));
@@ -67,11 +185,58 @@ impl Bank {
             .indexed_regions()
             .map(|(index, region)| (index, region.clone()))
             .collect();
+        let mut curves = BTreeMap::new();
+        for n in 0..=254 {
+            if let Some(curve) = CurveIndex::new(n).and_then(|i| sfz.curve(i)) {
+                curves.insert(n, curve.clone());
+            }
+        }
+
+        let mut decoded = Vec::new();
+        let mut had: BTreeMap<(bool, &Text), Result<usize, SkipReason>> = BTreeMap::new();
+        let mut sounds = Vec::with_capacity(count);
+        let mut skipped = Vec::new();
+        for (index, region) in sfz.indexed_regions() {
+            let found = match &region.source {
+                SampleRef::File(path) => Some(*had.entry((false, path)).or_insert_with(|| {
+                    let bytes = samples.sample(path).map_err(|_| SkipReason::Missing)?;
+                    decode(&bytes).map(|sample| {
+                        decoded.push(sample);
+                        decoded.len() - 1
+                    })
+                })),
+                SampleRef::Embedded(name) => Some(*had.entry((true, name)).or_insert_with(|| {
+                    let bytes = sfz.embedded(name.as_bytes()).ok_or(SkipReason::Missing)?;
+                    decode(bytes).map(|sample| {
+                        decoded.push(sample);
+                        decoded.len() - 1
+                    })
+                })),
+                SampleRef::Generator(tutti_sfz_file::Generator::Silence) => None,
+                SampleRef::None => Some(Err(SkipReason::Missing)),
+                _ => Some(Err(SkipReason::Generator)),
+            };
+            sounds.push(match found {
+                None => Sound::Silence,
+                Some(Ok(sample)) => Sound::Sample(sample),
+                Some(Err(reason)) => {
+                    skipped.push(Skipped {
+                        region: index,
+                        reason,
+                    });
+                    Sound::Nothing
+                }
+            });
+        }
 
         let mut by_key: Vec<Vec<u32>> = (0..128).map(|_| Vec::new()).collect();
         let mut by_controller = Vec::new();
         let mut switch_keys = [false; 128];
         for (i, (_, region)) in regions.iter().enumerate() {
+            // A region that cannot sound takes no part (as sfizz, which drops it).
+            if sounds[i] == Sound::Nothing {
+                continue;
+            }
             let i = i as u32;
             if !region.trigger.on.is_empty() || !region.trigger.stop.is_empty() {
                 by_controller.push(i);
@@ -102,6 +267,10 @@ impl Bank {
             control: sfz.control().clone(),
             polyphony: sfz.polyphony_limits().to_vec(),
             regions,
+            curves,
+            sounds,
+            samples: decoded,
+            skipped,
             by_key,
             by_controller,
             switch_keys,
@@ -132,6 +301,11 @@ impl Bank {
         (*index, region)
     }
 
+    /// The regions that cannot sound.
+    pub fn skipped(&self) -> &[Skipped] {
+        &self.skipped
+    }
+
     /// The polyphony limits.
     pub fn polyphony_limits(&self) -> &[PolyphonyLimit] {
         &self.polyphony
@@ -157,13 +331,41 @@ impl Bank {
         Some(self.initial[at].value.get())
     }
 
-    /// The root key of a region: `pitch_keycenter`, and note 0 for `pitch_keycenter=sample`,
-    /// where no sample file is read (`opcodes/pitch_keycenter`).
+    pub(crate) fn curve(&self, index: u8, x: f64) -> f64 {
+        crate::curve::value(index, self.curves.get(&index), x)
+    }
+
+    pub(crate) fn sound(&self, index: RegionIndex) -> Sound {
+        self.sounds[usize::from(index)]
+    }
+
+    pub(crate) fn sample(&self, number: usize) -> &Sample {
+        &self.samples[number]
+    }
+
+    /// The root key of a region: `pitch_keycenter`, or the sample file's for
+    /// `pitch_keycenter=sample`, which is note 0 where the file states none
+    /// (`opcodes/pitch_keycenter`).
     pub(crate) fn keycenter(&self, index: RegionIndex) -> u8 {
         match self.region(index).pitch.keycenter {
             tutti_sfz_file::Keycenter::Note(note) => note.get(),
-            _ => 0,
+            _ => match self.sound(index) {
+                Sound::Sample(n) => self.sample(n).root.unwrap_or(0),
+                _ => 0,
+            },
         }
+    }
+
+    /// Whether the region plays to its end whatever the key does: `loop_mode=one_shot`, `count`,
+    /// and a release trigger (`opcodes/trigger`: "as if loop_mode was set to one_shot").
+    pub(crate) fn is_one_shot(&self, index: RegionIndex) -> bool {
+        let region = self.region(index);
+        region.playback.loop_mode == Some(tutti_sfz_file::LoopMode::OneShot)
+            || region.playback.count.is_some_and(|n| n > 0)
+            || matches!(
+                region.trigger.kind,
+                TriggerKind::Release | TriggerKind::ReleaseKey
+            )
     }
 }
 
@@ -193,4 +395,145 @@ fn initial_controllers(control: &Control) -> Vec<InitialController> {
     }
     out.sort_by_key(|c| c.number);
     out
+}
+
+/// A file's format, by its first bytes.
+fn decode(file: &[u8]) -> Result<Sample, SkipReason> {
+    let sample = match file {
+        [b'R', b'I', b'F', b'F', ..]
+        | [b'R', b'F', b'6', b'4', ..]
+        | [b'B', b'W', b'6', b'4', ..] => decode_wav(file),
+        [b'F', b'O', b'R', b'M', ..] => decode_aiff(file),
+        [b'f', b'L', b'a', b'C', ..] => decode_flac(file),
+        [b'O', b'g', b'g', b'S', ..] => decode_vorbis(file),
+        [b'I', b'D', b'3', ..] | [0xFF, 0xE0..=0xFF, ..] => decode_mp3(file),
+        _ => Err(SkipReason::UnknownFormat),
+    }?;
+    if !(1..=2).contains(&sample.frames.channels()) {
+        return Err(SkipReason::Channels);
+    }
+    if sample.frames.len() == 0 || u32::try_from(sample.frames.len()).is_err() {
+        return Err(SkipReason::Length);
+    }
+    Ok(sample)
+}
+
+/// A decoded file with no root key or loop of its own.
+fn plain(audio: AnyAudioBuf) -> Result<Sample, SkipReason> {
+    let (frames, rate) = match audio {
+        AnyAudioBuf::U8(a) => (
+            Frames::I16(PlanesBuf::from_planes(a.as_planes()).map(|s| s.convert_to())),
+            a.spec().rate,
+        ),
+        AnyAudioBuf::I16(a) => (
+            Frames::I16(PlanesBuf::from_planes(a.as_planes())),
+            a.spec().rate,
+        ),
+        AnyAudioBuf::I24(a) => (
+            Frames::I24(PlanesBuf::from_planes(a.as_planes())),
+            a.spec().rate,
+        ),
+        AnyAudioBuf::I32(a) => (
+            Frames::I32(PlanesBuf::from_planes(a.as_planes())),
+            a.spec().rate,
+        ),
+        AnyAudioBuf::F32(a) => (
+            Frames::F32(PlanesBuf::from_planes(a.as_planes())),
+            a.spec().rate,
+        ),
+        AnyAudioBuf::F64(a) => (
+            Frames::F32(PlanesBuf::from_planes(a.as_planes()).map(|s| s.convert_to())),
+            a.spec().rate,
+        ),
+        _ => return Err(SkipReason::Decode),
+    };
+    Ok(Sample {
+        frames,
+        rate,
+        root: None,
+        looped: None,
+    })
+}
+
+#[cfg(feature = "decode-wav")]
+fn decode_wav(file: &[u8]) -> Result<Sample, SkipReason> {
+    let mut sample = plain(tutti_wav::decode(file).map_err(|_| SkipReason::Decode)?)?;
+    // A faulty `smpl` chunk leaves the samples good.
+    if let Ok(Some(instrument)) = tutti_wav::Instrument::parse(file) {
+        sample.root = instrument.base_note;
+        sample.looped = instrument.loops.first().map(|l| FileLoop {
+            start: l.frames.start.get(),
+            end: l.frames.end.get(),
+        });
+    }
+    Ok(sample)
+}
+
+#[cfg(feature = "decode-aiff")]
+fn decode_aiff(file: &[u8]) -> Result<Sample, SkipReason> {
+    let mut sample = plain(tutti_aiff::decode(file).map_err(|_| SkipReason::Decode)?)?;
+    if let Ok(Some(instrument)) = tutti_aiff::Instrument::parse(file) {
+        sample.root = instrument.base_note;
+        sample.looped = instrument.sustain_loop.map(|l| FileLoop {
+            start: l.frames.start.get(),
+            end: l.frames.end.get(),
+        });
+    }
+    Ok(sample)
+}
+
+#[cfg(feature = "decode-flac")]
+fn decode_flac(file: &[u8]) -> Result<Sample, SkipReason> {
+    plain(tutti_flac::decode(file).map_err(|_| SkipReason::Decode)?)
+}
+
+#[cfg(feature = "decode-vorbis")]
+fn decode_vorbis(file: &[u8]) -> Result<Sample, SkipReason> {
+    plain(AnyAudioBuf::from(
+        tutti_vorbis::decode(file).map_err(|_| SkipReason::Decode)?,
+    ))
+}
+
+#[cfg(feature = "decode-mp3")]
+fn decode_mp3(file: &[u8]) -> Result<Sample, SkipReason> {
+    plain(AnyAudioBuf::from(
+        tutti_mp3::decode(file).map_err(|_| SkipReason::Decode)?,
+    ))
+}
+
+#[cfg(not(feature = "decode-wav"))]
+fn decode_wav(_: &[u8]) -> Result<Sample, SkipReason> {
+    disabled().and_then(plain)
+}
+
+#[cfg(not(feature = "decode-aiff"))]
+fn decode_aiff(_: &[u8]) -> Result<Sample, SkipReason> {
+    disabled().and_then(plain)
+}
+
+#[cfg(not(feature = "decode-flac"))]
+fn decode_flac(_: &[u8]) -> Result<Sample, SkipReason> {
+    disabled().and_then(plain)
+}
+
+#[cfg(not(feature = "decode-vorbis"))]
+fn decode_vorbis(_: &[u8]) -> Result<Sample, SkipReason> {
+    disabled().and_then(plain)
+}
+
+#[cfg(not(feature = "decode-mp3"))]
+fn decode_mp3(_: &[u8]) -> Result<Sample, SkipReason> {
+    disabled().and_then(plain)
+}
+
+/// What a format with its feature off decodes to.
+#[cfg(not(all(
+    feature = "decode-wav",
+    feature = "decode-aiff",
+    feature = "decode-flac",
+    feature = "decode-vorbis",
+    feature = "decode-mp3"
+)))]
+fn disabled() -> Result<AnyAudioBuf, SkipReason> {
+    Err(SkipReason::CodecDisabled)
 }

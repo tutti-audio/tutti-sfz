@@ -1,24 +1,99 @@
-//! An instrument played from its text. Selection runs under `assert_no_alloc`, which aborts the
-//! test on an allocation.
+//! An instrument played from its text, selection and voice. Selection and renders run under
+//! `assert_no_alloc`, which aborts the test on an allocation.
 
+mod playback;
 mod polyphony;
 mod select;
+
+use std::borrow::Cow;
 
 use assert_no_alloc::{AllocDisabler, assert_no_alloc};
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_sfz::{
-    Bank, ChannelInputs, Note, NoteRecord, Orders, Selector, Strike, Transport, World,
+    Bank, ChannelInputs, Inputs, Note, NoteRecord, Orders, SampleSource, Selector, Strike,
+    Transport, Voice, VoiceOutputs, VoiceSettings, World,
 };
-use tutti_sfz_file::{Limits, NoIncludes, RegionIndex, Sfz, SourceNumber};
-use tutti_units::{Bipolar, Normalized, Seconds};
+use tutti_sfz_file::{Limits, NoIncludes, RegionIndex, Sfz, SourceNumber, Text};
+use tutti_units::{Bipolar, Cents, Normalized, SampleRate, Seconds};
 
 #[global_allocator]
 static ALLOCATOR: AllocDisabler = AllocDisabler;
 
+const RATE: u32 = 48_000;
+
 fn parse(text: &str) -> Sfz {
     tutti_sfz_file::parse(text.as_bytes(), &mut NoIncludes, &Limits::default()).unwrap()
+}
+
+/// The sample files of a test, by path.
+#[derive(Debug, Default)]
+struct Disk(Vec<(String, Vec<u8>)>);
+
+#[derive(Debug, thiserror::Error)]
+#[error("no such file")]
+struct NoSample;
+
+impl SampleSource for Disk {
+    type Error = NoSample;
+
+    fn sample(&mut self, path: &Text) -> Result<Cow<'_, [u8]>, NoSample> {
+        self.0
+            .iter()
+            .find(|(name, _)| name.as_bytes() == path.as_bytes())
+            .map(|(_, file)| Cow::Borrowed(file.as_slice()))
+            .ok_or(NoSample)
+    }
+}
+
+/// A WAV file of 32-bit float frames at 48 kHz, one slice a channel, with a `smpl` chunk where a
+/// root key or a loop (the last frame included) is given.
+fn wav(channels: &[&[f32]], root: Option<u8>, looped: Option<(u32, u32)>) -> Vec<u8> {
+    fn chunk(out: &mut Vec<u8>, id: &[u8; 4], body: &[u8]) {
+        out.extend_from_slice(id);
+        out.extend_from_slice(&(body.len() as u32).to_le_bytes());
+        out.extend_from_slice(body);
+    }
+    let count = channels.len() as u16;
+    let mut body = b"WAVE".to_vec();
+    let mut fmt = Vec::new();
+    fmt.extend_from_slice(&3_u16.to_le_bytes());
+    fmt.extend_from_slice(&count.to_le_bytes());
+    fmt.extend_from_slice(&RATE.to_le_bytes());
+    fmt.extend_from_slice(&(RATE * 4 * u32::from(count)).to_le_bytes());
+    fmt.extend_from_slice(&(4 * count).to_le_bytes());
+    fmt.extend_from_slice(&32_u16.to_le_bytes());
+    chunk(&mut body, b"fmt ", &fmt);
+    if root.is_some() || looped.is_some() {
+        let loops = u32::from(looped.is_some());
+        let note = u32::from(root.unwrap_or(60));
+        let mut smpl = Vec::new();
+        for word in [0, 0, 20_833, note, 0, 0, 0, loops, 0] {
+            smpl.extend_from_slice(&u32::to_le_bytes(word));
+        }
+        if let Some((start, last)) = looped {
+            for word in [0, 0, start, last, 0, 0] {
+                smpl.extend_from_slice(&u32::to_le_bytes(word));
+            }
+        }
+        chunk(&mut body, b"smpl", &smpl);
+    }
+    let mut data = Vec::new();
+    for i in 0..channels[0].len() {
+        for channel in channels {
+            data.extend_from_slice(&channel[i].to_le_bytes());
+        }
+    }
+    chunk(&mut body, b"data", &data);
+    let mut file = Vec::new();
+    chunk(&mut file, b"RIFF", &body);
+    file
+}
+
+/// Frame `i` is `i / 1000`, so a value read says where it was read.
+fn ramp(frames: usize) -> Vec<f32> {
+    (0..frames).map(|i| i as f32 / 1000.0).collect()
 }
 
 #[derive(Debug, Clone)]
@@ -137,7 +212,11 @@ fn key(n: u8) -> NoteNumber {
 
 impl Rig {
     fn new(text: &str) -> Self {
-        let bank = Bank::new(&parse(text)).unwrap();
+        Self::with(text, Disk::default())
+    }
+
+    fn with(text: &str, mut disk: Disk) -> Self {
+        let bank = Bank::new(&parse(text), &mut disk).unwrap();
         let mut channel = Channel {
             controllers: [0.0; 128],
             wheel: 0.0,
@@ -206,5 +285,58 @@ impl Rig {
 
     fn here(&mut self) -> &mut Channel {
         &mut self.world.channels[usize::from(self.channel.get())]
+    }
+
+    /// A voice of the first strike in `orders`.
+    fn voice(&mut self, orders: &[Order]) -> Voice {
+        let mut voice = Voice::new(VoiceSettings {
+            rate: SampleRate::new(f64::from(RATE)).unwrap(),
+        });
+        let inputs = Inputs {
+            instrument: self.selector.state(),
+            world: &self.world,
+        };
+        let strike = strikes(orders)[0];
+        assert_no_alloc(|| voice.start(&self.bank, strike, &inputs));
+        voice
+    }
+
+    /// The next `frames` of the first output's left and right planes and of each send's left.
+    fn render_all(&self, voice: &mut Voice, frames: usize, cents: f64) -> Rendered {
+        let mut planes = vec![vec![0.0_f32; frames]; 12];
+        {
+            let [a, b, c, d, e, f, g, h, i, j, k, l] = &mut planes[..] else {
+                unreachable!()
+            };
+            let mut outputs: [[&mut [f32]; 2]; 2] = [[a, b], [c, d]];
+            let out = VoiceOutputs {
+                outputs: &mut outputs,
+                sends: [[e, f], [g, h], [i, j], [k, l]],
+            };
+            let inputs = Inputs {
+                instrument: self.selector.state(),
+                world: &self.world,
+            };
+            assert_no_alloc(|| voice.render(&self.bank, &inputs, Cents::new(cents), out));
+        }
+        Rendered(planes)
+    }
+
+    fn render(&self, voice: &mut Voice, frames: usize) -> Vec<f32> {
+        self.render_all(voice, frames, 0.0).0.swap_remove(0)
+    }
+}
+
+/// Twelve planes: two outputs of two, four sends of two.
+#[derive(Debug)]
+struct Rendered(Vec<Vec<f32>>);
+
+fn close(got: &[f32], want: impl Fn(usize) -> f64) {
+    for (i, &x) in got.iter().enumerate() {
+        let w = want(i);
+        assert!(
+            (f64::from(x) - w).abs() < 1e-5,
+            "frame {i}: {x}, expected {w}"
+        );
     }
 }

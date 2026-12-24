@@ -1,9 +1,10 @@
-//! What an SFZ instrument sounds: selection, with no graph.
+//! What an SFZ instrument sounds: selection and a voice, with no graph.
 //!
-//! A [`Bank`] holds an instrument's regions. A [`Selector`] takes the note and controller
-//! messages and says, through [`Orders`], which regions start, which are released and which are
-//! turned off. The crate does no input or output, starts no thread, and is `no_std` with
-//! `alloc`; a selection allocates nothing.
+//! A [`Bank`] holds an instrument's regions and its decoded samples. A [`Selector`] takes the
+//! note and controller messages and says, through [`Orders`], which regions start, which are
+//! released and which are turned off. A [`Voice`] renders one region that was started. The crate
+//! does no input or output, starts no thread, and is `no_std` with `alloc`; a selection and a
+//! render allocate nothing.
 //!
 //! # The specification
 //!
@@ -31,9 +32,28 @@
 //!   off by the message that starts it.
 //! - `polyphony_stealing` is not applied: the site gives its values no meaning.
 //!
+//! # Readings: playback
+//!
+//! - Offsets, `end` and loop points count along the sample as it is played, so with
+//!   `direction=reverse` from the last frame of the file. `end` and `loop_end` are the last
+//!   frame played; `loop_end_offset` moves the end a file states, not one the text states.
+//! - A file's loop plays unless `loop_mode` says otherwise; a loop mode with no point anywhere
+//!   loops the whole region. `offset_mode` is about `offset` and its controllers, and
+//!   `offset_random` stays in frames.
+//! - Cents add: keytracking, `transpose`, the four tunes, `pitch_veltrack` over velocity/127,
+//!   the random draw, controllers, the wheel and the device's tuning.
+//! - `sample_quality=1` is linear; 2, the default and everything above read cubic Hermite (the
+//!   sinc qualities are not made).
+//! - A loop crossfade is an equal-gain S shorter than the loop and its lead-in.
+//! - Delays of every kind add; beats are at the tempo of the note-on.
+//! - Until the amplitude envelope is made, a released region falls by the release of
+//!   `ampeg_release`.
+//! - Controls are read every 64 frames of a voice's own time.
+//!
 //! # What is not here
 //!
-//! Effects are declared by [`tutti_sfz_file`] and run by whoever builds the graph. Polyphony is decided by [`Bank::admit`], over the voices the caller has; the caller
+//! Effects are declared by [`tutti_sfz_file`] and run by whoever builds the graph: a voice writes
+//! its sends. Polyphony is decided by [`Bank::admit`], over the voices the caller has; the caller
 //! holds the voices and turns them off.
 
 #![no_std]
@@ -42,12 +62,15 @@
 extern crate alloc;
 
 mod bank;
+mod curve;
 mod inputs;
 mod polyphony;
 mod random;
 mod select;
+mod voice;
 
-pub use bank::{Bank, BankError, InitialController, Origin};
+pub use bank::{Bank, BankError, InitialController, Origin, SampleSource, SkipReason, Skipped};
 pub use inputs::{ChannelInputs, InstrumentState, Transport, World};
 pub use polyphony::SoundingVoice;
 pub use select::{Draws, Note, NoteRecord, Orders, Selector, Strike};
+pub use voice::{Inputs, Voice, VoiceOutputs, VoiceSettings};

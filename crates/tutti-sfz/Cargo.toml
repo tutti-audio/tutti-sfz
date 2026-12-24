@@ -3,7 +3,7 @@ name = "tutti-sfz"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-description = "What an SFZ instrument sounds: selection, with no graph"
+description = "What an SFZ instrument sounds: selection and a voice, with no graph"
 license.workspace = true
 repository.workspace = true
 publish = false
@@ -11,12 +11,38 @@ publish = false
 [lints]
 workspace = true
 
+[features]
+# The sample formats a bank decodes, none by default.
+decode-wav = ["dep:tutti-wav"]
+decode-aiff = ["dep:tutti-aiff"]
+decode-flac = ["dep:tutti-flac"]
+decode-vorbis = ["dep:tutti-vorbis"]
+decode-mp3 = ["dep:tutti-mp3"]
+
 [dependencies]
 thiserror = { workspace = true }
+tutti-aiff = { workspace = true, optional = true }
+tutti-buffers = { workspace = true }
+tutti-dsp-interpolation = { workspace = true }
+tutti-dsp-sample = { workspace = true }
+tutti-dsp-synthesis = { workspace = true }
+tutti-flac = { workspace = true, optional = true }
 tutti-midi1 = { workspace = true }
+tutti-mp3 = { workspace = true, optional = true }
 tutti-sfz-file = { workspace = true }
 tutti-units = { workspace = true }
+tutti-vorbis = { workspace = true, optional = true }
+tutti-wav = { workspace = true, optional = true }
 
 [dev-dependencies]
 assert_no_alloc = { workspace = true }
 tutti-sfz-testing = { workspace = true }
+tutti-wav = { workspace = true }
+
+[package.metadata.docs.rs]
+all-features = true
+
+# The samples of the tests are WAV files.
+[[test]]
+name = "instrument"
+required-features = ["decode-wav"]

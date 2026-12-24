@@ -10,73 +10,73 @@ sfz-synth/header/global | synth | | SFZ v2, voice | covered | sounds `<global>` 
 sfz-synth/header/curve | synth | | SFZ v2, voice | missing | sounds `<curve>` |
 sfz-synth/header/master | synth | | ARIA, voice | covered | sounds `<master>` |
 sfz-synth/header/midi | synth | | ARIA, voice | missing | sounds `<midi>` |
-sfz-synth/header/sample | synth | | SFZ v2, voice | missing | sounds `<sample>` |
+sfz-synth/header/sample | synth | | SFZ v2, voice | covered | sounds `<sample>` |
 sfz-synth/opcode/script | synth | | LinuxSampler, voice | missing | sounds `script` |
-sfz-synth/opcode/count | synth | | SFZ v1, voice | missing | sounds `count` |
-sfz-synth/opcode/delay | synth | | SFZ v1, voice | missing | sounds `delay` |
-sfz-synth/opcode/delay_ccN | synth | | SFZ v1, voice | missing | sounds `delay_ccN` |
-sfz-synth/opcode/delay_onccN | synth | | SFZ v2, voice | missing | sounds `delay_onccN` |
-sfz-synth/opcode/delay_curveccN | synth | | ARIA, voice | missing | sounds `delay_curveccN` |
-sfz-synth/opcode/delay_random | synth | | SFZ v1, voice | missing | sounds `delay_random` |
-sfz-synth/opcode/delay_samples | synth | | SFZ v2, voice | missing | sounds `delay_samples` |
-sfz-synth/opcode/delay_samples_onccN | synth | | SFZ v2, voice | missing | sounds `delay_samples_onccN` |
-sfz-synth/opcode/end | synth | | SFZ v1, voice | missing | sounds `end` |
-sfz-synth/opcode/loop_count | synth | | SFZ v2, voice | missing | sounds `loop_count` |
-sfz-synth/opcode/loopcount | synth | | ARIA, voice | missing | sounds `loopcount` |
-sfz-synth/opcode/loop_crossfade | synth | | SFZ v2, voice | missing | sounds `loop_crossfade` |
-sfz-synth/opcode/loop_end | synth | | SFZ v1, voice | missing | sounds `loop_end` |
-sfz-synth/opcode/loopend | synth | | SFZ v1, voice | missing | sounds `loopend` |
-sfz-synth/opcode/loop_lengthccN | synth | | SFZ v2, voice | missing | sounds `loop_lengthccN` |
-sfz-synth/opcode/loop_length_onccN | synth | | SFZ v2, voice | missing | sounds `loop_length_onccN` |
-sfz-synth/opcode/loop_mode | synth | | SFZ v1, voice | missing | sounds `loop_mode` |
-sfz-synth/opcode/loopmode | synth | | SFZ v1, voice | missing | sounds `loopmode` |
-sfz-synth/value/loop_mode/no_loop | synth | | SFZ v1, voice | missing | sounds `loop_mode=no_loop` |
-sfz-synth/value/loop_mode/one_shot | synth | | SFZ v1, voice | missing | sounds `loop_mode=one_shot` |
-sfz-synth/value/loop_mode/loop_continuous | synth | | SFZ v1, voice | missing | sounds `loop_mode=loop_continuous` |
-sfz-synth/value/loop_mode/loop_sustain | synth | | SFZ v1, voice | missing | sounds `loop_mode=loop_sustain` |
-sfz-synth/opcode/loop_start | synth | | SFZ v1, voice | missing | sounds `loop_start` |
-sfz-synth/opcode/loopstart | synth | | SFZ v1, voice | missing | sounds `loopstart` |
-sfz-synth/opcode/loop_startccN | synth | | SFZ v2, voice | missing | sounds `loop_startccN` |
-sfz-synth/opcode/loop_start_onccN | synth | | SFZ v2, voice | missing | sounds `loop_start_onccN` |
-sfz-synth/opcode/loop_tune | synth | | SFZ v2, voice | missing | sounds `loop_tune` |
-sfz-synth/opcode/looptune | synth | | ARIA, voice | missing | sounds `looptune` |
-sfz-synth/opcode/loop_type | synth | | SFZ v2, voice | missing | sounds `loop_type` |
-sfz-synth/opcode/looptype | synth | | ARIA, voice | missing | sounds `looptype` |
-sfz-synth/value/loop_type/forward | synth | | SFZ v2, voice | missing | sounds `loop_type=forward` |
-sfz-synth/value/loop_type/backward | synth | | SFZ v2, voice | missing | sounds `loop_type=backward` |
-sfz-synth/value/loop_type/alternate | synth | | SFZ v2, voice | missing | sounds `loop_type=alternate` |
-sfz-synth/opcode/offset | synth | | SFZ v1, voice | missing | sounds `offset` |
-sfz-synth/opcode/offset_ccN | synth | | SFZ v1, voice | missing | sounds `offset_ccN` |
-sfz-synth/opcode/offset_onccN | synth | | SFZ v2, voice | missing | sounds `offset_onccN` |
-sfz-synth/opcode/offset_random | synth | | SFZ v1, voice | missing | sounds `offset_random` |
-sfz-synth/opcode/offset_mode | synth | | ARIA, voice | missing | sounds `offset_mode` |
-sfz-synth/value/offset_mode/samples | synth | | ARIA, voice | missing | sounds `offset_mode=samples` |
-sfz-synth/value/offset_mode/percent | synth | | ARIA, voice | missing | sounds `offset_mode=percent` |
-sfz-synth/opcode/sample | synth | | SFZ v1, voice | missing | sounds `sample` |
-sfz-synth/opcode/sample_fadeout | synth | | SFZ v2, voice | missing | sounds `sample_fadeout` |
+sfz-synth/opcode/count | synth | | SFZ v1, voice | covered | sounds `count` |
+sfz-synth/opcode/delay | synth | | SFZ v1, voice | covered | sounds `delay` |
+sfz-synth/opcode/delay_ccN | synth | | SFZ v1, voice | covered | sounds `delay_ccN` |
+sfz-synth/opcode/delay_onccN | synth | | SFZ v2, voice | covered | sounds `delay_onccN` |
+sfz-synth/opcode/delay_curveccN | synth | | ARIA, voice | covered | sounds `delay_curveccN` |
+sfz-synth/opcode/delay_random | synth | | SFZ v1, voice | covered | sounds `delay_random` |
+sfz-synth/opcode/delay_samples | synth | | SFZ v2, voice | covered | sounds `delay_samples` |
+sfz-synth/opcode/delay_samples_onccN | synth | | SFZ v2, voice | covered | sounds `delay_samples_onccN` |
+sfz-synth/opcode/end | synth | | SFZ v1, voice | covered | sounds `end` |
+sfz-synth/opcode/loop_count | synth | | SFZ v2, voice | covered | sounds `loop_count` |
+sfz-synth/opcode/loopcount | synth | | ARIA, voice | covered | sounds `loopcount` |
+sfz-synth/opcode/loop_crossfade | synth | | SFZ v2, voice | covered | sounds `loop_crossfade` |
+sfz-synth/opcode/loop_end | synth | | SFZ v1, voice | covered | sounds `loop_end` |
+sfz-synth/opcode/loopend | synth | | SFZ v1, voice | covered | sounds `loopend` |
+sfz-synth/opcode/loop_lengthccN | synth | | SFZ v2, voice | covered | sounds `loop_lengthccN` |
+sfz-synth/opcode/loop_length_onccN | synth | | SFZ v2, voice | covered | sounds `loop_length_onccN` |
+sfz-synth/opcode/loop_mode | synth | | SFZ v1, voice | covered | sounds `loop_mode` |
+sfz-synth/opcode/loopmode | synth | | SFZ v1, voice | covered | sounds `loopmode` |
+sfz-synth/value/loop_mode/no_loop | synth | | SFZ v1, voice | covered | sounds `loop_mode=no_loop` |
+sfz-synth/value/loop_mode/one_shot | synth | | SFZ v1, voice | covered | sounds `loop_mode=one_shot` |
+sfz-synth/value/loop_mode/loop_continuous | synth | | SFZ v1, voice | covered | sounds `loop_mode=loop_continuous` |
+sfz-synth/value/loop_mode/loop_sustain | synth | | SFZ v1, voice | covered | sounds `loop_mode=loop_sustain` |
+sfz-synth/opcode/loop_start | synth | | SFZ v1, voice | covered | sounds `loop_start` |
+sfz-synth/opcode/loopstart | synth | | SFZ v1, voice | covered | sounds `loopstart` |
+sfz-synth/opcode/loop_startccN | synth | | SFZ v2, voice | covered | sounds `loop_startccN` |
+sfz-synth/opcode/loop_start_onccN | synth | | SFZ v2, voice | covered | sounds `loop_start_onccN` |
+sfz-synth/opcode/loop_tune | synth | | SFZ v2, voice | covered | sounds `loop_tune` |
+sfz-synth/opcode/looptune | synth | | ARIA, voice | covered | sounds `looptune` |
+sfz-synth/opcode/loop_type | synth | | SFZ v2, voice | covered | sounds `loop_type` |
+sfz-synth/opcode/looptype | synth | | ARIA, voice | covered | sounds `looptype` |
+sfz-synth/value/loop_type/forward | synth | | SFZ v2, voice | covered | sounds `loop_type=forward` |
+sfz-synth/value/loop_type/backward | synth | | SFZ v2, voice | covered | sounds `loop_type=backward` |
+sfz-synth/value/loop_type/alternate | synth | | SFZ v2, voice | covered | sounds `loop_type=alternate` |
+sfz-synth/opcode/offset | synth | | SFZ v1, voice | covered | sounds `offset` |
+sfz-synth/opcode/offset_ccN | synth | | SFZ v1, voice | covered | sounds `offset_ccN` |
+sfz-synth/opcode/offset_onccN | synth | | SFZ v2, voice | covered | sounds `offset_onccN` |
+sfz-synth/opcode/offset_random | synth | | SFZ v1, voice | covered | sounds `offset_random` |
+sfz-synth/opcode/offset_mode | synth | | ARIA, voice | covered | sounds `offset_mode` |
+sfz-synth/value/offset_mode/samples | synth | | ARIA, voice | covered | sounds `offset_mode=samples` |
+sfz-synth/value/offset_mode/percent | synth | | ARIA, voice | covered | sounds `offset_mode=percent` |
+sfz-synth/opcode/sample | synth | | SFZ v1, voice | covered | sounds `sample` |
+sfz-synth/opcode/sample_fadeout | synth | | SFZ v2, voice | covered | sounds `sample_fadeout` |
 sfz-synth/opcode/sample_dyn_paramN | synth | | ARIA, voice | missing | sounds `sample_dyn_paramN` |
 sfz-synth/opcode/sample_dyn_paramN_onccX | synth | | ARIA, voice | missing | sounds `sample_dyn_paramN_onccX` |
-sfz-synth/opcode/sync_beats | synth | | SFZ v1, voice | missing | sounds `sync_beats` |
-sfz-synth/opcode/sync_offset | synth | | SFZ v1, voice | missing | sounds `sync_offset` |
-sfz-synth/opcode/delay_beats | synth | | SFZ v2, voice | missing | sounds `delay_beats` |
-sfz-synth/opcode/delay_beats_onccN | synth | | ARIA, voice | missing | sounds `delay_beats_onccN` |
-sfz-synth/opcode/delay_beats_curveccN | synth | | ARIA, voice | missing | sounds `delay_beats_curveccN` |
-sfz-synth/opcode/delay_beats_random | synth | | ARIA, voice | missing | sounds `delay_beats_random` |
+sfz-synth/opcode/sync_beats | synth | | SFZ v1, voice | covered | sounds `sync_beats` |
+sfz-synth/opcode/sync_offset | synth | | SFZ v1, voice | covered | sounds `sync_offset` |
+sfz-synth/opcode/delay_beats | synth | | SFZ v2, voice | covered | sounds `delay_beats` |
+sfz-synth/opcode/delay_beats_onccN | synth | | ARIA, voice | covered | sounds `delay_beats_onccN` |
+sfz-synth/opcode/delay_beats_curveccN | synth | | ARIA, voice | covered | sounds `delay_beats_curveccN` |
+sfz-synth/opcode/delay_beats_random | synth | | ARIA, voice | covered | sounds `delay_beats_random` |
 sfz-synth/opcode/stop_beats | synth | | SFZ v2, voice | missing | sounds `stop_beats` |
-sfz-synth/opcode/direction | synth | | SFZ v2, voice | missing | sounds `direction` |
-sfz-synth/value/direction/forward | synth | | SFZ v2, voice | missing | sounds `direction=forward` |
-sfz-synth/value/direction/reverse | synth | | SFZ v2, voice | missing | sounds `direction=reverse` |
-sfz-synth/opcode/reverse_loccN | synth | | SFZ v2, voice | missing | sounds `reverse_loccN` |
-sfz-synth/opcode/reverse_hiccN | synth | | SFZ v2, voice | missing | sounds `reverse_hiccN` |
+sfz-synth/opcode/direction | synth | | SFZ v2, voice | covered | sounds `direction` |
+sfz-synth/value/direction/forward | synth | | SFZ v2, voice | covered | sounds `direction=forward` |
+sfz-synth/value/direction/reverse | synth | | SFZ v2, voice | covered | sounds `direction=reverse` |
+sfz-synth/opcode/reverse_loccN | synth | | SFZ v2, voice | covered | sounds `reverse_loccN` |
+sfz-synth/opcode/reverse_hiccN | synth | | SFZ v2, voice | covered | sounds `reverse_hiccN` |
 sfz-synth/opcode/waveguide | synth | | SFZ v2, voice | missing | sounds `waveguide` |
 sfz-synth/value/waveguide/on | synth | | SFZ v2, voice | missing | sounds `waveguide=on` |
 sfz-synth/value/waveguide/off | synth | | SFZ v2, voice | missing | sounds `waveguide=off` |
 sfz-synth/directive/define | synth | | SFZ v2, voice | covered | sounds `#define` |
-sfz-synth/opcode/default_path | synth | | SFZ v2, voice | missing | sounds `default_path` |
+sfz-synth/opcode/default_path | synth | | SFZ v2, voice | covered | sounds `default_path` |
 sfz-synth/opcode/note_offset | synth | | SFZ v2, voice | covered | sounds `note_offset` |
 sfz-synth/opcode/octave_offset | synth | | SFZ v2, voice | covered | sounds `octave_offset` |
 sfz-synth/opcode/set_ccN | synth | | SFZ v2, voice | covered | sounds `set_ccN` |
-sfz-synth/directive/include | synth | | ARIA, voice | missing | sounds `#include` |
+sfz-synth/directive/include | synth | | ARIA, voice | covered | sounds `#include` |
 sfz-synth/opcode/any_mod | synth | | ARIA, voice | missing | sounds `*_mod` |
 sfz-synth/value/any_mod/add | synth | | ARIA, voice | missing | sounds `*_mod=add` |
 sfz-synth/value/any_mod/mult | synth | | ARIA, voice | missing | sounds `*_mod=mult` |
@@ -84,7 +84,7 @@ sfz-synth/opcode/set_hdccN | synth | | ARIA, voice | covered | sounds `set_hdccN
 sfz-synth/opcode/set_realccN | synth | | ARIA, voice | covered | sounds `set_realccN` |
 sfz-synth/opcode/sw_note_offset | synth | | ARIA, voice | covered | sounds `sw_note_offset` |
 sfz-synth/opcode/sw_octave_offset | synth | | ARIA, voice | covered | sounds `sw_octave_offset` |
-sfz-synth/opcode/loop_end_offset | synth | | ARIA, voice | missing | sounds `loop_end_offset` |
+sfz-synth/opcode/loop_end_offset | synth | | ARIA, voice | covered | sounds `loop_end_offset` |
 sfz-synth/opcode/group | synth | | SFZ v1, voice | covered | sounds `group` |
 sfz-synth/opcode/polyphony_group | synth | | ARIA, voice | covered | sounds `polyphony_group` |
 sfz-synth/opcode/off_by | synth | | SFZ v1, voice | covered | sounds `off_by` |
@@ -93,7 +93,7 @@ sfz-synth/opcode/off_mode | synth | | SFZ v1, voice | missing | sounds `off_mode
 sfz-synth/value/off_mode/fast | synth | | SFZ v1, voice | missing | sounds `off_mode=fast` |
 sfz-synth/value/off_mode/normal | synth | | SFZ v1, voice | missing | sounds `off_mode=normal` |
 sfz-synth/value/off_mode/time | synth | | ARIA, voice | missing | sounds `off_mode=time` |
-sfz-synth/opcode/output | synth | | SFZ v1, voice | missing | sounds `output` |
+sfz-synth/opcode/output | synth | | SFZ v1, voice | covered | sounds `output` |
 sfz-synth/opcode/polyphony | synth | | SFZ v2, voice | covered | sounds `polyphony` |
 sfz-synth/opcode/note_polyphony | synth | | SFZ v2, voice | covered | sounds `note_polyphony` |
 sfz-synth/opcode/polyphony_stealing | synth | | ARIA, voice | missing | sounds `polyphony_stealing` |
@@ -384,37 +384,37 @@ sfz-synth/opcode/noise_step | synth | | SFZ v2, voice | missing | sounds `noise_
 sfz-synth/opcode/noise_step_onccN | synth | | SFZ v2, voice | missing | sounds `noise_step_onccN` |
 sfz-synth/opcode/noise_tone | synth | | SFZ v2, voice | missing | sounds `noise_tone` |
 sfz-synth/opcode/noise_tone_onccN | synth | | SFZ v2, voice | missing | sounds `noise_tone_onccN` |
-sfz-synth/opcode/bend_up | synth | | SFZ v1, voice | missing | sounds `bend_up` |
-sfz-synth/opcode/bendup | synth | | SFZ v1, voice | missing | sounds `bendup` |
-sfz-synth/opcode/bend_down | synth | | SFZ v1, voice | missing | sounds `bend_down` |
-sfz-synth/opcode/benddown | synth | | SFZ v1, voice | missing | sounds `benddown` |
-sfz-synth/opcode/bend_smooth | synth | | SFZ v2, voice | missing | sounds `bend_smooth` |
-sfz-synth/opcode/bend_step | synth | | SFZ v1, voice | missing | sounds `bend_step` |
-sfz-synth/opcode/bendstep | synth | | SFZ v1, voice | missing | sounds `bendstep` |
-sfz-synth/opcode/tune | synth | | SFZ v1, voice | missing | sounds `tune` |
-sfz-synth/opcode/pitch | synth | | ARIA, voice | missing | sounds `pitch` |
-sfz-synth/opcode/pitch_onccN | synth | | SFZ v2, voice | missing | sounds `pitch_onccN` |
-sfz-synth/opcode/tune_ccN | synth | | ARIA, voice | missing | sounds `tune_ccN` |
-sfz-synth/opcode/tune_onccN | synth | | ARIA, voice | missing | sounds `tune_onccN` |
-sfz-synth/opcode/pitch_curveccN | synth | | SFZ v2, voice | missing | sounds `pitch_curveccN` |
-sfz-synth/opcode/tune_curveccN | synth | | ARIA, voice | missing | sounds `tune_curveccN` |
+sfz-synth/opcode/bend_up | synth | | SFZ v1, voice | covered | sounds `bend_up` |
+sfz-synth/opcode/bendup | synth | | SFZ v1, voice | covered | sounds `bendup` |
+sfz-synth/opcode/bend_down | synth | | SFZ v1, voice | covered | sounds `bend_down` |
+sfz-synth/opcode/benddown | synth | | SFZ v1, voice | covered | sounds `benddown` |
+sfz-synth/opcode/bend_smooth | synth | | SFZ v2, voice | covered | sounds `bend_smooth` |
+sfz-synth/opcode/bend_step | synth | | SFZ v1, voice | covered | sounds `bend_step` |
+sfz-synth/opcode/bendstep | synth | | SFZ v1, voice | covered | sounds `bendstep` |
+sfz-synth/opcode/tune | synth | | SFZ v1, voice | covered | sounds `tune` |
+sfz-synth/opcode/pitch | synth | | ARIA, voice | covered | sounds `pitch` |
+sfz-synth/opcode/pitch_onccN | synth | | SFZ v2, voice | covered | sounds `pitch_onccN` |
+sfz-synth/opcode/tune_ccN | synth | | ARIA, voice | covered | sounds `tune_ccN` |
+sfz-synth/opcode/tune_onccN | synth | | ARIA, voice | covered | sounds `tune_onccN` |
+sfz-synth/opcode/pitch_curveccN | synth | | SFZ v2, voice | covered | sounds `pitch_curveccN` |
+sfz-synth/opcode/tune_curveccN | synth | | ARIA, voice | covered | sounds `tune_curveccN` |
 sfz-synth/opcode/pitch_smoothccN | synth | | SFZ v2, voice | missing | sounds `pitch_smoothccN` |
 sfz-synth/opcode/tune_smoothccN | synth | | ARIA, voice | missing | sounds `tune_smoothccN` |
 sfz-synth/opcode/pitch_stepccN | synth | | SFZ v2, voice | missing | sounds `pitch_stepccN` |
 sfz-synth/opcode/tune_stepccN | synth | | ARIA, voice | missing | sounds `tune_stepccN` |
-sfz-synth/opcode/group_tune | synth | | ARIA, voice | missing | sounds `group_tune` |
-sfz-synth/opcode/master_tune | synth | | ARIA, voice | missing | sounds `master_tune` |
-sfz-synth/opcode/global_tune | synth | | ARIA, voice | missing | sounds `global_tune` |
-sfz-synth/opcode/pitch_keycenter | synth | | SFZ v1, voice | missing | sounds `pitch_keycenter` |
-sfz-synth/opcode/pitch_keytrack | synth | | SFZ v1, voice | missing | sounds `pitch_keytrack` |
-sfz-synth/opcode/tune_keytrack | synth | | ARIA, voice | missing | sounds `tune_keytrack` |
-sfz-synth/opcode/pitch_random | synth | | SFZ v1, voice | missing | sounds `pitch_random` |
-sfz-synth/opcode/tune_random | synth | | ARIA, voice | missing | sounds `tune_random` |
-sfz-synth/opcode/pitch_veltrack | synth | | SFZ v1, voice | missing | sounds `pitch_veltrack` |
-sfz-synth/opcode/tune_veltrack | synth | | ARIA, voice | missing | sounds `tune_veltrack` |
-sfz-synth/opcode/transpose | synth | | SFZ v1, voice | missing | sounds `transpose` |
-sfz-synth/opcode/bend_stepup | synth | | SFZ v2, voice | missing | sounds `bend_stepup` |
-sfz-synth/opcode/bend_stepdown | synth | | SFZ v2, voice | missing | sounds `bend_stepdown` |
+sfz-synth/opcode/group_tune | synth | | ARIA, voice | covered | sounds `group_tune` |
+sfz-synth/opcode/master_tune | synth | | ARIA, voice | covered | sounds `master_tune` |
+sfz-synth/opcode/global_tune | synth | | ARIA, voice | covered | sounds `global_tune` |
+sfz-synth/opcode/pitch_keycenter | synth | | SFZ v1, voice | covered | sounds `pitch_keycenter` |
+sfz-synth/opcode/pitch_keytrack | synth | | SFZ v1, voice | covered | sounds `pitch_keytrack` |
+sfz-synth/opcode/tune_keytrack | synth | | ARIA, voice | covered | sounds `tune_keytrack` |
+sfz-synth/opcode/pitch_random | synth | | SFZ v1, voice | covered | sounds `pitch_random` |
+sfz-synth/opcode/tune_random | synth | | ARIA, voice | covered | sounds `tune_random` |
+sfz-synth/opcode/pitch_veltrack | synth | | SFZ v1, voice | covered | sounds `pitch_veltrack` |
+sfz-synth/opcode/tune_veltrack | synth | | ARIA, voice | covered | sounds `tune_veltrack` |
+sfz-synth/opcode/transpose | synth | | SFZ v1, voice | covered | sounds `transpose` |
+sfz-synth/opcode/bend_stepup | synth | | SFZ v2, voice | covered | sounds `bend_stepup` |
+sfz-synth/opcode/bend_stepdown | synth | | SFZ v2, voice | covered | sounds `bend_stepdown` |
 sfz-synth/opcode/ampeg_attack | synth | | SFZ v1, voice | missing | sounds `ampeg_attack` |
 sfz-synth/opcode/amp_attack | synth | | SFZ v2, voice | missing | sounds `amp_attack` |
 sfz-synth/opcode/ampeg_attackccN | synth | | SFZ v1, voice | missing | sounds `ampeg_attackccN` |
@@ -776,10 +776,10 @@ sfz-synth/opcode/lfoN_sample_dyn_paramX | synth | | ARIA, voice | missing | soun
 sfz-synth/opcode/lfoN_sample_dyn_paramX_onccY | synth | | ARIA, voice | missing | sounds `lfoN_sample_dyn_paramX_onccY` |
 sfz-synth/opcode/curve_index | synth | | ARIA, voice | missing | sounds `curve_index` |
 sfz-synth/opcode/vNNN | synth | | SFZ v2, voice | missing | sounds `vNNN` |
-sfz-synth/opcode/effect1 | synth | | SFZ v1, effect | missing | sounds `effect1` |
-sfz-synth/opcode/effect2 | synth | | SFZ v1, effect | missing | sounds `effect2` |
-sfz-synth/opcode/effect3 | synth | | SFZ v2, effect | missing | sounds `effect3` |
-sfz-synth/opcode/effect4 | synth | | SFZ v2, effect | missing | sounds `effect4` |
+sfz-synth/opcode/effect1 | synth | | SFZ v1, effect | covered | sounds `effect1` |
+sfz-synth/opcode/effect2 | synth | | SFZ v1, effect | covered | sounds `effect2` |
+sfz-synth/opcode/effect3 | synth | | SFZ v2, effect | covered | sounds `effect3` |
+sfz-synth/opcode/effect4 | synth | | SFZ v2, effect | covered | sounds `effect4` |
 sfz-synth/opcode/sample_quality | synth | | SFZ v2, voice | missing | sounds `sample_quality` |
 sfz-synth/opcode/oscillator | synth | | SFZ v2, voice | missing | sounds `oscillator` |
 sfz-synth/value/oscillator/on | synth | | SFZ v2, voice | missing | sounds `oscillator=on` |
