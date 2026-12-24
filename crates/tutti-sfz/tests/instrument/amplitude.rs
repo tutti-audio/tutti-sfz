@@ -170,6 +170,11 @@ fn a_release_takes_its_time_or_its_slope() {
             "ampeg_release=0.01 ampeg_release_shape=-3",
             0.5 * (1.0 - way(-3.0, 0.25)),
         ),
+        (
+            // The part of the whole fall from full that is under half.
+            "ampeg_release=0.01 ampeg_release_zero=1 ampeg_release_shape=-3",
+            1.0 - way(-3.0, (0.5 * (-3.0_f64).exp_m1()).ln_1p() / -3.0 + 0.25),
+        ),
     ];
     for (opcodes, want) in cases {
         let text = format!("<region> sample=x.wav ampeg_sustain=50 {opcodes}");
