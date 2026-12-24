@@ -1,6 +1,7 @@
 //! An instrument played from its text, selection and voice. Selection and renders run under
 //! `assert_no_alloc`, which aborts the test on an allocation.
 
+mod decode;
 mod playback;
 mod polyphony;
 mod select;
@@ -12,8 +13,8 @@ use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_sfz::{
-    Bank, ChannelInputs, Inputs, Note, NoteRecord, Orders, SampleSource, Selector, Strike,
-    Transport, Voice, VoiceOutputs, VoiceSettings, World,
+    Bank, ChannelInputs, Inputs, Note, NoteRecord, Orders, SampleSource, Selector, SincTables,
+    Strike, Transport, Voice, VoiceOutputs, VoiceSettings, World,
 };
 use tutti_sfz_file::{Limits, NoIncludes, RegionIndex, Sfz, SourceNumber, Text};
 use tutti_units::{Bipolar, Cents, Normalized, SampleRate, Seconds};
@@ -177,6 +178,7 @@ struct Rig {
     selector: Selector,
     world: Surroundings,
     channel: MidiChannel,
+    sinc: SincTables<f32>,
 }
 
 fn starts(orders: &[Order]) -> Vec<usize> {
@@ -233,6 +235,7 @@ impl Rig {
         }
         Self {
             selector: Selector::new(&bank, 1),
+            sinc: SincTables::new(&bank).unwrap(),
             bank,
             world: Surroundings {
                 channels: vec![channel; 16],
@@ -288,13 +291,14 @@ impl Rig {
     }
 
     /// A voice of the first strike in `orders`.
-    fn voice(&mut self, orders: &[Order]) -> Voice {
+    fn voice(&mut self, orders: &[Order]) -> Voice<f32> {
         let mut voice = Voice::new(VoiceSettings {
             rate: SampleRate::new(f64::from(RATE)).unwrap(),
         });
         let inputs = Inputs {
             instrument: self.selector.state(),
             world: &self.world,
+            sinc: &self.sinc,
         };
         let strike = strikes(orders)[0];
         assert_no_alloc(|| voice.start(&self.bank, strike, &inputs));
@@ -302,7 +306,7 @@ impl Rig {
     }
 
     /// The next `frames` of the first output's left and right planes and of each send's left.
-    fn render_all(&self, voice: &mut Voice, frames: usize, cents: f64) -> Rendered {
+    fn render_all(&self, voice: &mut Voice<f32>, frames: usize, cents: f64) -> Rendered {
         let mut planes = vec![vec![0.0_f32; frames]; 12];
         {
             let [a, b, c, d, e, f, g, h, i, j, k, l] = &mut planes[..] else {
@@ -316,13 +320,14 @@ impl Rig {
             let inputs = Inputs {
                 instrument: self.selector.state(),
                 world: &self.world,
+                sinc: &self.sinc,
             };
             assert_no_alloc(|| voice.render(&self.bank, &inputs, Cents::new(cents), out));
         }
         Rendered(planes)
     }
 
-    fn render(&self, voice: &mut Voice, frames: usize) -> Vec<f32> {
+    fn render(&self, voice: &mut Voice<f32>, frames: usize) -> Vec<f32> {
         self.render_all(voice, frames, 0.0).0.swap_remove(0)
     }
 }

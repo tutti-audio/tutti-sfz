@@ -42,8 +42,8 @@
 //!   `offset_random` stays in frames.
 //! - Cents add: keytracking, `transpose`, the four tunes, `pitch_veltrack` over velocity/127,
 //!   the random draw, controllers, the wheel and the device's tuning.
-//! - `sample_quality=1` is linear; 2, the default and everything above read cubic Hermite (the
-//!   sinc qualities are not made).
+//! - `sample_quality=1` is linear, 2 and the default cubic Hermite, 3 to 10 windowed sincs of
+//!   growing width ([`SincTables`]).
 //! - A loop crossfade is an equal-gain S shorter than the loop and its lead-in.
 //! - Delays of every kind add; beats are at the tempo of the note-on.
 //! - Until the amplitude envelope is made, a released region falls by the release of
@@ -67,10 +67,13 @@ mod inputs;
 mod polyphony;
 mod random;
 mod select;
+mod sinc;
 mod voice;
 
 pub use bank::{Bank, BankError, InitialController, Origin, SampleSource, SkipReason, Skipped};
 pub use inputs::{ChannelInputs, InstrumentState, Transport, World};
 pub use polyphony::SoundingVoice;
 pub use select::{Draws, Note, NoteRecord, Orders, Selector, Strike};
+pub use sinc::SincTables;
+pub use tutti_dsp_sample::BandLimitError;
 pub use voice::{Inputs, Voice, VoiceOutputs, VoiceSettings};

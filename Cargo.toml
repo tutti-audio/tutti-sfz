@@ -44,6 +44,7 @@ tutti-buffers = { git = "https://github.com/tutti-audio/tutti-buffers", rev = "e
 tutti-dsp-sample = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "dffa231a01ce8880c7a71ebf1447d605624bd7e1", version = "0.1.0" }
 tutti-dsp-interpolation = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "dffa231a01ce8880c7a71ebf1447d605624bd7e1", version = "0.1.0" }
 tutti-dsp-synthesis = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "dffa231a01ce8880c7a71ebf1447d605624bd7e1", version = "0.1.0" }
+tutti-dsp-window = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "dffa231a01ce8880c7a71ebf1447d605624bd7e1", version = "0.1.0" }
 # `tutti-sfz`: the sample decoders, each behind its `decode-*` feature.
 tutti-wav = { git = "https://github.com/tutti-audio/tutti-audio-formats", rev = "c2a2ae5263404c5a5c838d92d5e88f3fed3fd805", version = "0.1.0" }
 tutti-aiff = { git = "https://github.com/tutti-audio/tutti-audio-formats", rev = "c2a2ae5263404c5a5c838d92d5e88f3fed3fd805", version = "0.1.0" }

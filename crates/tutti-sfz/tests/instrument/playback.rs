@@ -2,10 +2,11 @@
 
 use crate::{Disk, Rig, close, ramp, wav};
 use tutti_buffers::{Planes, PlanesMut};
-use tutti_dsp_interpolation::{Modulation, Offset};
-use tutti_dsp_sample::{Interpolation, ReadRate, SampleLayout, SampleReader};
-use tutti_sfz::{SkipReason, Transport};
-use tutti_units::{Beat, Bpm, Samples};
+use tutti_dsp_interpolation::{Modulation, Offset, WindowedSinc};
+use tutti_dsp_sample::{BandLimit, Interpolation, ReadRate, SampleLayout, SampleReader};
+use tutti_dsp_window::CosineWindow;
+use tutti_sfz::{Inputs, SincTables, SkipReason, Transport, Voice, VoiceOutputs, VoiceSettings};
+use tutti_units::{Beat, Bpm, Cents, SampleRate, Samples};
 
 /// A rig of `text` with `x.wav`, a ramp of 1000 frames.
 fn over_ramp(text: &str) -> Rig {
@@ -698,6 +699,122 @@ fn silence_waits_and_release_decay_is_a_gain() {
     close(&rig.render(&mut voice, 8), |i| {
         gain * (500 + i) as f64 / 1000.0
     });
+}
+
+/// The sinc a test builds for itself, of `crossings` each side.
+fn sinc(crossings: f64) -> BandLimit<f32> {
+    let kernel = WindowedSinc::new(1.0, crossings, CosineWindow::BLACKMAN_HARRIS).unwrap();
+    BandLimit::new(&kernel, ReadRate::new(4.0).unwrap()).unwrap()
+}
+
+/// 1 is the reader's linear read, 2 its cubic, 3 to 10 its windowed sinc of 4 to 36 crossings a
+/// side, bit for bit.
+///
+/// Spec: sfz-synth/opcode/sample_quality
+#[test]
+fn sample_quality_picks_the_interpolation() {
+    let data: Vec<f32> = (0..1000).map(|i| (i as f32 * 1.3).sin()).collect();
+    let crossings = [4.0, 6.0, 8.0, 12.0, 18.0, 24.0, 30.0, 36.0];
+    for quality in 1..=10_usize {
+        let disk = Disk(vec![("x.wav".into(), wav(&[&data], None, None))]);
+        let text = format!("<region> sample=x.wav transpose=5 sample_quality={quality}");
+        let mut rig = Rig::with(&text, disk);
+        let on = rig.on(60);
+        let mut voice = rig.voice(&on);
+        let got = rig.render(&mut voice, 300);
+        let table = (quality > 2).then(|| sinc(crossings[quality - 3]));
+        let interpolation = match &table {
+            Some(table) => Interpolation::Sinc(table),
+            None if quality == 1 => Interpolation::Linear,
+            None => Interpolation::CubicHermite,
+        };
+        let layout = SampleLayout::new(Samples::new(1000)).unwrap();
+        let mut want = vec![0.0_f32; 300];
+        SampleReader::new(layout)
+            .read(
+                Planes::mono(&data[..]),
+                interpolation,
+                ReadRate::clamped(f64::exp2(500.0 / 1200.0)),
+                Modulation {
+                    law: Offset::Octaves,
+                    frames: &[0.0_f32; 300],
+                },
+                &mut PlanesMut::mono(&mut want),
+            )
+            .unwrap();
+        assert_eq!(got, want, "quality {quality}");
+    }
+}
+
+/// An octave up, 0.4 cycles a frame would fold to 0.2 cycles an output frame: the widest sinc
+/// takes it out, the cubic does not.
+#[test]
+fn a_sinc_takes_out_what_would_fold() {
+    let data: Vec<f32> = (0..2000)
+        .map(|i| (i as f32 * 0.4 * core::f32::consts::TAU).sin())
+        .collect();
+    let loudest = |quality: u8| {
+        let disk = Disk(vec![("x.wav".into(), wav(&[&data], None, None))]);
+        let text = format!("<region> sample=x.wav transpose=12 sample_quality={quality}");
+        let mut rig = Rig::with(&text, disk);
+        let on = rig.on(60);
+        let mut voice = rig.voice(&on);
+        let got = rig.render(&mut voice, 800);
+        got[100..700].iter().fold(0.0_f32, |a, &x| a.max(x.abs()))
+    };
+    assert!(loudest(2) > 0.3, "{}", loudest(2));
+    assert!(loudest(10) < 1e-3, "{}", loudest(10));
+}
+
+/// A voice of `f64` renders what one of `f32` does, from data of either kind.
+#[test]
+fn a_voice_of_f64_reads_the_same() {
+    for quality in [2, 5] {
+        for file in [
+            wav(&[&ramp(500)], None, None),
+            pcm(
+                16,
+                &(0..500_i16)
+                    .flat_map(|i| (i * 30).to_le_bytes())
+                    .collect::<Vec<_>>(),
+            ),
+        ] {
+            let text = format!("<region> sample=x.wav transpose=3 sample_quality={quality}");
+            let mut rig = Rig::with(&text, Disk(vec![("x.wav".into(), file)]));
+            let on = rig.on(60);
+            let mut single = rig.voice(&on);
+            let want = rig.render(&mut single, 200);
+
+            let tables = SincTables::<f64>::new(&rig.bank).unwrap();
+            let inputs = Inputs {
+                instrument: rig.selector.state(),
+                world: &rig.world,
+                sinc: &tables,
+            };
+            let mut voice = Voice::<f64>::new(VoiceSettings {
+                rate: SampleRate::new(f64::from(crate::RATE)).unwrap(),
+            });
+            voice.start(&rig.bank, crate::strikes(&on)[0], &inputs);
+            let mut left = [0.0_f64; 200];
+            let mut right = [0.0_f64; 200];
+            let mut outputs = [[&mut left[..], &mut right[..]]];
+            let sends = [(); 4].map(|()| [&mut [][..], &mut [][..]]);
+            assert_no_alloc::assert_no_alloc(|| {
+                voice.render(
+                    &rig.bank,
+                    &inputs,
+                    Cents::new(0.0),
+                    VoiceOutputs {
+                        outputs: &mut outputs,
+                        sends,
+                    },
+                );
+            });
+            for (i, (&x, &y)) in left.iter().zip(&want).enumerate() {
+                assert!((x - f64::from(y)).abs() < 1e-6, "{quality} {i}: {x} {y}");
+            }
+        }
+    }
 }
 
 /// A region with no file is listed and no note starts it.

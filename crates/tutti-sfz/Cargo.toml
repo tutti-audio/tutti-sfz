@@ -26,6 +26,7 @@ tutti-buffers = { workspace = true }
 tutti-dsp-interpolation = { workspace = true }
 tutti-dsp-sample = { workspace = true }
 tutti-dsp-synthesis = { workspace = true }
+tutti-dsp-window = { workspace = true }
 tutti-flac = { workspace = true, optional = true }
 tutti-midi1 = { workspace = true }
 tutti-mp3 = { workspace = true, optional = true }
@@ -36,13 +37,16 @@ tutti-wav = { workspace = true, optional = true }
 
 [dev-dependencies]
 assert_no_alloc = { workspace = true }
+tutti-aiff = { workspace = true }
+# The encoder, which needs `std`.
+tutti-flac = { workspace = true, features = ["std"] }
 tutti-sfz-testing = { workspace = true }
 tutti-wav = { workspace = true }
 
 [package.metadata.docs.rs]
 all-features = true
 
-# The samples of the tests are WAV files.
+# The tests read WAV, AIFF and FLAC files they encode.
 [[test]]
 name = "instrument"
-required-features = ["decode-wav"]
+required-features = ["decode-aiff", "decode-flac", "decode-wav"]

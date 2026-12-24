@@ -1,5 +1,7 @@
 //! One region sounding one note.
 
+use core::marker::PhantomData;
+
 use tutti_buffers::{Float, I24, Planes, PlanesMut};
 use tutti_dsp_interpolation::{Modulation, Offset};
 use tutti_dsp_sample::{
@@ -16,6 +18,7 @@ use tutti_units::{Cents, Db, Normalized, Real, SampleRate, Samples, Seconds};
 use crate::bank::{Bank, Frames, Sample, Sound};
 use crate::inputs::{ChannelInputs, InstrumentState, World};
 use crate::select::Strike;
+use crate::sinc::SincTables;
 
 /// The frames between two looks at the controls, counted from the start of the sample.
 const PERIOD: usize = 64;
@@ -29,11 +32,14 @@ pub struct VoiceSettings {
 
 /// What a voice reads that is not its strike.
 #[derive(Debug)]
-pub struct Inputs<'a, W> {
+pub struct Inputs<'a, W, F> {
     /// The selector's sources ([`Selector::state`](crate::Selector::state)).
     pub instrument: &'a InstrumentState,
     /// The channels and the transport.
     pub world: &'a W,
+    /// The sinc tables of the bank ([`SincTables::new`]). A region whose table is not among them
+    /// reads cubic.
+    pub sinc: &'a SincTables<F>,
 }
 
 /// The stereo planes a voice adds to. As many frames are rendered as the shortest it writes has.
@@ -81,19 +87,21 @@ struct Playing {
     gain: f64,
 }
 
-/// A region sounding. It holds its own state inline and allocates nothing.
+/// A region sounding, into frames of `F`. Its state is inline and it allocates nothing.
 #[derive(Debug, Clone)]
-pub struct Voice {
+pub struct Voice<F> {
     settings: VoiceSettings,
     playing: Option<Playing>,
+    frames: PhantomData<fn() -> F>,
 }
 
-impl Voice {
+impl<F: Float + SamplePoint<F>> Voice<F> {
     /// An idle voice.
     pub fn new(settings: VoiceSettings) -> Self {
         Self {
             settings,
             playing: None,
+            frames: PhantomData,
         }
     }
 
@@ -110,7 +118,7 @@ impl Voice {
     /// Starts `strike`, a strike of a selector over `bank`, in place of what sounds. A region that
     /// cannot sound ([`Bank::skipped`]) or has `end=-1` leaves the voice idle, as does an offset
     /// at or past the end.
-    pub fn start<W: World>(&mut self, bank: &Bank, strike: Strike, inputs: &Inputs<'_, W>) {
+    pub fn start<W: World>(&mut self, bank: &Bank, strike: Strike, inputs: &Inputs<'_, W, F>) {
         self.playing = Playing::new(bank, strike, inputs, self.settings.rate);
     }
 
@@ -139,16 +147,13 @@ impl Voice {
     /// (MIDI Tuning, a per-note bend), never the pitch wheel, which the voice reads itself.
     ///
     /// The output does not depend on how the frames are cut into calls.
-    pub fn render<F, W>(
+    pub fn render<W: World>(
         &mut self,
         bank: &Bank,
-        inputs: &Inputs<'_, W>,
+        inputs: &Inputs<'_, W, F>,
         tuning: Cents,
         out: VoiceOutputs<'_, '_, F>,
-    ) where
-        F: Float + SamplePoint<F>,
-        W: World,
-    {
+    ) {
         let Some(playing) = &mut self.playing else {
             return;
         };
@@ -185,6 +190,7 @@ impl Voice {
             let ended = playing.frames(
                 bank,
                 region,
+                inputs.sinc,
                 self.settings.rate,
                 &mut left[..n],
                 &mut right[..n],
@@ -247,10 +253,10 @@ fn read<F: Float, S: SamplePoint<F>>(
 }
 
 impl Playing {
-    fn new<W: World>(
+    fn new<W: World, F>(
         bank: &Bank,
         strike: Strike,
-        inputs: &Inputs<'_, W>,
+        inputs: &Inputs<'_, W, F>,
         rate: SampleRate,
     ) -> Option<Self> {
         let index = strike.region;
@@ -416,11 +422,11 @@ impl Playing {
     }
 
     /// The work of one control period: the direction, the bend and the read rate.
-    fn control<W: World>(
+    fn control<W: World, F>(
         &mut self,
         bank: &Bank,
         region: &Region,
-        inputs: &Inputs<'_, W>,
+        inputs: &Inputs<'_, W, F>,
         tuning: Cents,
         rate: SampleRate,
     ) {
@@ -487,6 +493,7 @@ impl Playing {
         &mut self,
         bank: &Bank,
         region: &Region,
+        sinc: &SincTables<F>,
         rate: SampleRate,
         left: &mut [F],
         right: &mut [F],
@@ -495,14 +502,8 @@ impl Playing {
         let mut fade = [1.0_f64; PERIOD];
         let mut ended = false;
         if let (Some(reader), Sound::Sample(number)) = (&mut self.reader, self.sound) {
-            let interpolation: Interpolation<'_, F> = match region.playback.quality {
-                Some(1) => Interpolation::Linear,
-                _ => Interpolation::CubicHermite,
-            };
-            let single: Interpolation<'_, f32> = match region.playback.quality {
-                Some(1) => Interpolation::Linear,
-                _ => Interpolation::CubicHermite,
-            };
+            let interpolation = sinc.wide(region.playback.quality);
+            let single = sinc.single(region.playback.quality);
             let fadeout = region.playback.sample_fadeout.get() * rate.get();
             let looping = !matches!(reader.layout().loop_mode(), ReadLoop::NoLoop);
             // A frame at a time where the rate or the gain turns on the position.
