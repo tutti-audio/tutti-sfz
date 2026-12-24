@@ -327,7 +327,7 @@ impl<'a> Builder<'a> {
                         number,
                         time: Seconds::new(0.0),
                         level: tutti_units::Bipolar::clamped(0.0),
-                        shape: 0.0,
+                        shape: None,
                         curve: None,
                     },
                 );
@@ -988,7 +988,7 @@ impl<'a> Builder<'a> {
                 &mut self.point(first, second).level,
                 v.number().map(tutti_units::Bipolar::clamped),
             ),
-            "egN_shapeN" => set(&mut self.point(first, second).shape, v.number()),
+            "egN_shapeN" => some(&mut self.point(first, second).shape, v.number()),
             "egN_curveN" => some(&mut self.point(first, second).curve, curve_index(v)),
             "lfoN_freq" => set(&mut self.lfo(first).frequency, v.number().map(Hz::new)),
             "lfoN_delay" => set(&mut self.lfo(first).delay, seconds(v)),

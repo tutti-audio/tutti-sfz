@@ -1112,6 +1112,61 @@ fn a_shape_bends_the_segment_that_ends_at_its_point() {
     }
 }
 
+/// The built-in curve 4 is a square, so a segment along it is `x * x` of its way; the release
+/// goes on from the level the curve reached, along its own.
+///
+/// Spec: sfz-synth/opcode/egN_curveX
+#[test]
+fn a_curve_shapes_the_segment_that_ends_at_its_point() {
+    let envelope = "sample=d.wav eg01_ampeg=1 eg01_time1=0.02 eg01_level1=1 eg01_sustain=1 \
+                    eg01_time2=0.01 eg01_level2=0 eg01_curve1=4 eg01_curve2=4";
+    let (mut rig, mut voice) = play(envelope, &[]);
+    close(&rig.render(&mut voice, 480), |n| {
+        let x = (n + 1) as f64 / 960.0;
+        0.5 * x * x
+    });
+    rig.off(60);
+    voice.release(&rig.bank);
+    // The level of frame 480, one frame on from the last read.
+    let from = (481.0_f64 / 960.0).powi(2);
+    close(&rig.render(&mut voice, 480), |n| {
+        let y = n as f64 / 480.0;
+        0.5 * from * (1.0 - y * y)
+    });
+}
+
+/// A segment follows a curve of the instrument's own; a stated shape takes a curve's place.
+///
+/// Spec: sfz-synth/opcode/egN_curveX
+#[test]
+fn a_segment_follows_the_instruments_curves_unless_a_shape_is_stated() {
+    let rise = "sample=d.wav eg01_ampeg=1 eg01_time1=0.02 eg01_level1=1 eg01_sustain=1";
+    let text = format!("{rise} eg01_curve1=7 <curve> curve_index=7 v000=0 v127=0.5");
+    // The curve stops halfway, and the segment still ends at its point's level.
+    close(&left(&text, 959), |n| 0.25 * (n + 1) as f64 / 960.0);
+    close(&left(&text, 961)[959..], |_| 0.5);
+    let shaped = format!("{rise} eg01_curve1=4 eg01_shape1=0");
+    close(&left(&shaped, 960), |n| 0.5 * (n + 1) as f64 / 960.0);
+}
+
+/// New points taken mid-segment go on from the level the curve reached.
+///
+/// Spec: sfz-synth/opcode/egN_curveX
+#[test]
+fn a_curved_segment_moved_mid_way_goes_on_from_its_level() {
+    let envelope = "sample=d.wav eg01_ampeg=1 eg01_dynamic=1 eg01_time1=0.02 eg01_level1=1 \
+                    eg01_sustain=1 eg01_curve1=4 eg01_level1_oncc1=-0.5";
+    let (mut rig, mut voice) = play(envelope, &[]);
+    // Seven periods of 64 frames.
+    rig.render(&mut voice, 448);
+    rig.cc(1, 127);
+    let from = (449.0_f64 / 960.0).powi(2);
+    close(&rig.render(&mut voice, 448), |m| {
+        let y = m as f64 / 511.0;
+        0.5 * (from + (0.5 - from) * y * y)
+    });
+}
+
 /// Spec: sfz-synth/opcode/egN_loop, sfz-synth/opcode/egN_loop_count
 #[test]
 fn a_loop_goes_back_to_its_point_while_the_key_is_down() {

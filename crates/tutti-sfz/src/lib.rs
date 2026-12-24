@@ -87,7 +87,10 @@
 //! - `bpf_1p` is the low-pass then the high-pass. `brf_1p` is the input plus itself through the
 //!   all-pass twice, so it passes at 6 dB over the input (as sfizz).
 //! - `pink` falls 3 dB an octave from 20 Hz whatever its cutoff (sfizz's takes no cutoff either).
-//! - `comb` passes unfiltered: the site gives it a name and no more, and sfizz has none.
+//! - `comb` passes unfiltered: nothing defines its response. René Ceballos, who wrote SFZ 2,
+//!   said of its opcodes that there was no official documentation "as the spec isn't totally
+//!   finished" (Cakewalk forum, 2005-11-24); his test suite (`sfz/tests`, "08 - filters",
+//!   tests 60 and 98) uses `comb` and defines no response for it; and sfizz has none.
 //! - The cutoff moves in cents by the key, the velocity, the draws, controllers, pressures and
 //!   `fileg`; a depth in hertz (`fil_mode=hz`) is added after. It is kept within 1 Hz and just
 //!   under half the sample rate.
@@ -115,8 +118,10 @@
 //! - `egN_loop` names the point the loop goes back to: from the sustain point the level moves
 //!   to that point's in that point's time and on to the sustain point, `egN_loop_count` times
 //!   or while the key is down.
-//! - `egN_shapeX` bends the segment that ends at point X as `ampeg`'s `_shape`s do.
-//!   `egN_curveX` does nothing: a segment follows no `<curve>` yet.
+//! - `egN_shapeX` bends the segment that ends at point X as `ampeg`'s `_shape`s do. Where it
+//!   is not stated, the segment moves along the curve of `egN_curveX`, its value at a progress
+//!   the fraction of the way; where neither is, along curve 0, a straight line. A stated shape takes the place of the curve (as sfizz; the
+//!   site does not say).
 //! - `egN_ampeg` takes the place of `ampeg`, moving a frame at a time; a level under 0 is
 //!   silent. The voice ends when it has run.
 //! - An LFO with no wave is the sine. The waves are those of `opcodes/lfoN_wave`, -1 random and
@@ -126,8 +131,9 @@
 //! - `_delay` starts the cycle late and gives nothing before it, `_fade` is a line from nothing,
 //!   `lfoN_count` cycles after which the LFO is at 0; these and `_phase` are read at the
 //!   note-on. A frequency is kept within 0 and 100 Hz (as sfizz). `lfoN_smooth` is a one-pole
-//!   of that many milliseconds, moved once a period, as `smoothccN` is (sfizz does not read
-//!   it). No LFO runs on between notes.
+//!   of that many milliseconds, moved once a period. The site and sfizz are both silent on its
+//!   unit (sfizz does not read it): the reading follows the site's `smoothccN`, which is in
+//!   milliseconds. No LFO runs on between notes.
 //! - `lfoN_freq_lfoX` from a lower numbered LFO moves a higher one in the same period, from a
 //!   higher one a lower one in the next.
 //! - `_depth_lfoX` scales LFO X's effect, 100 leaving it as it is, several multiplying;

@@ -4,16 +4,18 @@ use alloc::vec::Vec;
 use core::num::NonZeroU32;
 
 use tutti_buffers::{Block, ChannelCount, Float, Planes, PlanesMut};
+use tutti_dsp_interpolation::Law;
 use tutti_dsp_oscillator::{Lfo, LfoWave, SubWave};
 use tutti_dsp_quantization::{BitCrusher, BitCrusherControls};
 use tutti_dsp_synthesis::{EnvelopePoint, EnvelopePoints, PointEnvelope, PointRepeat};
 use tutti_sfz_file::{
-    Amount, EnvelopeField, EnvelopeId, FlexEnvelope, Lfo as LfoSettings, LfoId, Lfos, Region,
-    Source,
+    Amount, CurveIndex, EnvelopeField, EnvelopeId, FlexEnvelope, Lfo as LfoSettings, LfoId, Lfos,
+    Region, Source,
 };
 use tutti_units::{Bipolar, BitDepth, HoldFactor, Hz, Real, SampleRate, Samples, Seconds};
 
 use crate::amplitude;
+use crate::bank::Bank;
 
 /// How many flex envelopes of a region a voice runs: the first by number.
 pub const MAX_FLEX_ENVELOPES: usize = 8;
@@ -33,20 +35,40 @@ const MAX_WAVES: usize = 8;
 /// The frames of a period, at most.
 const PERIOD: usize = 64;
 
+/// How a segment of a flex envelope moves: along the law of its `egN_shapeX`, or, where none is
+/// stated, along a curve, that of `egN_curveX` or else curve 0, the straight line (as sfizz).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Bend {
+    /// A shape's law.
+    Law(Law),
+    /// The curve of this number.
+    Curve(u8),
+}
+
+impl Bend {
+    /// The fraction of the way at `progress`, with the curves of `bank`.
+    fn at(self, bank: &Bank, progress: f64) -> f64 {
+        match self {
+            Bend::Law(law) => law.eval_in(progress),
+            Bend::Curve(index) => bank.curve(index, progress),
+        }
+    }
+}
+
 /// Point 0, where the instrument does not state one: at once, at no level (`opcodes/egN_points`:
 /// "the envelope starts at point number 0").
-const fn silent_point() -> EnvelopePoint {
+const fn silent_point() -> EnvelopePoint<Bend> {
     EnvelopePoint {
         time: Seconds::new(0.0),
         level: Bipolar::clamped(0.0),
-        shape: tutti_dsp_interpolation::Law::Linear,
+        shape: Bend::Curve(0),
     }
 }
 
 /// The points of a flex envelope as its controls now have them.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Points {
-    points: [EnvelopePoint; MAX_FLEX_POINTS],
+    points: [EnvelopePoint<Bend>; MAX_FLEX_POINTS],
     len: usize,
     sustain: Option<usize>,
     repeat: Option<PointRepeat>,
@@ -70,7 +92,10 @@ impl Points {
                 *point = EnvelopePoint {
                     time: stated.time,
                     level: stated.level,
-                    shape: amplitude::law(stated.shape),
+                    shape: match stated.shape {
+                        Some(shape) => Bend::Law(amplitude::law(shape)),
+                        None => Bend::Curve(stated.curve.map_or(0, CurveIndex::get)),
+                    },
                 };
             }
         }
@@ -105,7 +130,7 @@ impl Points {
         }
     }
 
-    fn given(&self) -> EnvelopePoints<'_> {
+    fn given(&self) -> EnvelopePoints<'_, Bend> {
         EnvelopePoints {
             points: &self.points[..self.len],
             sustain: self.sustain,
@@ -129,17 +154,17 @@ pub(crate) struct Flex {
     pub(crate) dynamic: bool,
     /// Whether the times of the release have been read after the key came up.
     pub(crate) released: bool,
-    envelope: PointEnvelope,
+    envelope: PointEnvelope<Bend>,
     points: Points,
 }
 
 impl Flex {
     /// The level now, 0 once every segment has run (as sfizz).
-    pub(crate) fn level(&self) -> f64 {
+    pub(crate) fn level(&self, bank: &Bank) -> f64 {
         if self.envelope.is_finished() {
             0.0
         } else {
-            self.envelope.level().get()
+            self.envelope.level_by(|bend, p| bend.at(bank, p)).get()
         }
     }
 
@@ -152,16 +177,18 @@ impl Flex {
     }
 
     /// Takes the points as the controls now have them.
-    pub(crate) fn retarget(&mut self, points: Points) {
+    pub(crate) fn retarget(&mut self, points: Points, bank: &Bank) {
         if points != self.points {
             self.points = points;
             // Refused only for points that were not accepted at the start.
-            let _ = self.envelope.retarget(self.points.given());
+            let _ = self
+                .envelope
+                .retarget_by(self.points.given(), |bend, p| bend.at(bank, p));
         }
     }
 
-    pub(crate) fn release(&mut self) {
-        self.envelope.release();
+    pub(crate) fn release(&mut self, bank: &Bank) {
+        self.envelope.release_by(|bend, p| bend.at(bank, p));
     }
 }
 

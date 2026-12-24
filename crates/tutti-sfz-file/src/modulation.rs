@@ -378,9 +378,9 @@ pub struct EnvelopePoint {
     pub time: Seconds,
     /// `egN_levelX`.
     pub level: Bipolar,
-    /// `egN_shapeX`.
-    pub shape: f64,
-    /// `egN_curveX`.
+    /// `egN_shapeX`, where it is stated: it takes the place of the segment's curve.
+    pub shape: Option<f64>,
+    /// `egN_curveX`: the curve the segment moves along where no shape is stated.
     pub curve: Option<CurveIndex>,
 }
 
@@ -467,9 +467,9 @@ pub struct Lfo {
     pub step_count: Option<u32>,
     /// `lfoN_stepX`.
     pub steps: Vec<(u32, Bipolar)>,
-    /// `lfoN_smooth`, stated in milliseconds. The site gives no unit and sfizz does not read
-    /// the opcode: it is read as `smoothccN` is, which the site and sfizz both give in
-    /// milliseconds.
+    /// `lfoN_smooth`, stated in milliseconds. The site and sfizz are both silent on its unit
+    /// (sfizz does not read the opcode): the reading follows the site's `smoothccN`, which is
+    /// in milliseconds.
     pub smooth: Seconds,
 }
 

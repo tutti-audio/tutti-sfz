@@ -3806,13 +3806,13 @@ fn names_modulation() {
             flex(s, 2).dynamic = true;
         }),
         ("<region> sample=a.wav", "<region> sample=a.wav eg2_shape3=-1", |s| {
-            point(s, 2, 3).shape = -1.0;
+            point(s, 2, 3).shape = Some(-1.0);
         }),
         ("<region> sample=a.wav", "<region> sample=a.wav eg2_shape3=2.5", |s| {
-            point(s, 2, 3).shape = 2.5;
+            point(s, 2, 3).shape = Some(2.5);
         }),
         ("<region> sample=a.wav", "<region> sample=a.wav eg2_shape3=100", |s| {
-            point(s, 2, 3).shape = 100.0;
+            point(s, 2, 3).shape = Some(100.0);
         }),
         ("<region> sample=a.wav", "<region> sample=a.wav eg2_curve3=0", |s| {
             point(s, 2, 3).curve = CurveIndex::new(0);

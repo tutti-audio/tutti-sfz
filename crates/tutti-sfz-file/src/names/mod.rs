@@ -244,7 +244,7 @@ fn point(s: &mut Sfz, envelope: u32, number: u32) -> &mut EnvelopePoint {
         number,
         time: Seconds::new(0.0),
         level: Bipolar::clamped(0.0),
-        shape: 0.0,
+        shape: None,
         curve: None,
     });
     points.last_mut().unwrap()

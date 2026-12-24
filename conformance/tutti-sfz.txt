@@ -334,7 +334,7 @@ sfz-synth/value/fil_type/lpf_4p | synth | | SFZ v2, voice | covered | sounds `fi
 sfz-synth/value/fil_type/hpf_4p | synth | | SFZ v2, voice | covered | sounds `fil_type=hpf_4p` |
 sfz-synth/value/fil_type/lpf_6p | synth | | SFZ v2, voice | covered | sounds `fil_type=lpf_6p` |
 sfz-synth/value/fil_type/hpf_6p | synth | | SFZ v2, voice | covered | sounds `fil_type=hpf_6p` |
-sfz-synth/value/fil_type/comb | synth | | SFZ v2, voice | missing | sounds `fil_type=comb` |
+sfz-synth/value/fil_type/comb | synth | | SFZ v2, voice | missing | sounds `fil_type=comb` | undefined: its author wrote that the spec "isn't totally finished" (R. Ceballos, Cakewalk forum, 2005-11-24); his sfz/tests "08 - filters" 60 and 98 use it and define no response; sfizz has none. It passes audio unfiltered
 sfz-synth/value/fil_type/pink | synth | | SFZ v2, voice | covered | sounds `fil_type=pink` |
 sfz-synth/value/fil_type/lsh | synth | | ARIA, voice | covered | sounds `fil_type=lsh` |
 sfz-synth/value/fil_type/hsh | synth | | ARIA, voice | covered | sounds `fil_type=hsh` |
@@ -586,7 +586,7 @@ sfz-synth/opcode/egN_levelX_onccY | synth | | SFZ v2, voice | covered | sounds `
 sfz-synth/opcode/egN_ampeg | synth | | ARIA, voice | covered | sounds `egN_ampeg` |
 sfz-synth/opcode/egN_dynamic | synth | | ARIA, voice | covered | sounds `egN_dynamic` |
 sfz-synth/opcode/egN_shapeX | synth | | SFZ v2, voice | covered | sounds `egN_shapeX` |
-sfz-synth/opcode/egN_curveX | synth | | SFZ v2, voice | missing | sounds `egN_curveX` |
+sfz-synth/opcode/egN_curveX | synth | | SFZ v2, voice | covered | sounds `egN_curveX` |
 sfz-synth/opcode/egN_sustain | synth | | SFZ v2, voice | covered | sounds `egN_sustain` |
 sfz-synth/opcode/egN_loop | synth | | SFZ v2, voice | covered | sounds `egN_loop` |
 sfz-synth/opcode/egN_loop_count | synth | | SFZ v2, voice | covered | sounds `egN_loop_count` |

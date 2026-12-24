@@ -256,7 +256,7 @@ impl<F: Float + SamplePoint<F>> Voice<F> {
             return;
         };
         if !bank.is_one_shot(playing.strike.region) {
-            self.let_go();
+            self.let_go(bank);
         }
     }
 
@@ -270,7 +270,7 @@ impl<F: Float + SamplePoint<F>> Voice<F> {
         };
         let lifecycle = &bank.region(playing.strike.region).lifecycle;
         let (time, curve, shape) = match lifecycle.off_mode {
-            OffMode::Normal => return self.let_go(),
+            OffMode::Normal => return self.let_go(bank),
             OffMode::Time => (
                 lifecycle.off_time.get(),
                 lifecycle.off_curve,
@@ -290,7 +290,7 @@ impl<F: Float + SamplePoint<F>> Voice<F> {
         });
     }
 
-    fn let_go(&mut self) {
+    fn let_go(&mut self, bank: &Bank) {
         let Some(playing) = &mut self.playing else {
             return;
         };
@@ -314,7 +314,7 @@ impl<F: Float + SamplePoint<F>> Voice<F> {
             envelope.release(rate);
         }
         for flex in self.generators.flex_mut() {
-            flex.release();
+            flex.release(bank);
         }
     }
 
@@ -849,9 +849,9 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
                     let id = EnvelopeId::Flex(flex.number);
                     let stated = flex.at.map(|at| &region.envelopes.flex[at]);
                     let numbers = flex.numbers;
-                    flex.retarget(Points::new(stated, &numbers, |point| {
-                        flex_moves(&moves, id, point)
-                    }));
+                    let points =
+                        Points::new(stated, &numbers, |point| flex_moves(&moves, id, point));
+                    flex.retarget(points, bank);
                 }
                 flex.released = released;
             }
@@ -867,7 +867,7 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
             }
         }
         for flex in generators.flex_mut() {
-            values.flex[values.flexes] = (flex.number, flex.level());
+            values.flex[values.flexes] = (flex.number, flex.level(bank));
             values.flexes += 1;
             // The one that shapes the amplitude moves on a frame at a time.
             if !flex.amplitude {
@@ -1268,7 +1268,7 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
             // A fade that turns the voice off holds the envelope where it was.
             // `egN_ampeg` takes the place of `ampeg`; a level below 0 sounds nothing.
             let envelope = match &flex {
-                Some(flex) => flex.level().max(0.0),
+                Some(flex) => flex.level(bank).max(0.0),
                 None => self.ampeg.envelope.level().get(),
             };
             let off = match &mut self.off {
