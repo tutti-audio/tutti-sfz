@@ -4,6 +4,7 @@
 mod amplitude;
 mod decode;
 mod filter;
+mod modulation;
 mod playback;
 mod polyphony;
 mod select;

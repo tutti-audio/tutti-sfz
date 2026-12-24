@@ -12,6 +12,7 @@ use tutti_sfz_file::{
 use tutti_units::{Normalized, SampleRate};
 
 use crate::filter::MAX_BANDS;
+use crate::modulation;
 
 /// Where a bank has its sample files from. The caller owns every file and search path.
 pub trait SampleSource {
@@ -319,6 +320,16 @@ impl Bank {
         (0..self.len() as u32)
             .map(|i| self.at(i))
             .filter(|(_, region)| region.equalizer.len() > MAX_BANDS)
+            .map(|(index, _)| index)
+    }
+
+    /// The regions with more generators than a voice runs: flex envelopes past the first
+    /// [`MAX_FLEX_ENVELOPES`](crate::MAX_FLEX_ENVELOPES), points past [`MAX_FLEX_POINTS`](crate::MAX_FLEX_POINTS) and LFOs
+    /// past [`MAX_LFOS`](crate::MAX_LFOS) are left out.
+    pub fn generators_left_out(&self) -> impl Iterator<Item = RegionIndex> + '_ {
+        (0..self.len() as u32)
+            .map(|i| self.at(i))
+            .filter(|(_, region)| modulation::left_out(region))
             .map(|(index, _)| index)
     }
 

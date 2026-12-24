@@ -2,31 +2,34 @@
 
 use tutti_buffers::{Float, I24, Planes, PlanesMut};
 use tutti_dsp_interpolation::{Curvature, Exponent, Law, Modulation, Offset};
+use tutti_dsp_nonlinear::rectify;
+use tutti_dsp_quantization::BitCrusherControls;
 use tutti_dsp_sample::{
     Crossfade, Direction, Interpolation, Loop, LoopMode as ReadLoop, LoopType as ReadType,
     ReadRate, SampleLayout, SamplePoint, SampleReader,
 };
 use tutti_dsp_synthesis::{Envelope, EnvelopeDesign, EnvelopeStage};
 use tutti_sfz_file::{
-    Amount, Combine, ControllerRange, DepthSource, End, Envelope as EnvelopeSettings, EnvelopeId,
-    FilterSlot, FrequencyDepth, LoopMode, LoopType, Modulation as Route, OffMode, OffsetMode,
-    PlayDirection, Region, RegionIndex, Source, SourceNumber,
+    Amount, ControllerRange, End, Envelope as EnvelopeSettings, EnvelopeField, EnvelopeId,
+    FilterSlot, FrequencyDepth, Lfo as LfoSettings, LfoField, LfoId, LoopMode, LoopType, OffMode,
+    OffsetMode, PlayDirection, Region, RegionIndex, Source, SourceNumber,
 };
-use tutti_units::{Cents, Db, Hz, Real, SampleRate, Samples, Seconds};
+use tutti_units::{Bipolar, Cents, Db, Hz, Normalized, Real, SampleRate, Samples, Seconds};
 
 use crate::amplitude::{self, Placement};
 
 use crate::bank::{Bank, Frames, Sample, Sound};
 use crate::filter::{Chain, Controls, Design, MAX_BANDS};
 use crate::inputs::{ChannelInputs, InstrumentState, World};
+use crate::modulation::{self, Generators, MAX_LFOS, MAX_STEPS, Oscillator, Points, Shape};
+use crate::moves::{
+    Moved, Moves, SMOOTHED, Values, Which, depth_source, flex_moves, part, slots, source,
+};
 use crate::select::Strike;
 use crate::sinc::SincTables;
 
 /// The frames between two looks at the controls, counted from the start of the sample.
 const PERIOD: usize = 64;
-
-/// How many of a region's modulations can be smoothed; those past it follow their source at once.
-const SMOOTHED: usize = 16;
 
 /// The smoothing of the default mappings of CC 7 and CC 10: sfizz's 10, in the milliseconds of
 /// `smoothccN` (`modulations/smoothccN`).
@@ -144,6 +147,15 @@ struct Playing<F: Real> {
     ampeg: Generator,
     /// `fileg`, where the region gives it a depth.
     fileg: Option<Generator>,
+    /// `pitcheg`, where the region gives it a depth.
+    pitcheg: Option<Generator>,
+    /// What the controllers moved each equalizer band by at the note-on, where
+    /// `eqN_dynamic` is 0.
+    bands: [[Moved; 4]; MAX_BANDS],
+    /// `bitred` and `decim` for this period.
+    lofi: Option<BitCrusherControls>,
+    /// `egN_rectify` and `lfoN_rectify` for this period.
+    rectify: Normalized,
     chain: Chain<F>,
     released: bool,
     /// The gain that the note-on fixed: `rt_decay`, velocity, its crossfades and key tracking.
@@ -193,11 +205,13 @@ impl Off {
     }
 }
 
-/// A region sounding, into frames of `F`. Its state is inline and it allocates nothing.
-#[derive(Debug, Clone)]
-pub struct Voice<F: Real> {
+/// A region sounding, into frames of `F`. It makes its memory in [`new`](Self::new) and
+/// allocates nothing after it.
+#[derive(Debug)]
+pub struct Voice<F: Float> {
     settings: VoiceSettings,
     playing: Option<Playing<F>>,
+    generators: Generators<F>,
 }
 
 impl<F: Float + SamplePoint<F>> Voice<F> {
@@ -206,6 +220,7 @@ impl<F: Float + SamplePoint<F>> Voice<F> {
         Self {
             settings,
             playing: None,
+            generators: Generators::new(settings.rate),
         }
     }
 
@@ -223,7 +238,14 @@ impl<F: Float + SamplePoint<F>> Voice<F> {
     /// cannot sound ([`Bank::skipped`]) or has `end=-1` leaves the voice idle, as does an offset
     /// at or past the end.
     pub fn start<W: World>(&mut self, bank: &Bank, strike: Strike, inputs: &Inputs<'_, W, F>) {
-        self.playing = Playing::new(bank, strike, inputs, self.settings.rate);
+        self.generators.clear();
+        self.playing = Playing::new(
+            bank,
+            strike,
+            inputs,
+            &mut self.generators,
+            self.settings.rate,
+        );
     }
 
     /// The key came up, or a pedal let go: the region is released. A region that plays to its end
@@ -285,8 +307,14 @@ impl<F: Float + SamplePoint<F>> Voice<F> {
         }
         let rate = self.settings.rate;
         playing.ampeg.release(rate);
-        if let Some(fileg) = &mut playing.fileg {
-            fileg.release(rate);
+        for envelope in [&mut playing.fileg, &mut playing.pitcheg]
+            .into_iter()
+            .flatten()
+        {
+            envelope.release(rate);
+        }
+        for flex in self.generators.flex_mut() {
+            flex.release();
         }
     }
 
@@ -329,7 +357,14 @@ impl<F: Float + SamplePoint<F>> Voice<F> {
             }
             let into = (playing.age % PERIOD as u64) as usize;
             if into == 0 {
-                playing.control(bank, region, inputs, tuning, self.settings.rate);
+                playing.control(
+                    bank,
+                    region,
+                    inputs,
+                    &mut self.generators,
+                    tuning,
+                    self.settings.rate,
+                );
             }
             let n = (PERIOD - into).min(frames - at);
             let mut left = [F::ZERO; PERIOD];
@@ -338,6 +373,7 @@ impl<F: Float + SamplePoint<F>> Voice<F> {
                 bank,
                 region,
                 inputs.sinc,
+                &mut self.generators,
                 self.settings.rate,
                 into,
                 &mut left[..n],
@@ -405,6 +441,7 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
         bank: &Bank,
         strike: Strike,
         inputs: &Inputs<'_, W, F>,
+        generators: &mut Generators<F>,
         rate: SampleRate,
     ) -> Option<Self> {
         let index = strike.region;
@@ -544,6 +581,95 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
             .iter()
             .any(|m| m.source == Source::Envelope(EnvelopeId::Filter))
             .then(|| envelope(EnvelopeId::Filter));
+        let pitcheg = region
+            .modulations
+            .iter()
+            .any(|m| m.source == Source::Envelope(EnvelopeId::Pitch))
+            .then(|| envelope(EnvelopeId::Pitch));
+        for &number in modulation::flex_numbers(region).as_slice() {
+            let id = EnvelopeId::Flex(number);
+            let at = region
+                .envelopes
+                .flex
+                .iter()
+                .enumerate()
+                .find(|(_, f)| f.number == number);
+            let numbers = modulation::point_numbers(region, number);
+            let points = Points::new(at.map(|(_, f)| f), &numbers, |point| {
+                let time = sum(
+                    &|a| match a {
+                        Amount::Envelope(of, EnvelopeField::Time(n, t))
+                            if of == id && n == point =>
+                        {
+                            Some(t.get())
+                        }
+                        _ => None,
+                    },
+                    0.0,
+                );
+                let level = sum(
+                    &|a| match a {
+                        Amount::Envelope(of, EnvelopeField::Level(n, x))
+                            if of == id && n == point =>
+                        {
+                            Some(x.get())
+                        }
+                        _ => None,
+                    },
+                    0.0,
+                );
+                (time, level)
+            });
+            generators.start_flex(number, at, numbers, points);
+        }
+        // The LFOs: the named ones that move something, and every `lfoN`.
+        let named = [LfoId::Amplitude, LfoId::Pitch, LfoId::Filter]
+            .into_iter()
+            .filter(|&id| {
+                region
+                    .modulations
+                    .iter()
+                    .any(|m| m.source == Source::Lfo(id))
+            });
+        let numbers = modulation::lfo_numbers(region);
+        let assigned = numbers.as_slice().iter().map(|&n| LfoId::Assigned(n));
+        for id in named.chain(assigned).take(MAX_LFOS) {
+            let unset = LfoSettings::default();
+            let settings = modulation::lfo_settings(&region.lfos, id).unwrap_or(&unset);
+            // The delay, the fade and the phase are read at the note-on.
+            let moved = |pick: fn(LfoField) -> Option<f64>| {
+                sum(
+                    &|a| match a {
+                        Amount::Lfo(of, field) if of == id => pick(field),
+                        _ => None,
+                    },
+                    0.0,
+                )
+            };
+            let delay = settings.delay.get()
+                + moved(|f| match f {
+                    LfoField::Delay(s) => Some(s.get()),
+                    _ => None,
+                });
+            let fade = settings.fade.get()
+                + moved(|f| match f {
+                    LfoField::Fade(s) => Some(s.get()),
+                    _ => None,
+                });
+            let phase = settings.phase
+                + moved(|f| match f {
+                    LfoField::Phase(x) => Some(x),
+                    _ => None,
+                });
+            generators.lfos.push(Oscillator::new(
+                id,
+                settings.count,
+                Seconds::new(delay.max(0.0)),
+                Seconds::new(fade.max(0.0)),
+                phase,
+                rate,
+            ));
+        }
 
         Some(Self {
             strike,
@@ -560,6 +686,10 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
             tuned,
             ampeg,
             fileg,
+            pitcheg,
+            bands: [[Moved::default(); 4]; MAX_BANDS],
+            lofi: None,
+            rectify: Normalized::MIN,
             chain: Chain::new(),
             released: false,
             gain: struck_gain(bank, region, inputs.instrument, channel, &strike),
@@ -579,6 +709,7 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
         bank: &Bank,
         region: &Region,
         inputs: &Inputs<'_, W, F>,
+        generators: &mut Generators<F>,
         tuning: Cents,
         rate: SampleRate,
     ) {
@@ -624,29 +755,17 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
         }
         self.bent = true;
 
-        let moved = modulated(
-            bank,
-            region,
-            inputs.instrument,
-            channel,
-            &self.strike,
-            &|a| match a {
-                Amount::Pitch(c) => Some(c.get()),
-                _ => None,
-            },
-            0.0,
-        );
-        let cents = self.pitch + self.bend + moved + tuning.get();
-        self.rate = <f64 as Real>::exp2(cents / 1200.0) * self.step;
-        self.level(bank, region, inputs, rate);
+        self.level(bank, region, inputs, generators, tuning, rate);
     }
 
-    /// The envelope's settings and the amplitude matrix of one control period.
+    /// The generators, then every target they and the controllers move, for one control period.
     fn level<W: World>(
         &mut self,
         bank: &Bank,
         region: &Region,
         inputs: &Inputs<'_, W, F>,
+        generators: &mut Generators<F>,
+        tuning: Cents,
         rate: SampleRate,
     ) {
         let channel = inputs.world.channel(self.strike.note.channel);
@@ -663,13 +782,21 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
                 value
             };
         };
-        let mut slot = 0;
-        for route in &region.modulations {
-            if route.smooth.get() > 0.0 && slot < SMOOTHED {
-                if let Some(value) = source(bank, state, channel, &strike, route.source) {
-                    smooth(&mut self.smoothed[slot], value, route.smooth.get());
+        for (route, first) in slots(region) {
+            let mut slot = first;
+            let mut take = |source_: Source, time: Seconds, last: &mut [f64; SMOOTHED]| {
+                if time.get() > 0.0 && slot < SMOOTHED {
+                    if let Some(value) = source(bank, region, state, channel, &strike, source_) {
+                        smooth(&mut last[slot], value, time.get());
+                    }
+                    slot += 1;
                 }
-                slot += 1;
+            };
+            take(route.source, route.smooth, &mut self.smoothed);
+            for by in &route.depth {
+                if let Some(source_) = depth_source(by.source) {
+                    take(source_, by.smooth, &mut self.smoothed);
+                }
             }
         }
         let controller = |number: u16| {
@@ -688,21 +815,120 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
             smooth(&mut self.pan_cc, controller(10), DEFAULT_SMOOTH);
         }
 
-        // `fileg`'s level at the start of this period.
-        let fileg = match &mut self.fileg {
-            Some(fileg) => {
-                if fileg.settings.dynamic || !self.released {
-                    let now = amplitude::settings(region, EnvelopeId::Filter, &|pick| {
-                        modulated(bank, region, state, channel, &strike, pick, 0.0)
-                    });
-                    fileg.follow(now, rate);
+        let mut values = Values::default();
+        let released = self.released;
+        {
+            // The envelopes' settings, which only controllers move.
+            let moves = Moves {
+                bank,
+                region,
+                state,
+                channel,
+                strike,
+                smoothed: &self.smoothed,
+                values: &values,
+            };
+            let settings = |id| amplitude::settings(region, id, &|pick| moves.added(0.0, pick));
+            for (envelope, id) in [
+                (&mut self.fileg, EnvelopeId::Filter),
+                (&mut self.pitcheg, EnvelopeId::Pitch),
+            ] {
+                if let Some(envelope) = envelope
+                    && (envelope.settings.dynamic || !released)
+                {
+                    envelope.follow(settings(id), rate);
                 }
-                let level = fileg.envelope.level().get();
-                fileg.envelope.advance(Samples::new(PERIOD));
-                level
             }
-            None => 0.0,
-        };
+            if self.ampeg.settings.dynamic || !released {
+                self.ampeg.follow(settings(EnvelopeId::Amplitude), rate);
+            }
+            for flex in generators.flex_mut() {
+                // Without `_dynamic` the points are read at the note-on, those of the release
+                // when the key comes up (`opcodes/egN_dynamic`).
+                if flex.dynamic || (released && !flex.released) {
+                    let id = EnvelopeId::Flex(flex.number);
+                    let stated = flex.at.map(|at| &region.envelopes.flex[at]);
+                    let numbers = flex.numbers;
+                    flex.retarget(Points::new(stated, &numbers, |point| {
+                        flex_moves(&moves, id, point)
+                    }));
+                }
+                flex.released = released;
+            }
+        }
+        // The envelopes' levels at the start of this period.
+        for (envelope, level) in [
+            (&mut self.fileg, &mut values.filter),
+            (&mut self.pitcheg, &mut values.pitch),
+        ] {
+            if let Some(envelope) = envelope {
+                *level = envelope.envelope.level().get();
+                envelope.envelope.advance(Samples::new(PERIOD));
+            }
+        }
+        for flex in generators.flex_mut() {
+            values.flex[values.flexes] = (flex.number, flex.level());
+            values.flexes += 1;
+            // The one that shapes the amplitude moves on a frame at a time.
+            if !flex.amplitude {
+                flex.advance(PERIOD);
+            }
+        }
+        // The LFOs, the lower numbered first: one that moves a higher one applies this period,
+        // one that moves a lower one the next.
+        for oscillator in &generators.lfos {
+            values.lfos[values.oscillators] = (oscillator.id, oscillator.last());
+            values.oscillators += 1;
+        }
+        for (i, oscillator) in generators.lfos.iter_mut().enumerate() {
+            let id = oscillator.id;
+            let unset = LfoSettings::default();
+            let settings = modulation::lfo_settings(&region.lfos, id).unwrap_or(&unset);
+            let moves = Moves {
+                bank,
+                region,
+                state,
+                channel,
+                strike,
+                smoothed: &self.smoothed,
+                values: &values,
+            };
+            let shape = Shape {
+                frequency: Hz::new(moves.added(settings.frequency.get(), |a| match a {
+                    Amount::Lfo(of, LfoField::Frequency(f)) if of == id => Some(f.get()),
+                    _ => None,
+                })),
+                smooth: Seconds::new(moves.added(settings.smooth.get(), |a| match a {
+                    Amount::Lfo(of, LfoField::Smooth(s)) if of == id => Some(s.get()),
+                    _ => None,
+                })),
+                wave: moves.added(0.0, |a| match a {
+                    Amount::Lfo(of, LfoField::Wave(x)) if of == id => Some(x),
+                    _ => None,
+                }),
+                seed: strike.draws.pitch.to_bits() ^ ((i as u64) << 32),
+            };
+            let mut steps = [Bipolar::clamped(0.0); MAX_STEPS];
+            let count = settings
+                .step_count
+                .map_or(0, |n| (n as usize).min(MAX_STEPS));
+            for (k, step) in steps[..count].iter_mut().enumerate() {
+                let number = k as u32 + 1;
+                let given = settings
+                    .steps
+                    .iter()
+                    .find(|(n, _)| *n == number)
+                    .map_or(0.0, |(_, x)| x.get());
+                *step = Bipolar::clamped(moves.added(given, |a| match a {
+                    Amount::Lfo(of, LfoField::Step(n, x)) if of == id && n == number => {
+                        Some(x.get())
+                    }
+                    _ => None,
+                }));
+            }
+            let value = oscillator.next(settings, &shape, &steps[..count], rate);
+            values.lfos[i].1 = value;
+        }
         let moves = Moves {
             bank,
             region,
@@ -710,8 +936,32 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
             channel,
             strike,
             smoothed: &self.smoothed,
-            fileg,
+            values: &values,
         };
+
+        let pitch = moves.added(0.0, |a| match a {
+            Amount::Pitch(c) => Some(c.get()),
+            _ => None,
+        });
+        self.rate = <f64 as Real>::exp2((self.pitch + self.bend + pitch + tuning.get()) / 1200.0)
+            * self.step;
+        self.lofi = modulation::lofi(
+            moves.added(0.0, |a| match a {
+                Amount::BitReduction(x) => Some(x),
+                _ => None,
+            }),
+            moves.added(0.0, |a| match a {
+                Amount::Decimation(x) => Some(x),
+                _ => None,
+            }),
+            rate,
+        );
+        self.rectify = Normalized::clamped(
+            moves.added(0.0, |a| match a {
+                Amount::Rectify(x) => Some(x),
+                _ => None,
+            }) / 100.0,
+        );
 
         let amplifier = &region.amplifier;
         let volume = moves.added(
@@ -729,7 +979,7 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
                 * amplifier.global_amplitude.get()
                 * amplifier.master_amplitude.get()
                 * amplifier.group_amplitude.get(),
-            moves.parts(|a| match a {
+            moves.parts(Which::All, |a| match a {
                 Amount::Amplitude(x) => Some(x.get()),
                 _ => None,
             }),
@@ -832,22 +1082,55 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
         }
         for (index, band) in region.equalizer.iter().take(MAX_BANDS).enumerate() {
             let number = band.number;
-            let cents = moves.added(0.0, |a| match a {
-                Amount::BandFrequency(n, FrequencyDepth::Cents(c)) if n == number => Some(c.get()),
-                _ => None,
-            });
-            let centre = moves.added(band.frequency.get(), |a| match a {
-                Amount::BandFrequency(n, FrequencyDepth::Hertz(f)) if n == number => Some(f.get()),
-                _ => None,
-            });
-            let width = moves.added(band.bandwidth.get(), |a| match a {
-                Amount::BandWidth(n, x) if n == number => Some(x.get()),
-                _ => None,
-            });
-            let gain = moves.added(band.gain.get(), |a| match a {
-                Amount::BandGain(n, x) if n == number => Some(x.get()),
-                _ => None,
-            });
+            let picks: [&dyn Fn(Amount) -> Option<f64>; 4] = [
+                &|a| match a {
+                    Amount::BandFrequency(n, FrequencyDepth::Cents(c)) if n == number => {
+                        Some(c.get())
+                    }
+                    _ => None,
+                },
+                &|a| match a {
+                    Amount::BandFrequency(n, FrequencyDepth::Hertz(f)) if n == number => {
+                        Some(f.get())
+                    }
+                    _ => None,
+                },
+                &|a| match a {
+                    Amount::BandWidth(n, x) if n == number => Some(x.get()),
+                    _ => None,
+                },
+                &|a| match a {
+                    Amount::BandGain(n, x) if n == number => Some(x.get()),
+                    _ => None,
+                },
+            ];
+            let bases = [
+                0.0,
+                band.frequency.get(),
+                band.bandwidth.get(),
+                band.gain.get(),
+            ];
+            // `eqN_dynamic`: at 0 the controllers are read at the note-on and kept, as the other
+            // `_dynamic` opcodes have it; envelopes and LFOs move the band either way.
+            if !band.dynamic && !self.primed {
+                for (fixed, pick) in self.bands[index].iter_mut().zip(picks) {
+                    *fixed = Moved::of(moves.parts(Which::Controllers, pick));
+                }
+            }
+            let mut made = [0.0; 4];
+            for ((made, pick), (base, fixed)) in made
+                .iter_mut()
+                .zip(picks)
+                .zip(bases.into_iter().zip(self.bands[index]))
+            {
+                *made = if band.dynamic {
+                    moves.added(base, pick)
+                } else {
+                    let generated = moves.parts(Which::Generators, pick);
+                    amplitude::combined(base, fixed.parts().into_iter().chain(generated))
+                };
+            }
+            let [cents, centre, width, gain] = made;
             self.chain.band(
                 index,
                 band.kind,
@@ -857,13 +1140,6 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
                 rate,
                 self.primed,
             );
-        }
-
-        if self.ampeg.settings.dynamic || !self.released {
-            let now = amplitude::settings(region, EnvelopeId::Amplitude, &|pick| {
-                modulated(bank, region, state, channel, &strike, pick, 0.0)
-            });
-            self.ampeg.follow(now, rate);
         }
 
         let mut gain = self.gain * level * <f64 as Real>::powf(10.0, volume / 20.0);
@@ -893,6 +1169,7 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
         bank: &Bank,
         region: &Region,
         sinc: &SincTables<F>,
+        generators: &mut Generators<F>,
         rate: SampleRate,
         into: usize,
         left: &mut [F],
@@ -965,6 +1242,9 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
             left.fill(F::ZERO);
             right.fill(F::ZERO);
         }
+        if let Some(lofi) = self.lofi {
+            generators.crush(&lofi, left, right);
+        }
         // A mono source is filtered once and copied to the other side.
         if matches!(self.sound, Sound::Sample(n) if bank.sample(n).frames.channels() == 2) {
             self.chain.process(into, PERIOD, left, Some(right));
@@ -972,6 +1252,12 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
             self.chain.process(into, PERIOD, left, None);
             right.copy_from_slice(left);
         }
+        if self.rectify.get() > 0.0 {
+            for x in left.iter_mut().chain(right.iter_mut()) {
+                *x = rectify(*x, self.rectify);
+            }
+        }
+        let mut flex = generators.amplitude();
         for (i, ((l, r), fade)) in left
             .iter_mut()
             .zip(right.iter_mut())
@@ -980,11 +1266,18 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
             .enumerate()
         {
             // A fade that turns the voice off holds the envelope where it was.
-            let envelope = self.ampeg.envelope.level().get();
+            // `egN_ampeg` takes the place of `ampeg`; a level below 0 sounds nothing.
+            let envelope = match &flex {
+                Some(flex) => flex.level().max(0.0),
+                None => self.ampeg.envelope.level().get(),
+            };
             let off = match &mut self.off {
                 Some(off) => off.next(),
                 None => {
-                    self.ampeg.envelope.advance(Samples::new(1));
+                    match &mut flex {
+                        Some(flex) => flex.advance(1),
+                        None => self.ampeg.envelope.advance(Samples::new(1)),
+                    }
                     1.0
                 }
             };
@@ -998,95 +1291,17 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
             *l = at(0) * a + at(1) * b;
             *r = at(2) * a + at(3) * b;
         }
+        let turned_off = self.off.is_some_and(|off| off.done >= off.frames);
+        if let Some(flex) = flex {
+            return ended || turned_off || flex.is_finished();
+        }
         // A decay to no level sounds no more, unless a controller can raise it.
         let ampeg = &self.ampeg;
         let silent = !ampeg.settings.dynamic
             && ampeg.envelope.stage() == EnvelopeStage::Sustain
             && ampeg.settings.sustain.get() == 0.0;
-        let turned_off = self.off.is_some_and(|off| off.done >= off.frames);
         ended || silent || turned_off || self.ampeg.envelope.is_idle()
     }
-}
-
-/// What a voice's modulations move its targets by in one period.
-struct Moves<'a, C> {
-    bank: &'a Bank,
-    region: &'a Region,
-    state: &'a InstrumentState,
-    channel: &'a C,
-    strike: Strike,
-    smoothed: &'a [f64; SMOOTHED],
-    /// `fileg`'s level.
-    fileg: f64,
-}
-
-impl<'a, C: ChannelInputs> Moves<'a, C> {
-    /// What each modulation of the target `pick` names adds or multiplies by.
-    fn parts<P: Fn(Amount) -> Option<f64>>(&self, pick: P) -> impl Iterator<Item = (Combine, f64)> {
-        let mut slot = 0;
-        self.region.modulations.iter().filter_map(move |route| {
-            let smoothing = route.smooth.get() > 0.0 && slot < SMOOTHED;
-            let at = slot;
-            slot += usize::from(smoothing);
-            let depth = pick(route.amount)?;
-            let value = match route.source {
-                Source::Random => {
-                    return Some((route.combine, depth * self.strike.draws.of(route.amount)));
-                }
-                // An envelope's level times its depth, which other sources move.
-                Source::Envelope(EnvelopeId::Filter) => {
-                    return Some((route.combine, self.depth(route, depth, &pick) * self.fileg));
-                }
-                _ if smoothing => self.smoothed[at],
-                source_ => self.value(source_)?,
-            };
-            Some((route.combine, part(self.bank, route, depth, value)))
-        })
-    }
-
-    fn added<P: Fn(Amount) -> Option<f64>>(&self, base: f64, pick: P) -> f64 {
-        base + self.parts(pick).map(|(_, x)| x).sum::<f64>()
-    }
-
-    fn value(&self, of: Source) -> Option<f64> {
-        source(self.bank, self.state, self.channel, &self.strike, of)
-    }
-
-    fn depth(&self, route: &Route, depth: f64, pick: impl Fn(Amount) -> Option<f64>) -> f64 {
-        let moved = route.depth.iter().filter_map(|by| {
-            let value = self.value(match by.source {
-                DepthSource::Controller(n) => Source::Controller(n),
-                DepthSource::Velocity => Source::Velocity,
-                DepthSource::ChannelPressure => Source::ChannelPressure,
-                DepthSource::PolyPressure => Source::PolyPressure,
-                _ => return None,
-            })?;
-            let curve = by.curve.map_or(0, |c| c.get());
-            Some(stepped(
-                pick(by.add)? * self.bank.curve(curve, value),
-                by.step,
-            ))
-        });
-        depth + moved.sum::<f64>()
-    }
-}
-
-/// The value of a modulation's source, and the curve applied to it.
-fn source<C: ChannelInputs>(
-    bank: &Bank,
-    state: &InstrumentState,
-    channel: &C,
-    strike: &Strike,
-    source: Source,
-) -> Option<f64> {
-    let note = strike.note;
-    Some(match source {
-        Source::Controller(n) => state.source(bank, channel, n, note.channel, note.key.get()),
-        Source::Velocity => f64::from(note.velocity.get()) / 127.0,
-        Source::ChannelPressure => f64::from(channel.channel_pressure().get()) / 127.0,
-        Source::PolyPressure => f64::from(state.pressure(note.channel, note.key.get())) / 127.0,
-        _ => return None,
-    })
 }
 
 /// What the note-on fixes of a voice's gain: `rt_decay`, velocity tracking, the crossfades over
@@ -1127,21 +1342,6 @@ fn struck_gain<C: ChannelInputs>(
         * amplitude::fade_out(crossfades.velocity_out, v, crossfades.velocity_curve)
 }
 
-/// What `route` moves its target by at `value` of its source: the depth over its curve, toward
-/// zero in steps of `step`.
-fn part(bank: &Bank, route: &Route, depth: f64, value: f64) -> f64 {
-    let moved = depth * bank.curve(route.curve.map_or(0, |c| c.get()), value);
-    stepped(moved, route.step)
-}
-
-/// `moved` toward zero in steps of `step`.
-fn stepped(moved: f64, step: Option<f64>) -> f64 {
-    match step {
-        Some(step) if step != 0.0 => (moved / step) as i64 as f64 * step,
-        _ => moved,
-    }
-}
-
 /// What the region's controllers, velocity and pressures add to the target `pick` names, and
 /// its `*_random` at `draw`.
 fn modulated<C: ChannelInputs>(
@@ -1156,7 +1356,7 @@ fn modulated<C: ChannelInputs>(
     let mut total = drawn(region, draw, pick);
     for route in &region.modulations {
         if let Some(depth) = pick(route.amount)
-            && let Some(value) = source(bank, state, channel, strike, route.source)
+            && let Some(value) = source(bank, region, state, channel, strike, route.source)
         {
             total += part(bank, route, depth, value);
         }

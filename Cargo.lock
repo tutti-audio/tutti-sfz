@@ -348,10 +348,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "tutti-dsp-nonlinear"
+version = "0.1.0"
+source = "git+https://github.com/tutti-audio/tutti-dsp?rev=fbb7e0cc880f025d0750c816fa5a6da5b17f647d#fbb7e0cc880f025d0750c816fa5a6da5b17f647d"
+dependencies = [
+ "libm",
+ "tutti-buffers",
+ "tutti-dsp-fir",
+ "tutti-dsp-interpolation",
+ "tutti-dsp-lti",
+ "tutti-dsp-section",
+ "tutti-units",
+]
+
+[[package]]
 name = "tutti-dsp-oscillator"
 version = "0.1.0"
 source = "git+https://github.com/tutti-audio/tutti-dsp?rev=fbb7e0cc880f025d0750c816fa5a6da5b17f647d#fbb7e0cc880f025d0750c816fa5a6da5b17f647d"
 dependencies = [
+ "tutti-units",
+]
+
+[[package]]
+name = "tutti-dsp-quantization"
+version = "0.1.0"
+source = "git+https://github.com/tutti-audio/tutti-dsp?rev=fbb7e0cc880f025d0750c816fa5a6da5b17f647d#fbb7e0cc880f025d0750c816fa5a6da5b17f647d"
+dependencies = [
+ "thiserror",
+ "tutti-buffers",
+ "tutti-dsp-noise",
  "tutti-units",
 ]
 
@@ -494,6 +519,9 @@ dependencies = [
  "tutti-aiff",
  "tutti-buffers",
  "tutti-dsp-interpolation",
+ "tutti-dsp-nonlinear",
+ "tutti-dsp-oscillator",
+ "tutti-dsp-quantization",
  "tutti-dsp-sample",
  "tutti-dsp-section",
  "tutti-dsp-spatial",

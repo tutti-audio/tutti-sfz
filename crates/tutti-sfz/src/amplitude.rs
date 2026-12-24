@@ -24,6 +24,7 @@ pub(crate) fn settings(
 ) -> EnvelopeSettings {
     let mut envelope = match id {
         EnvelopeId::Filter => region.envelopes.filter.clone(),
+        EnvelopeId::Pitch => region.envelopes.pitch.clone(),
         _ => region.envelopes.amplitude.clone(),
     };
     let field = |pick: fn(EnvelopeField) -> Option<f64>| {
@@ -103,7 +104,7 @@ pub(crate) fn stages(envelope: &EnvelopeSettings) -> EnvelopeStages {
 
 /// The way of a `_shape`: `expm1(shape x) / expm1(shape)`, a straight line at 0 (as sfizz). Past
 /// the largest curvature of [`Law::Exp`] the shape reads as that.
-fn law(shape: f64) -> Law {
+pub(crate) fn law(shape: f64) -> Law {
     if shape == 0.0 {
         return Law::Linear;
     }

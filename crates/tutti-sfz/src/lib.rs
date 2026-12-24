@@ -94,12 +94,55 @@
 //! - `eqN_bw` gives `Q = 1 / (2 sinh(ln 2 / 2 bw w / sin w))`, `w` the centre in radians a
 //!   frame, for the shelves too; a depth of `eqN_freq` is in hertz unless `eqN_mode=cents` (as
 //!   sfizz).
-//! - A band follows its controllers whatever `eqN_dynamic` says (as sfizz).
+//! - `eqN_dynamic` is read as the other `_dynamic` opcodes are: the envelopes' pages say that
+//!   at 1 they are "recalculated when a MIDI CC message modulating those envelopes is received"
+//!   and at 0 "calculated only at the start". At 0, the default, a band's controllers are read
+//!   at the note-on and kept; its envelopes and LFOs move it either way.
 //! - A voice runs [`MAX_BANDS`] bands, the lowest numbers first
 //!   ([`Bank::bands_left_out`]).
 //! - `fileg` is read at each period's first frame, and the coefficients move to the new design in
 //!   a line across the period. Its stages follow `ampeg`'s, with its own defaults.
 //! - A voice ends with its source or its envelope, and a filter's ring past that is cut.
+//!
+//! # Readings: modulation
+//!
+//! - Envelopes, LFOs and variables are read every 64 frames, at the first of them.
+//! - `pitcheg` and `fileg` have `ampeg`'s stages, with their own defaults. Without `_dynamic`
+//!   their times and levels are read at the note-on, and the release's when the key comes up.
+//! - A flex envelope starts at point 0, at once at no level where the text sets none
+//!   (`opcodes/egN_points`). `egN_points` is read and every point set is used, as ARIA does.
+//!   `egN_sustain` is point 0 where unset (as sfizz). Once every point has run its level is 0.
+//! - `egN_loop` names the point the loop goes back to: from the sustain point the level moves
+//!   to that point's in that point's time and on to the sustain point, `egN_loop_count` times
+//!   or while the key is down.
+//! - `egN_shapeX` bends the segment that ends at point X as `ampeg`'s `_shape`s do.
+//!   `egN_curveX` does nothing: a segment follows no `<curve>` yet.
+//! - `egN_ampeg` takes the place of `ampeg`, moving a frame at a time; a level under 0 is
+//!   silent. The voice ends when it has run.
+//! - An LFO with no wave is the sine. The waves are those of `opcodes/lfoN_wave`, -1 random and
+//!   12 random twice a cycle; the other numbers are the sine. The pulses run from 0 to 1 (as
+//!   sfizz, which says ARIA does). `lfoN_steps` takes the place of the waves. A wave's jumps
+//!   are smoothed over a frame, as the oscillator it is built on does.
+//! - `_delay` starts the cycle late and gives nothing before it, `_fade` is a line from nothing,
+//!   `lfoN_count` cycles after which the LFO is at 0; these and `_phase` are read at the
+//!   note-on. A frequency is kept within 0 and 100 Hz (as sfizz). `lfoN_smooth` is a one-pole
+//!   of that time in seconds, moved once a period. No LFO runs on between notes.
+//! - `lfoN_freq_lfoX` from a lower numbered LFO moves a higher one in the same period, from a
+//!   higher one a lower one in the next.
+//! - `_depth_lfoX` scales LFO X's effect, 100 leaving it as it is, several multiplying;
+//!   `_depthadd_lfoX` adds its percent to that scale.
+//! - `egN_bitred`, `lfoN_bitred`, `_decim` and `_rectify` are per voice, the first two before
+//!   the filters and `rectify` after the bands, by the laws of sfizz's `lofi` and `rectify`
+//!   effects: `(101 - bitred) 3/4` steps a unit, at least 1 bit, cut to -1 to 1, and a hold of
+//!   `c (a^(b decim) - 1)` seconds in whole frames.
+//! - `ringmod`, `drive`, `driveshape` and the noise targets do nothing.
+//! - A `varNN` adds, or under `varNN_mod=mult` multiplies, each `varNN_onccX` times its
+//!   controller through `varNN_curveccX`. A `*_mod=mult` modulation multiplies what the target
+//!   and the added modulations come to.
+//! - `smoothccN` is a one-pole of that many milliseconds moved once a period, `stepccN` cuts
+//!   toward zero.
+//! - A voice runs [`MAX_FLEX_ENVELOPES`] flex envelopes of [`MAX_FLEX_POINTS`] points and
+//!   [`MAX_LFOS`] LFOs ([`Bank::generators_left_out`]).
 //!
 //! # Readings: turning off
 //!
@@ -123,6 +166,8 @@ mod bank;
 mod curve;
 mod filter;
 mod inputs;
+mod modulation;
+mod moves;
 mod polyphony;
 mod random;
 mod select;
@@ -132,6 +177,7 @@ mod voice;
 pub use bank::{Bank, BankError, InitialController, Origin, SampleSource, SkipReason, Skipped};
 pub use filter::MAX_BANDS;
 pub use inputs::{ChannelInputs, InstrumentState, Transport, World};
+pub use modulation::{MAX_FLEX_ENVELOPES, MAX_FLEX_POINTS, MAX_LFOS};
 pub use polyphony::SoundingVoice;
 pub use select::{Draws, Note, NoteRecord, Orders, Selector, Strike};
 pub use sinc::SincTables;
