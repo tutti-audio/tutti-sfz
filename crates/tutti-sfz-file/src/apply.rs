@@ -4,7 +4,7 @@ use alloc::collections::BTreeSet;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use tutti_units::{Beat, Bpm, Cents, Db, Hz, Normalized, Samples, Seconds, Semitones};
+use tutti_units::{Beat, Bpm, Cents, Db, Hz, Normalized, Octaves, Samples, Seconds, Semitones};
 
 use crate::name::{self, Modifier, Skeleton};
 use crate::region::{key, u7};
@@ -886,7 +886,10 @@ impl<'a> Builder<'a> {
                 &mut self.band(number_of(n)).frequency,
                 v.number().map(Hz::new),
             ),
-            "eqN_bw" => set(&mut self.band(number_of(n)).bandwidth, v.number()),
+            "eqN_bw" => set(
+                &mut self.band(number_of(n)).bandwidth,
+                v.number().map(Octaves::new),
+            ),
             "eqN_gain" => set(&mut self.band(number_of(n)).gain, db(v)),
             "eqN_dynamic" => set(&mut self.band(number_of(n)).dynamic, v.flag()),
             "eqN_mode" => {

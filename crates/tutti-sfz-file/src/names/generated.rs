@@ -1013,13 +1013,13 @@ fn names_effects() {
             s.regions[0].sends[3] = Normalized::clamped(1.0);
         }),
         ("<region> sample=a.wav\n<effect> type=eq\n", "<region> sample=a.wav\n<effect> type=eq\neq_bw=0.001", |s| {
-            equalizer(s).bandwidth = 0.001;
+            equalizer(s).bandwidth = Octaves::new(0.001);
         }),
         ("<region> sample=a.wav\n<effect> type=eq\n", "<region> sample=a.wav\n<effect> type=eq\neq_bw=1.5", |s| {
-            equalizer(s).bandwidth = 1.5;
+            equalizer(s).bandwidth = Octaves::new(1.5);
         }),
         ("<region> sample=a.wav\n<effect> type=eq\n", "<region> sample=a.wav\n<effect> type=eq\neq_bw=4", |s| {
-            equalizer(s).bandwidth = 4.0;
+            equalizer(s).bandwidth = Octaves::new(4.0);
         }),
         ("<region> sample=a.wav\n<effect> type=eq\n", "<region> sample=a.wav\n<effect> type=eq\neq_bw_oncc2=-1", |s| {
             effect_push(s, Source::Controller(SourceNumber::new(2)), effect(EffectParameter::BandWidth, -1.0));
@@ -4106,25 +4106,25 @@ fn names_modulation() {
             depth(s, DepthSource::Controller(SourceNumber::new(4)), Amount::BandFrequency(3, FrequencyDepth::Hertz(Hz::new(20000.0))));
         }),
         ("<region> sample=a.wav", "<region> sample=a.wav eg2_eq3bw=0.001", |s| {
-            push(s, Source::Envelope(EnvelopeId::Flex(2)), Amount::BandWidth(3, 0.001));
+            push(s, Source::Envelope(EnvelopeId::Flex(2)), Amount::BandWidth(3, Octaves::new(0.001)));
         }),
         ("<region> sample=a.wav", "<region> sample=a.wav eg2_eq3bw=1.5", |s| {
-            push(s, Source::Envelope(EnvelopeId::Flex(2)), Amount::BandWidth(3, 1.5));
+            push(s, Source::Envelope(EnvelopeId::Flex(2)), Amount::BandWidth(3, Octaves::new(1.5)));
         }),
         ("<region> sample=a.wav", "<region> sample=a.wav eg2_eq3bw=4", |s| {
-            push(s, Source::Envelope(EnvelopeId::Flex(2)), Amount::BandWidth(3, 4.0));
+            push(s, Source::Envelope(EnvelopeId::Flex(2)), Amount::BandWidth(3, Octaves::new(4.0)));
         }),
         ("<region> sample=a.wav", "<region> sample=a.wav eg2_eq3bw_oncc4=0.001", |s| {
-            push(s, Source::Envelope(EnvelopeId::Flex(2)), Amount::BandWidth(3, 0.0));
-            depth(s, DepthSource::Controller(SourceNumber::new(4)), Amount::BandWidth(3, 0.001));
+            push(s, Source::Envelope(EnvelopeId::Flex(2)), Amount::BandWidth(3, Octaves::new(0.0)));
+            depth(s, DepthSource::Controller(SourceNumber::new(4)), Amount::BandWidth(3, Octaves::new(0.001)));
         }),
         ("<region> sample=a.wav", "<region> sample=a.wav eg2_eq3bw_oncc4=1.5", |s| {
-            push(s, Source::Envelope(EnvelopeId::Flex(2)), Amount::BandWidth(3, 0.0));
-            depth(s, DepthSource::Controller(SourceNumber::new(4)), Amount::BandWidth(3, 1.5));
+            push(s, Source::Envelope(EnvelopeId::Flex(2)), Amount::BandWidth(3, Octaves::new(0.0)));
+            depth(s, DepthSource::Controller(SourceNumber::new(4)), Amount::BandWidth(3, Octaves::new(1.5)));
         }),
         ("<region> sample=a.wav", "<region> sample=a.wav eg2_eq3bw_oncc4=4", |s| {
-            push(s, Source::Envelope(EnvelopeId::Flex(2)), Amount::BandWidth(3, 0.0));
-            depth(s, DepthSource::Controller(SourceNumber::new(4)), Amount::BandWidth(3, 4.0));
+            push(s, Source::Envelope(EnvelopeId::Flex(2)), Amount::BandWidth(3, Octaves::new(0.0)));
+            depth(s, DepthSource::Controller(SourceNumber::new(4)), Amount::BandWidth(3, Octaves::new(4.0)));
         }),
         ("<region> sample=a.wav", "<region> sample=a.wav eg2_eq3gain=-12", |s| {
             push(s, Source::Envelope(EnvelopeId::Flex(2)), Amount::BandGain(3, Db::new(-12.0)));
@@ -5279,25 +5279,25 @@ fn names_modulation() {
             last(s).depth[0].step = Some(20000.0);
         }),
         ("<region> sample=a.wav", "<region> sample=a.wav lfo2_eq3bw=0.001", |s| {
-            push(s, Source::Lfo(LfoId::Assigned(2)), Amount::BandWidth(3, 0.001));
+            push(s, Source::Lfo(LfoId::Assigned(2)), Amount::BandWidth(3, Octaves::new(0.001)));
         }),
         ("<region> sample=a.wav", "<region> sample=a.wav lfo2_eq3bw=1.5", |s| {
-            push(s, Source::Lfo(LfoId::Assigned(2)), Amount::BandWidth(3, 1.5));
+            push(s, Source::Lfo(LfoId::Assigned(2)), Amount::BandWidth(3, Octaves::new(1.5)));
         }),
         ("<region> sample=a.wav", "<region> sample=a.wav lfo2_eq3bw=4", |s| {
-            push(s, Source::Lfo(LfoId::Assigned(2)), Amount::BandWidth(3, 4.0));
+            push(s, Source::Lfo(LfoId::Assigned(2)), Amount::BandWidth(3, Octaves::new(4.0)));
         }),
         ("<region> sample=a.wav", "<region> sample=a.wav lfo2_eq3bw_oncc4=0.001", |s| {
-            push(s, Source::Lfo(LfoId::Assigned(2)), Amount::BandWidth(3, 0.0));
-            depth(s, DepthSource::Controller(SourceNumber::new(4)), Amount::BandWidth(3, 0.001));
+            push(s, Source::Lfo(LfoId::Assigned(2)), Amount::BandWidth(3, Octaves::new(0.0)));
+            depth(s, DepthSource::Controller(SourceNumber::new(4)), Amount::BandWidth(3, Octaves::new(0.001)));
         }),
         ("<region> sample=a.wav", "<region> sample=a.wav lfo2_eq3bw_oncc4=1.5", |s| {
-            push(s, Source::Lfo(LfoId::Assigned(2)), Amount::BandWidth(3, 0.0));
-            depth(s, DepthSource::Controller(SourceNumber::new(4)), Amount::BandWidth(3, 1.5));
+            push(s, Source::Lfo(LfoId::Assigned(2)), Amount::BandWidth(3, Octaves::new(0.0)));
+            depth(s, DepthSource::Controller(SourceNumber::new(4)), Amount::BandWidth(3, Octaves::new(1.5)));
         }),
         ("<region> sample=a.wav", "<region> sample=a.wav lfo2_eq3bw_oncc4=4", |s| {
-            push(s, Source::Lfo(LfoId::Assigned(2)), Amount::BandWidth(3, 0.0));
-            depth(s, DepthSource::Controller(SourceNumber::new(4)), Amount::BandWidth(3, 4.0));
+            push(s, Source::Lfo(LfoId::Assigned(2)), Amount::BandWidth(3, Octaves::new(0.0)));
+            depth(s, DepthSource::Controller(SourceNumber::new(4)), Amount::BandWidth(3, Octaves::new(4.0)));
         }),
         ("<region> sample=a.wav lfo2_eq3bw_oncc4=1", "<region> sample=a.wav lfo2_eq3bw_oncc4=1 lfo2_eq3bw_smoothcc4=0", |s| {
             last(s).depth[0].smooth = Seconds::new(0.0);
@@ -6406,31 +6406,31 @@ fn names_performance_parameters() {
             s.regions[0].amplifier.group_volume = Db::new(6.0);
         }),
         ("<region> sample=a.wav", "<region> sample=a.wav eq2_bw=0.001", |s| {
-            band(s, 2).bandwidth = 0.001;
+            band(s, 2).bandwidth = Octaves::new(0.001);
         }),
         ("<region> sample=a.wav", "<region> sample=a.wav eq2_bw=1.5006249999999999", |s| {
-            band(s, 2).bandwidth = 1.5006249999999999;
+            band(s, 2).bandwidth = Octaves::new(1.5006249999999999);
         }),
         ("<region> sample=a.wav", "<region> sample=a.wav eq2_bw=4", |s| {
-            band(s, 2).bandwidth = 4.0;
+            band(s, 2).bandwidth = Octaves::new(4.0);
         }),
         ("<region> sample=a.wav", "<region> sample=a.wav eq2_bwcc3=-4", |s| {
-            push(s, Source::Controller(SourceNumber::new(3)), Amount::BandWidth(2, -4.0));
+            push(s, Source::Controller(SourceNumber::new(3)), Amount::BandWidth(2, Octaves::new(-4.0)));
         }),
         ("<region> sample=a.wav", "<region> sample=a.wav eq2_bwcc3=-1", |s| {
-            push(s, Source::Controller(SourceNumber::new(3)), Amount::BandWidth(2, -1.0));
+            push(s, Source::Controller(SourceNumber::new(3)), Amount::BandWidth(2, Octaves::new(-1.0)));
         }),
         ("<region> sample=a.wav", "<region> sample=a.wav eq2_bwcc3=4", |s| {
-            push(s, Source::Controller(SourceNumber::new(3)), Amount::BandWidth(2, 4.0));
+            push(s, Source::Controller(SourceNumber::new(3)), Amount::BandWidth(2, Octaves::new(4.0)));
         }),
         ("<region> sample=a.wav", "<region> sample=a.wav eq2_bw_oncc3=-4", |s| {
-            push(s, Source::Controller(SourceNumber::new(3)), Amount::BandWidth(2, -4.0));
+            push(s, Source::Controller(SourceNumber::new(3)), Amount::BandWidth(2, Octaves::new(-4.0)));
         }),
         ("<region> sample=a.wav", "<region> sample=a.wav eq2_bw_oncc3=-1", |s| {
-            push(s, Source::Controller(SourceNumber::new(3)), Amount::BandWidth(2, -1.0));
+            push(s, Source::Controller(SourceNumber::new(3)), Amount::BandWidth(2, Octaves::new(-1.0)));
         }),
         ("<region> sample=a.wav", "<region> sample=a.wav eq2_bw_oncc3=4", |s| {
-            push(s, Source::Controller(SourceNumber::new(3)), Amount::BandWidth(2, 4.0));
+            push(s, Source::Controller(SourceNumber::new(3)), Amount::BandWidth(2, Octaves::new(4.0)));
         }),
         ("<region> sample=a.wav", "<region> sample=a.wav eq2_freq=0", |s| {
             band(s, 2).frequency = Hz::new(0.0);

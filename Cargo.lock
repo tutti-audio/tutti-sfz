@@ -300,7 +300,7 @@ dependencies = [
  "thiserror",
  "tutti-midi-set",
  "tutti-music",
- "tutti-units",
+ "tutti-units 0.1.0 (git+https://github.com/tutti-audio/tutti-units?rev=6dbc46f1d487a0f70e2555514f097f1fdb8f4acd)",
 ]
 
 [[package]]
@@ -310,7 +310,7 @@ source = "git+https://github.com/tutti-audio/tutti-units?rev=6dbc46f1d487a0f70e2
 dependencies = [
  "libm",
  "thiserror",
- "tutti-units",
+ "tutti-units 0.1.0 (git+https://github.com/tutti-audio/tutti-units?rev=6dbc46f1d487a0f70e2555514f097f1fdb8f4acd)",
 ]
 
 [[package]]
@@ -334,7 +334,7 @@ dependencies = [
  "thiserror",
  "tutti-midi1",
  "tutti-sfz-testing",
- "tutti-units",
+ "tutti-units 0.1.0 (git+https://github.com/tutti-audio/tutti-units?rev=168c3c7cd1b445cf867d26cd5559771c2737a787)",
 ]
 
 [[package]]
@@ -348,13 +348,35 @@ dependencies = [
 [[package]]
 name = "tutti-units"
 version = "0.1.0"
+source = "git+https://github.com/tutti-audio/tutti-units?rev=168c3c7cd1b445cf867d26cd5559771c2737a787#168c3c7cd1b445cf867d26cd5559771c2737a787"
+dependencies = [
+ "bytemuck",
+ "libm",
+ "thiserror",
+ "tutti-rt-metrics",
+ "tutti-units-derive 0.1.0 (git+https://github.com/tutti-audio/tutti-units?rev=168c3c7cd1b445cf867d26cd5559771c2737a787)",
+]
+
+[[package]]
+name = "tutti-units"
+version = "0.1.0"
 source = "git+https://github.com/tutti-audio/tutti-units?rev=6dbc46f1d487a0f70e2555514f097f1fdb8f4acd#6dbc46f1d487a0f70e2555514f097f1fdb8f4acd"
 dependencies = [
  "bytemuck",
  "libm",
  "thiserror",
  "tutti-rt-metrics",
- "tutti-units-derive",
+ "tutti-units-derive 0.1.0 (git+https://github.com/tutti-audio/tutti-units?rev=6dbc46f1d487a0f70e2555514f097f1fdb8f4acd)",
+]
+
+[[package]]
+name = "tutti-units-derive"
+version = "0.1.0"
+source = "git+https://github.com/tutti-audio/tutti-units?rev=168c3c7cd1b445cf867d26cd5559771c2737a787#168c3c7cd1b445cf867d26cd5559771c2737a787"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]

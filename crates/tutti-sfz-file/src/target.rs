@@ -3,7 +3,7 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use tutti_units::{Beat, Bipolar, Cents, Db, FrameOffset, Hz, Seconds};
+use tutti_units::{Beat, Bipolar, Cents, Db, FrameOffset, Hz, Octaves, Seconds};
 
 use crate::{
     Amount, EffectParameter, EnvelopeField, EnvelopeId, FilterSlot, FrequencyDepth, FrequencyMode,
@@ -111,7 +111,7 @@ impl Target {
                 let mode = band_mode(band).unwrap_or(FrequencyMode::Hertz);
                 Amount::BandFrequency(band, Self::frequency(Some(mode), x))
             }
-            "eqN_bw" => Amount::BandWidth(self.number(0), x),
+            "eqN_bw" => Amount::BandWidth(self.number(0), Octaves::new(x)),
             "eqN_gain" => Amount::BandGain(self.number(0), db),
             "noise_level" => Amount::NoiseLevel(db),
             "noise_step" => Amount::NoiseStep(x),

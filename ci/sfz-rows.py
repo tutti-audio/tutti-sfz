@@ -248,7 +248,7 @@ def convert(unit, x):
     """The Rust expression of the model's value where the opcode's value is `x`."""
     if unit in ("int", "count", "idx"):
         return str(int(x))
-    if unit in ("f", "oct"):
+    if unit == "f":
         return real(x)
     if unit in ("text", "path"):
         return 'text("%s")' % x
@@ -269,7 +269,7 @@ def convert(unit, x):
     scale = {"ms": 1000, "pct": 100, "sig": 100, "cc7": 127}.get(unit, 1)
     kind = {
         "s": "Seconds::new", "ms": "Seconds::new", "cents": "Cents::new", "db": "Db::new",
-        "hz": "Hz::new", "beat": "Beat::new", "semi": "Semitones::new", "bpm": "Bpm::clamped",
+        "hz": "Hz::new", "oct": "Octaves::new", "beat": "Beat::new", "semi": "Semitones::new", "bpm": "Bpm::clamped",
         "pct": "Normalized::clamped", "unit": "Normalized::clamped", "cc7": "Normalized::clamped",
         "sig": "Bipolar::clamped", "bip": "Bipolar::clamped",
     }[unit]

@@ -6,7 +6,7 @@ use tutti_sfz_file::{
     FilterType, FrequencyDepth, Generator, Keycenter, LegatoPriority, LoopMode, OffMode,
     PolyphonyScope, Region, SampleRef, Source, SourceNumber, Text, TriggerKind,
 };
-use tutti_units::{Bpm, Cents, Hz, Samples};
+use tutti_units::{Bpm, Cents, Hz, Samples, Semitones};
 
 use super::read;
 
@@ -460,4 +460,22 @@ fn a_value_lands_in_its_field_in_its_unit() {
     assert_eq!(r.envelopes.amplitude.sustain.get(), 0.5);
     assert_eq!(r.lfos.amplitude.frequency.get(), 4.0);
     assert_eq!(r.sends[0].get(), 0.1);
+}
+
+/// `eq1_bw=2.5` is a band two and a half octaves wide, 30 semitones, as `eq_bw` is for an
+/// equalizer effect and `eq1_bw_oncc3` for the width a controller adds.
+#[test]
+fn a_band_width_is_in_octaves() {
+    let sfz = read("<region> sample=a eq1_bw=2.5 eq1_bw_oncc3=0.5\n<effect> type=eq eq_bw=1.5");
+    let region = &sfz.regions()[0];
+    let width = region.equalizer[0].bandwidth;
+    assert_eq!(width.to_semitones(), Semitones::new(30.0));
+    let Amount::BandWidth(1, added) = region.modulations[0].amount else {
+        panic!("{:?}", region.modulations[0].amount);
+    };
+    assert_eq!(added.to_semitones(), Semitones::new(6.0));
+    let EffectKind::Equalizer(band) = &sfz.effects()[0].kind else {
+        panic!("{:?}", sfz.effects()[0].kind);
+    };
+    assert_eq!(band.bandwidth.to_semitones(), Semitones::new(18.0));
 }

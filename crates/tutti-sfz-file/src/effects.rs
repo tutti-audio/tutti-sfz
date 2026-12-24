@@ -4,7 +4,7 @@ use alloc::boxed::Box;
 use alloc::collections::BTreeSet;
 use alloc::vec::Vec;
 
-use tutti_units::{Db, Hz, Seconds};
+use tutti_units::{Db, Hz, Octaves, Seconds};
 
 use crate::apply::{self, BAND_TYPES, Entry, FILTER_TYPES, set, some};
 use crate::name::{self, Modifier, Skeleton};
@@ -128,7 +128,7 @@ fn setting(kind: &mut EffectKind, name: &str, v: &mut Value<'_>) -> bool {
         EffectKind::Equalizer(band) => match name {
             "eq_type" => set(&mut band.kind, v.keyword(&BAND_TYPES)),
             "eq_freq" => set(&mut band.frequency, hertz(v)),
-            "eq_bw" => set(&mut band.bandwidth, v.number()),
+            "eq_bw" => set(&mut band.bandwidth, v.number().map(Octaves::new)),
             "eq_gain" => set(&mut band.gain, v.number().map(Db::new)),
             _ => return false,
         },

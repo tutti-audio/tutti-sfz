@@ -6,7 +6,8 @@ use core::ops::RangeInclusive;
 use tutti_midi1::U7;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_units::{
-    Beat, Bipolar, Bpm, Cents, Db, Hz, Normalized, Samples, Seconds, Semitones, StereoWidth,
+    Beat, Bipolar, Bpm, Cents, Db, Hz, Normalized, Octaves, Samples, Seconds, Semitones,
+    StereoWidth,
 };
 
 use crate::{Envelopes, Lfos, Modulation, SourceNumber, Text, Variable};
@@ -885,8 +886,8 @@ pub struct EqualizerBand {
     pub kind: BandType,
     /// `eqN_freq`.
     pub frequency: Hz,
-    /// `eqN_bw`, in octaves.
-    pub bandwidth: f64,
+    /// `eqN_bw`.
+    pub bandwidth: Octaves,
     /// `eqN_gain`.
     pub gain: Db,
     /// `eqN_dynamic`.
@@ -906,7 +907,7 @@ impl EqualizerBand {
                 3 => 5000.0,
                 _ => 0.0,
             }),
-            bandwidth: 1.0,
+            bandwidth: Octaves::new(1.0),
             gain: Db::new(0.0),
             dynamic: false,
             mode: None,

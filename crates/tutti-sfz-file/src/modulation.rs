@@ -2,7 +2,7 @@
 
 use alloc::vec::Vec;
 
-use tutti_units::{Beat, Bipolar, Cents, Db, FrameOffset, Hz, Normalized, Seconds};
+use tutti_units::{Beat, Bipolar, Cents, Db, FrameOffset, Hz, Normalized, Octaves, Seconds};
 
 use crate::EffectParameter;
 
@@ -218,8 +218,8 @@ pub enum Amount {
     FilterGain(FilterSlot, Db),
     /// `eqN_freq`.
     BandFrequency(u32, FrequencyDepth),
-    /// `eqN_bw`, in octaves.
-    BandWidth(u32, f64),
+    /// `eqN_bw`.
+    BandWidth(u32, Octaves),
     /// `eqN_gain`.
     BandGain(u32, Db),
     /// `noise_level`.

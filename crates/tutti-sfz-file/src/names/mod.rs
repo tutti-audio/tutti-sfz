@@ -10,8 +10,8 @@ use alloc::vec::Vec;
 
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_units::{
-    Beat, Bipolar, Bpm, Cents, Db, FrameOffset, Hz, Normalized, Samples, Seconds, Semitones,
-    StereoWidth,
+    Beat, Bipolar, Bpm, Cents, Db, FrameOffset, Hz, Normalized, Octaves, Samples, Seconds,
+    Semitones, StereoWidth,
 };
 
 use crate::region::{key as note, u7};
