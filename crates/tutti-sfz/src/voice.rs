@@ -29,8 +29,9 @@ const PERIOD: usize = 64;
 /// How many of a region's modulations can be smoothed; those past it follow their source at once.
 const SMOOTHED: usize = 16;
 
-/// The smoothing of the default mappings of CC 7 and CC 10 (as sfizz's 10 steps of 3 ms).
-const DEFAULT_SMOOTH: f64 = 0.03;
+/// The smoothing of the default mappings of CC 7 and CC 10: sfizz's 10, in the milliseconds of
+/// `smoothccN` (`modulations/smoothccN`).
+const DEFAULT_SMOOTH: f64 = 0.01;
 
 /// The `off_mode=fast` fade: the site's `off_mode=time` at its defaults.
 const FAST_OFF: (f64, i8, f64) = (0.006, 10, -10.3616);

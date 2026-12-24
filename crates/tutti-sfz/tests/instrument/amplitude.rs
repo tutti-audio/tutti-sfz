@@ -436,6 +436,19 @@ fn a_smoothed_controller_arrives_late() {
     }
 }
 
+/// The default mapping of CC 7 is smoothed by 10 ms.
+#[test]
+fn the_default_volume_is_smoothed_by_ten_milliseconds() {
+    let text = "<region> sample=x.wav pan_law=balance amp_veltrack=0";
+    let (mut rig, mut voice) = struck(text, 100, &[]);
+    rig.render(&mut voice, 64);
+    rig.cc(7, 0);
+    // Ten periods of 64 frames at a time constant of 480.
+    let left = (-640.0_f64 / 480.0).exp();
+    let got = levels(&rig, &mut voice, 640);
+    follows(text, &got[639..], |_| left * left);
+}
+
 /// `stepccN` holds a controller's contribution to whole steps.
 ///
 /// Spec: sfz-synth/opcode/volume_stepccN, sfz-synth/opcode/pan_stepccN,
