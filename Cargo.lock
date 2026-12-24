@@ -270,7 +270,7 @@ dependencies = [
 [[package]]
 name = "tutti-aiff"
 version = "0.1.0"
-source = "git+https://github.com/tutti-audio/tutti-audio-formats?rev=c2a2ae5263404c5a5c838d92d5e88f3fed3fd805#c2a2ae5263404c5a5c838d92d5e88f3fed3fd805"
+source = "git+https://github.com/tutti-audio/tutti-audio-formats?rev=ac5ca34890cf1bb72189a8cecb40c7f947ed2a70#ac5ca34890cf1bb72189a8cecb40c7f947ed2a70"
 dependencies = [
  "thiserror",
  "tutti-buffers",
@@ -462,7 +462,7 @@ dependencies = [
 [[package]]
 name = "tutti-flac"
 version = "0.1.0"
-source = "git+https://github.com/tutti-audio/tutti-audio-formats?rev=c2a2ae5263404c5a5c838d92d5e88f3fed3fd805#c2a2ae5263404c5a5c838d92d5e88f3fed3fd805"
+source = "git+https://github.com/tutti-audio/tutti-audio-formats?rev=ac5ca34890cf1bb72189a8cecb40c7f947ed2a70#ac5ca34890cf1bb72189a8cecb40c7f947ed2a70"
 dependencies = [
  "flacenc",
  "md-5",
@@ -492,7 +492,7 @@ dependencies = [
 [[package]]
 name = "tutti-mp3"
 version = "0.1.0"
-source = "git+https://github.com/tutti-audio/tutti-audio-formats?rev=c2a2ae5263404c5a5c838d92d5e88f3fed3fd805#c2a2ae5263404c5a5c838d92d5e88f3fed3fd805"
+source = "git+https://github.com/tutti-audio/tutti-audio-formats?rev=ac5ca34890cf1bb72189a8cecb40c7f947ed2a70#ac5ca34890cf1bb72189a8cecb40c7f947ed2a70"
 dependencies = [
  "libm",
  "thiserror",
@@ -579,7 +579,7 @@ dependencies = [
 [[package]]
 name = "tutti-vorbis"
 version = "0.1.0"
-source = "git+https://github.com/tutti-audio/tutti-audio-formats?rev=c2a2ae5263404c5a5c838d92d5e88f3fed3fd805#c2a2ae5263404c5a5c838d92d5e88f3fed3fd805"
+source = "git+https://github.com/tutti-audio/tutti-audio-formats?rev=ac5ca34890cf1bb72189a8cecb40c7f947ed2a70#ac5ca34890cf1bb72189a8cecb40c7f947ed2a70"
 dependencies = [
  "libm",
  "thiserror",
@@ -590,7 +590,7 @@ dependencies = [
 [[package]]
 name = "tutti-wav"
 version = "0.1.0"
-source = "git+https://github.com/tutti-audio/tutti-audio-formats?rev=c2a2ae5263404c5a5c838d92d5e88f3fed3fd805#c2a2ae5263404c5a5c838d92d5e88f3fed3fd805"
+source = "git+https://github.com/tutti-audio/tutti-audio-formats?rev=ac5ca34890cf1bb72189a8cecb40c7f947ed2a70#ac5ca34890cf1bb72189a8cecb40c7f947ed2a70"
 dependencies = [
  "thiserror",
  "tutti-buffers",

@@ -515,9 +515,9 @@ fn plain(audio: AnyAudioBuf) -> Result<Sample, SkipReason> {
     })
 }
 
-#[cfg(feature = "decode-wav")]
-fn decode_wav(file: &[u8]) -> Result<Sample, SkipReason> {
-    let mut sample = plain(tutti_wav::decode(file).map_err(|_| SkipReason::Decode)?)?;
+/// The root key and the first loop of a WAV file, where its `smpl` chunk states them.
+#[cfg(any(feature = "decode-wav", feature = "decode-flac"))]
+fn wav_instrument(sample: &mut Sample, file: &[u8]) {
     // A faulty `smpl` chunk leaves the samples good.
     if let Ok(Some(instrument)) = tutti_wav::Instrument::parse(file) {
         sample.root = instrument.base_note;
@@ -526,12 +526,11 @@ fn decode_wav(file: &[u8]) -> Result<Sample, SkipReason> {
             end: l.frames.end.get(),
         });
     }
-    Ok(sample)
 }
 
-#[cfg(feature = "decode-aiff")]
-fn decode_aiff(file: &[u8]) -> Result<Sample, SkipReason> {
-    let mut sample = plain(tutti_aiff::decode(file).map_err(|_| SkipReason::Decode)?)?;
+/// The root key and the sustain loop of an AIFF file, where its `INST` chunk states them.
+#[cfg(any(feature = "decode-aiff", feature = "decode-flac"))]
+fn aiff_instrument(sample: &mut Sample, file: &[u8]) {
     if let Ok(Some(instrument)) = tutti_aiff::Instrument::parse(file) {
         sample.root = instrument.base_note;
         sample.looped = instrument.sustain_loop.map(|l| FileLoop {
@@ -539,12 +538,60 @@ fn decode_aiff(file: &[u8]) -> Result<Sample, SkipReason> {
             end: l.frames.end.get(),
         });
     }
+}
+
+#[cfg(feature = "decode-wav")]
+fn decode_wav(file: &[u8]) -> Result<Sample, SkipReason> {
+    let mut sample = plain(tutti_wav::decode(file).map_err(|_| SkipReason::Decode)?)?;
+    wav_instrument(&mut sample, file);
+    Ok(sample)
+}
+
+#[cfg(feature = "decode-aiff")]
+fn decode_aiff(file: &[u8]) -> Result<Sample, SkipReason> {
+    let mut sample = plain(tutti_aiff::decode(file).map_err(|_| SkipReason::Decode)?)?;
+    aiff_instrument(&mut sample, file);
     Ok(sample)
 }
 
 #[cfg(feature = "decode-flac")]
 fn decode_flac(file: &[u8]) -> Result<Sample, SkipReason> {
-    plain(tutti_flac::decode(file).map_err(|_| SkipReason::Decode)?)
+    let mut sample = plain(tutti_flac::decode(file).map_err(|_| SkipReason::Decode)?)?;
+    // A faulty metadata block leaves the samples good.
+    let blocks = tutti_flac::Decoder::new(tutti_flac::SliceReader::new(file))
+        .and_then(|mut decoder| decoder.application_blocks())
+        .unwrap_or_default();
+    if let Some(wav) = foreign_file(&blocks, *b"riff", b"data", u32::to_le_bytes) {
+        wav_instrument(&mut sample, &wav);
+    } else if let Some(aiff) = foreign_file(&blocks, *b"aiff", b"SSND", u32::to_be_bytes) {
+        aiff_instrument(&mut sample, &aiff);
+    }
+    Ok(sample)
+}
+
+/// The file a FLAC file was made from, without its samples: what `flac --keep-foreign-metadata`
+/// keeps in APPLICATION blocks (RFC 9639 §8.4) of one `id`, the first block holding the start of
+/// the file and each other block a chunk. The size in bytes 4..8 is made that of what is left.
+/// `None` where no block has the `id`: the file states no root key and no loop.
+#[cfg(feature = "decode-flac")]
+fn foreign_file(
+    blocks: &[tutti_flac::ApplicationBlock],
+    id: [u8; 4],
+    samples: &[u8],
+    size: fn(u32) -> [u8; 4],
+) -> Option<Vec<u8>> {
+    let file: Vec<u8> = blocks
+        .iter()
+        .filter(|block| block.id == id && !block.data.starts_with(samples))
+        .flat_map(|block| block.data.iter().copied())
+        .collect();
+    let mut file = Some(file).filter(|file| !file.is_empty())?;
+    // An RF64 file states its size elsewhere.
+    if file.starts_with(b"RIFF") || file.starts_with(b"FORM") {
+        let len = u32::try_from(file.len().checked_sub(8)?).ok()?;
+        file.get_mut(4..8)?.copy_from_slice(&size(len));
+    }
+    Some(file)
 }
 
 #[cfg(feature = "decode-vorbis")]

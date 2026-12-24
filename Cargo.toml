@@ -51,11 +51,11 @@ tutti-dsp-spatial = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "f
 tutti-dsp-synthesis = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "fbb7e0cc880f025d0750c816fa5a6da5b17f647d", version = "0.1.0" }
 tutti-dsp-window = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "fbb7e0cc880f025d0750c816fa5a6da5b17f647d", version = "0.1.0" }
 # `tutti-sfz`: the sample decoders, each behind its `decode-*` feature.
-tutti-wav = { git = "https://github.com/tutti-audio/tutti-audio-formats", rev = "c2a2ae5263404c5a5c838d92d5e88f3fed3fd805", version = "0.1.0" }
-tutti-aiff = { git = "https://github.com/tutti-audio/tutti-audio-formats", rev = "c2a2ae5263404c5a5c838d92d5e88f3fed3fd805", version = "0.1.0" }
-tutti-flac = { git = "https://github.com/tutti-audio/tutti-audio-formats", rev = "c2a2ae5263404c5a5c838d92d5e88f3fed3fd805", version = "0.1.0", default-features = false }
-tutti-vorbis = { git = "https://github.com/tutti-audio/tutti-audio-formats", rev = "c2a2ae5263404c5a5c838d92d5e88f3fed3fd805", version = "0.1.0", default-features = false }
-tutti-mp3 = { git = "https://github.com/tutti-audio/tutti-audio-formats", rev = "c2a2ae5263404c5a5c838d92d5e88f3fed3fd805", version = "0.1.0", default-features = false }
+tutti-wav = { git = "https://github.com/tutti-audio/tutti-audio-formats", rev = "ac5ca34890cf1bb72189a8cecb40c7f947ed2a70", version = "0.1.0", default-features = false }
+tutti-aiff = { git = "https://github.com/tutti-audio/tutti-audio-formats", rev = "ac5ca34890cf1bb72189a8cecb40c7f947ed2a70", version = "0.1.0", default-features = false }
+tutti-flac = { git = "https://github.com/tutti-audio/tutti-audio-formats", rev = "ac5ca34890cf1bb72189a8cecb40c7f947ed2a70", version = "0.1.0", default-features = false }
+tutti-vorbis = { git = "https://github.com/tutti-audio/tutti-audio-formats", rev = "ac5ca34890cf1bb72189a8cecb40c7f947ed2a70", version = "0.1.0", default-features = false }
+tutti-mp3 = { git = "https://github.com/tutti-audio/tutti-audio-formats", rev = "ac5ca34890cf1bb72189a8cecb40c7f947ed2a70", version = "0.1.0", default-features = false }
 assert_no_alloc = "1.1.2"
 # `no_std`: the `Error` derive of the error types, with core's `Error`.
 thiserror = { version = "2", default-features = false }

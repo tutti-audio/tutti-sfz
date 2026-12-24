@@ -15,7 +15,8 @@ workspace = true
 # The sample formats a bank decodes, none by default.
 decode-wav = ["dep:tutti-wav"]
 decode-aiff = ["dep:tutti-aiff"]
-decode-flac = ["dep:tutti-flac"]
+# A FLAC file keeps the root key and the loop of the WAV or AIFF file it was made from.
+decode-flac = ["dep:tutti-flac", "dep:tutti-aiff", "dep:tutti-wav"]
 decode-vorbis = ["dep:tutti-vorbis"]
 decode-mp3 = ["dep:tutti-mp3"]
 
