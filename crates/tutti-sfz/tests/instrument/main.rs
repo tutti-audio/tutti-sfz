@@ -1,6 +1,7 @@
 //! An instrument played from its text, selection and voice. Selection and renders run under
 //! `assert_no_alloc`, which aborts the test on an allocation.
 
+mod amplitude;
 mod decode;
 mod playback;
 mod polyphony;
@@ -171,6 +172,17 @@ impl Orders for Record {
     }
 }
 
+/// `text` with every gain the amplitude stage applies by default at unity: no velocity tracking,
+/// CC 7 at full, and a pan law that leaves the center alone.
+fn unity(text: &str) -> String {
+    let flat = "<global> amp_veltrack=0 pan_law=balance";
+    let text = match text.strip_prefix("<global>") {
+        Some(rest) => format!("{flat}{rest}"),
+        None => format!("{flat}\n{text}"),
+    };
+    format!("<control> set_hdcc7=1\n{text}")
+}
+
 /// An instrument with its selector and channels.
 #[derive(Debug)]
 struct Rig {
@@ -215,6 +227,11 @@ fn key(n: u8) -> NoteNumber {
 impl Rig {
     fn new(text: &str) -> Self {
         Self::with(text, Disk::default())
+    }
+
+    /// As [`with`](Self::with), over [`unity`]: a voice reads its file's frames unscaled.
+    fn flat(text: &str, disk: Disk) -> Self {
+        Self::with(&unity(text), disk)
     }
 
     fn with(text: &str, mut disk: Disk) -> Self {

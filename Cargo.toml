@@ -43,6 +43,7 @@ tutti-buffers = { git = "https://github.com/tutti-audio/tutti-buffers", rev = "e
 # `tutti-sfz`: the voice's parts.
 tutti-dsp-sample = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "f3771de6b56ba95cfa2580ada365fd43a7ba3b71", version = "0.1.0" }
 tutti-dsp-interpolation = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "f3771de6b56ba95cfa2580ada365fd43a7ba3b71", version = "0.1.0" }
+tutti-dsp-spatial = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "f3771de6b56ba95cfa2580ada365fd43a7ba3b71", version = "0.1.0" }
 tutti-dsp-synthesis = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "f3771de6b56ba95cfa2580ada365fd43a7ba3b71", version = "0.1.0" }
 tutti-dsp-window = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "f3771de6b56ba95cfa2580ada365fd43a7ba3b71", version = "0.1.0" }
 # `tutti-sfz`: the sample decoders, each behind its `decode-*` feature.

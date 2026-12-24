@@ -10,7 +10,7 @@ use tutti_units::{Beat, Bpm, Cents, SampleRate, Samples};
 
 /// A rig of `text` with `x.wav`, a ramp of 1000 frames.
 fn over_ramp(text: &str) -> Rig {
-    Rig::with(
+    Rig::flat(
         text,
         Disk(vec![("x.wav".into(), wav(&[&ramp(1000)], None, None))]),
     )
@@ -37,12 +37,12 @@ fn from(start: f64, rate: f64) -> impl Fn(usize) -> f64 {
 fn a_voice_reads_its_sample_as_the_reader_does() {
     let data: Vec<f32> = (0..2000).map(|i| (i as f32 * 0.07).sin()).collect();
     let disk = || Disk(vec![("x.wav".into(), wav(&[&data], None, None))]);
-    let mut rig = Rig::with("<region> sample=x.wav pitch_keycenter=60", disk());
+    let mut rig = Rig::flat("<region> sample=x.wav pitch_keycenter=60", disk());
     let on = rig.on(60);
     let mut voice = rig.voice(&on);
     assert_eq!(rig.render(&mut voice, 1000), data[..1000]);
 
-    let mut rig = Rig::with(
+    let mut rig = Rig::flat(
         "<region> sample=x.wav pitch_keycenter=48 transpose=-5",
         disk(),
     );
@@ -75,7 +75,7 @@ fn channels_keep_their_sides() {
     let left = ramp(100);
     let right: Vec<f32> = left.iter().map(|x| -x).collect();
     let disk = Disk(vec![("x.wav".into(), wav(&[&left, &right], None, None))]);
-    let mut rig = Rig::with("<region> sample=x.wav", disk);
+    let mut rig = Rig::flat("<region> sample=x.wav", disk);
     let on = rig.on(60);
     let mut voice = rig.voice(&on);
     let got = rig.render_all(&mut voice, 100, 0.0);
@@ -193,7 +193,7 @@ fn a_file_loop_and_root_key_are_read() {
         "x.wav".into(),
         wav(&[&ramp(100)], Some(48), Some((10, 19))),
     )]);
-    let mut rig = Rig::with(
+    let mut rig = Rig::flat(
         "<region> sample=x.wav key=48 pitch_keycenter=sample
          <region> sample=x.wav key=50 loop_end_offset=-1 pitch_keytrack=0",
         disk,
@@ -676,7 +676,7 @@ fn integer_formats_read_at_full_scale() {
     ];
     for (bits, data) in half {
         let disk = Disk(vec![("x.wav".into(), pcm(bits, &data))]);
-        let mut rig = Rig::with("<region> sample=x.wav", disk);
+        let mut rig = Rig::flat("<region> sample=x.wav", disk);
         assert_eq!(rig.bank.skipped(), [], "{bits}");
         let on = rig.on(60);
         let mut voice = rig.voice(&on);
@@ -724,7 +724,7 @@ fn sample_quality_picks_the_interpolation() {
     for quality in 1..=10_usize {
         let disk = Disk(vec![("x.wav".into(), wav(&[&data], None, None))]);
         let text = format!("<region> sample=x.wav transpose=5 sample_quality={quality}");
-        let mut rig = Rig::with(&text, disk);
+        let mut rig = Rig::flat(&text, disk);
         let on = rig.on(60);
         let mut voice = rig.voice(&on);
         let got = rig.render(&mut voice, 300);
@@ -762,7 +762,7 @@ fn a_sinc_takes_out_what_would_fold() {
     let loudest = |quality: u8| {
         let disk = Disk(vec![("x.wav".into(), wav(&[&data], None, None))]);
         let text = format!("<region> sample=x.wav transpose=12 sample_quality={quality}");
-        let mut rig = Rig::with(&text, disk);
+        let mut rig = Rig::flat(&text, disk);
         let on = rig.on(60);
         let mut voice = rig.voice(&on);
         let got = rig.render(&mut voice, 800);
@@ -786,7 +786,7 @@ fn a_voice_of_f64_reads_the_same() {
             ),
         ] {
             let text = format!("<region> sample=x.wav transpose=3 sample_quality={quality}");
-            let mut rig = Rig::with(&text, Disk(vec![("x.wav".into(), file)]));
+            let mut rig = Rig::flat(&text, Disk(vec![("x.wav".into(), file)]));
             let on = rig.on(60);
             let mut single = rig.voice(&on);
             let want = rig.render(&mut single, 200);

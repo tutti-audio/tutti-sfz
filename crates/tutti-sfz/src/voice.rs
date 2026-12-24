@@ -3,17 +3,20 @@
 use core::marker::PhantomData;
 
 use tutti_buffers::{Float, I24, Planes, PlanesMut};
-use tutti_dsp_interpolation::{Modulation, Offset};
+use tutti_dsp_interpolation::{Curvature, Exponent, Law, Modulation, Offset};
 use tutti_dsp_sample::{
     Crossfade, Direction, Interpolation, Loop, LoopMode as ReadLoop, LoopType as ReadType,
     ReadRate, SampleLayout, SamplePoint, SampleReader,
 };
-use tutti_dsp_synthesis::{Envelope, EnvelopeCurve, EnvelopeDesign, EnvelopePace, EnvelopeStages};
+use tutti_dsp_synthesis::{Envelope, EnvelopeDesign, EnvelopeStage};
 use tutti_sfz_file::{
-    Amount, ControllerRange, End, LoopMode, LoopType, OffsetMode, PlayDirection, Region,
-    RegionIndex, Source,
+    Amount, ControllerRange, End, Envelope as EnvelopeSettings, LoopMode, LoopType,
+    Modulation as Route, OffMode, OffsetMode, PlayDirection, Region, RegionIndex, Source,
+    SourceNumber,
 };
-use tutti_units::{Cents, Db, Normalized, Real, SampleRate, Samples, Seconds};
+use tutti_units::{Cents, Real, SampleRate, Samples, Seconds};
+
+use crate::amplitude::{self, Placement};
 
 use crate::bank::{Bank, Frames, Sample, Sound};
 use crate::inputs::{ChannelInputs, InstrumentState, World};
@@ -22,6 +25,15 @@ use crate::sinc::SincTables;
 
 /// The frames between two looks at the controls, counted from the start of the sample.
 const PERIOD: usize = 64;
+
+/// How many of a region's modulations can be smoothed; those past it follow their source at once.
+const SMOOTHED: usize = 16;
+
+/// The smoothing of the default mappings of CC 7 and CC 10 (as sfizz's 10 steps of 3 ms).
+const DEFAULT_SMOOTH: f64 = 0.03;
+
+/// The `off_mode=fast` fade: the site's `off_mode=time` at its defaults.
+const FAST_OFF: (f64, i8, f64) = (0.006, 10, -10.3616);
 
 /// What a voice is made for.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -83,8 +95,56 @@ struct Playing {
     rate: f64,
     tuned: Option<Tuned>,
     envelope: Envelope,
+    /// The settings the envelope runs.
+    ampeg: EnvelopeSettings,
+    /// The release time as the controls now have it.
+    release: Seconds,
     released: bool,
+    /// The gain that the note-on fixed: `rt_decay`, velocity, its crossfades and key tracking.
     gain: f64,
+    /// The amplitude matrix at the end of the last period and of this one.
+    from: [f64; 4],
+    to: [f64; 4],
+    /// The smoothed sources: of the region's modulations that ask, then of CC 7 and CC 10.
+    smoothed: [f64; SMOOTHED],
+    volume_cc: f64,
+    pan_cc: f64,
+    primed: bool,
+    off: Option<Off>,
+}
+
+/// A fade that turns a voice off.
+#[derive(Debug, Clone, Copy)]
+struct Off {
+    /// Frames of the fade, and those done.
+    frames: f64,
+    done: f64,
+    curve: i8,
+    shape: f64,
+}
+
+impl Off {
+    /// The gain of the next frame, 0 when the fade is over.
+    fn next(&mut self) -> f64 {
+        self.done += 1.0;
+        let x = self.done / self.frames;
+        if x >= 1.0 {
+            return 0.0;
+        }
+        // The page's values: -2 holds, -1 is a line, 0 is `x^shape`, 1 is `shape^x`; 10, the
+        // default, and 2, which it says no player has, are the curve of the `_shape`s.
+        let law = match self.curve {
+            -2 => return 1.0,
+            -1 => Law::Linear,
+            0 => Exponent::new(self.shape).map_or(Law::Linear, Law::PowerIn),
+            1 if self.shape > 0.0 => {
+                Curvature::new(<f64 as Real>::ln(self.shape).clamp(-64.0, 64.0))
+                    .map_or(Law::Linear, Law::Exp)
+            }
+            _ => Curvature::new(self.shape.clamp(-64.0, 64.0)).map_or(Law::Linear, Law::Exp),
+        };
+        1.0 - law.eval_in(x)
+    }
 }
 
 /// A region sounding, into frames of `F`. Its state is inline and it allocates nothing.
@@ -126,10 +186,49 @@ impl<F: Float + SamplePoint<F>> Voice<F> {
     /// (`loop_mode=one_shot`, `count`, a release trigger) goes on. One still in its delay ends
     /// (`opcodes/delay`).
     pub fn release(&mut self, bank: &Bank) {
+        let Some(playing) = &self.playing else {
+            return;
+        };
+        if !bank.is_one_shot(playing.strike.region) {
+            self.let_go();
+        }
+    }
+
+    /// Turns the voice off, as a choke, a `stop_loccN` or a full polyphony asks, by the region's
+    /// `off_mode`: `normal` releases it, whatever its loop mode; `time` fades it over `off_time`
+    /// by `off_curve` and `off_shape`; `fast`, the default, fades it as `time` does at the
+    /// defaults, over 6 ms. A voice still in its delay ends.
+    pub fn turn_off(&mut self, bank: &Bank) {
         let Some(playing) = &mut self.playing else {
             return;
         };
-        if playing.released || bank.is_one_shot(playing.strike.region) {
+        let lifecycle = &bank.region(playing.strike.region).lifecycle;
+        let (time, curve, shape) = match lifecycle.off_mode {
+            OffMode::Normal => return self.let_go(),
+            OffMode::Time => (
+                lifecycle.off_time.get(),
+                lifecycle.off_curve,
+                lifecycle.off_shape,
+            ),
+            _ => FAST_OFF,
+        };
+        if playing.delay > 0 {
+            self.playing = None;
+            return;
+        }
+        playing.off.get_or_insert(Off {
+            frames: time.max(0.0) * self.settings.rate.get(),
+            done: 0.0,
+            curve,
+            shape,
+        });
+    }
+
+    fn let_go(&mut self) {
+        let Some(playing) = &mut self.playing else {
+            return;
+        };
+        if playing.released {
             return;
         }
         if playing.delay > 0 {
@@ -139,6 +238,14 @@ impl<F: Float + SamplePoint<F>> Voice<F> {
         playing.released = true;
         if let Some(reader) = &mut playing.reader {
             reader.release();
+        }
+        // The release time is the one of this moment (`opcodes/ampeg_dynamic`).
+        if !playing.ampeg.dynamic && playing.release != playing.ampeg.release {
+            playing.ampeg.release = playing.release;
+            let stages = amplitude::stages(&playing.ampeg);
+            playing
+                .envelope
+                .retarget(EnvelopeDesign::new(&stages, self.settings.rate));
         }
         playing.envelope.release();
     }
@@ -192,6 +299,7 @@ impl<F: Float + SamplePoint<F>> Voice<F> {
                 region,
                 inputs.sinc,
                 self.settings.rate,
+                into,
                 &mut left[..n],
                 &mut right[..n],
             );
@@ -384,20 +492,8 @@ impl Playing {
             _ => None,
         });
 
-        let release = region.envelopes.amplitude.release;
-        // The fall of the SFZ 1 release, e^-10.3616 (`data/sfz/syntax.yml`, the default shape),
-        // over the whole time from whatever level (`opcodes/ampeg_release_zero`).
-        let mut stages = EnvelopeStages::new(
-            Seconds::new(0.0),
-            Seconds::new(0.0),
-            Normalized::MAX,
-            release,
-        )
-        .with_release_pace(EnvelopePace::Stage);
-        if let Some(fall) = EnvelopeCurve::db_linear(Db::new(90.0)) {
-            stages = stages.with_release_curve(fall);
-        }
-        let design = EnvelopeDesign::new(&stages, rate);
+        let ampeg = amplitude::ampeg(region, &|pick| sum(pick, 0.0));
+        let design = EnvelopeDesign::new(&amplitude::stages(&ampeg), rate);
         let mut envelope = Envelope::new(design);
         envelope.start(design);
         envelope.advance(Samples::new(1));
@@ -416,8 +512,17 @@ impl Playing {
             rate: 1.0,
             tuned,
             envelope,
+            release: ampeg.release,
+            ampeg,
             released: false,
-            gain: <f64 as Real>::powf(10.0, -strike.attenuation.get() / 20.0),
+            gain: struck_gain(bank, region, inputs.instrument, channel, &strike),
+            from: [0.0; 4],
+            to: [0.0; 4],
+            smoothed: [0.0; SMOOTHED],
+            volume_cc: 0.0,
+            pan_cc: 0.0,
+            primed: false,
+            off: None,
         })
     }
 
@@ -486,6 +591,187 @@ impl Playing {
         );
         let cents = self.pitch + self.bend + moved + tuning.get();
         self.rate = <f64 as Real>::exp2(cents / 1200.0) * self.step;
+        self.level(bank, region, inputs, rate);
+    }
+
+    /// The envelope's settings and the amplitude matrix of one control period.
+    fn level<W: World, F>(
+        &mut self,
+        bank: &Bank,
+        region: &Region,
+        inputs: &Inputs<'_, W, F>,
+        rate: SampleRate,
+    ) {
+        let channel = inputs.world.channel(self.strike.note.channel);
+        let state = inputs.instrument;
+        let strike = self.strike;
+        // A one-pole of the smoothing's time constant, moved once a period; the first period
+        // takes the source as it is.
+        let primed = self.primed;
+        let smooth = |last: &mut f64, value: f64, time: f64| {
+            *last = if primed && time > 0.0 {
+                let left = <f64 as Real>::exp(-(PERIOD as f64) / (time * rate.get()));
+                value + (*last - value) * left
+            } else {
+                value
+            };
+        };
+        let mut slot = 0;
+        for route in &region.modulations {
+            if route.smooth.get() > 0.0 && slot < SMOOTHED {
+                if let Some(value) = source(bank, state, channel, &strike, route.source) {
+                    smooth(&mut self.smoothed[slot], value, route.smooth.get());
+                }
+                slot += 1;
+            }
+        }
+        let controller = |number: u16| {
+            state.source(
+                bank,
+                channel,
+                SourceNumber::new(number),
+                strike.note.channel,
+                strike.note.key.get(),
+            )
+        };
+        if !bank.names_volume() {
+            smooth(&mut self.volume_cc, controller(7), DEFAULT_SMOOTH);
+        }
+        if !bank.names_pan() {
+            smooth(&mut self.pan_cc, controller(10), DEFAULT_SMOOTH);
+        }
+
+        // What each modulation of a target adds or multiplies by.
+        let smoothed = &self.smoothed;
+        let parts = |pick: fn(Amount) -> Option<f64>| {
+            let mut slot = 0;
+            region.modulations.iter().filter_map(move |route| {
+                let smoothing = route.smooth.get() > 0.0 && slot < SMOOTHED;
+                let at = slot;
+                slot += usize::from(smoothing);
+                let depth = pick(route.amount)?;
+                let value = if route.source == Source::Random {
+                    return Some((route.combine, depth * strike.draws.of(route.amount)));
+                } else if smoothing {
+                    smoothed[at]
+                } else {
+                    source(bank, state, channel, &strike, route.source)?
+                };
+                Some((route.combine, part(bank, route, depth, value)))
+            })
+        };
+        let added = |base: f64, pick: fn(Amount) -> Option<f64>| {
+            base + parts(pick).map(|(_, x)| x).sum::<f64>()
+        };
+
+        let amplifier = &region.amplifier;
+        let volume = added(
+            amplifier.volume.get()
+                + amplifier.global_volume.get()
+                + amplifier.master_volume.get()
+                + amplifier.group_volume.get(),
+            |a| match a {
+                Amount::Volume(x) => Some(x.get()),
+                _ => None,
+            },
+        );
+        let mut level = amplitude::combined(
+            amplifier.amplitude.get()
+                * amplifier.global_amplitude.get()
+                * amplifier.master_amplitude.get()
+                * amplifier.group_amplitude.get(),
+            parts(|a| match a {
+                Amount::Amplitude(x) => Some(x.get()),
+                _ => None,
+            }),
+        );
+        // CC 7 through curve 4 and CC 10 through curve 1, where the instrument names neither
+        // (`headers/curve`).
+        if !bank.names_volume() {
+            level *= bank.curve(4, self.volume_cc);
+        }
+        let note = f64::from(strike.note.key.get());
+        let velocity = f64::from(strike.note.velocity.get()) / 127.0;
+        let mut pan = added(
+            amplifier.pan.get()
+                + amplifier.pan_keytrack.get() * (note - f64::from(amplifier.pan_keycenter.get()))
+                + amplifier.pan_veltrack.get() * velocity,
+            |a| match a {
+                Amount::Pan(x) => Some(x.get()),
+                _ => None,
+            },
+        );
+        if !bank.names_pan() {
+            pan += bank.curve(1, self.pan_cc);
+        }
+        let width = amplifier.width;
+        let width = added(
+            if width.swapped {
+                -width.amount.get()
+            } else {
+                width.amount.get()
+            },
+            |a| match a {
+                Amount::Width(x) => Some(x.get()),
+                _ => None,
+            },
+        );
+        let position = added(
+            amplifier.position.get()
+                + amplifier.position_keytrack / 100.0
+                    * (note - f64::from(amplifier.position_keycenter.get()))
+                + amplifier.position_veltrack / 100.0 * velocity,
+            |a| match a {
+                Amount::Position(x) => Some(x.get()),
+                _ => None,
+            },
+        );
+
+        let crossfades = &amplifier.crossfades;
+        for fade in &crossfades.controllers {
+            let value = 127.0
+                * state.source(
+                    bank,
+                    channel,
+                    fade.number,
+                    strike.note.channel,
+                    strike.note.key.get(),
+                );
+            level *= amplitude::fade_in(fade.fade_in, value, crossfades.controller_curve)
+                * amplitude::fade_out(fade.fade_out, value, crossfades.controller_curve);
+        }
+
+        if region.envelopes.amplitude.dynamic || !self.released {
+            let ampeg = amplitude::ampeg(region, &|pick| {
+                modulated(bank, region, state, channel, &strike, pick, 0.0)
+            });
+            self.release = ampeg.release;
+            if ampeg.dynamic && ampeg != self.ampeg {
+                self.envelope
+                    .retarget(EnvelopeDesign::new(&amplitude::stages(&ampeg), rate));
+                self.ampeg = ampeg;
+            }
+        }
+
+        let mut gain = self.gain * level * <f64 as Real>::powf(10.0, volume / 20.0);
+        if amplifier.inverted {
+            gain = -gain;
+        }
+        let stereo =
+            matches!(self.sound, Sound::Sample(n) if bank.sample(n).frames.channels() == 2);
+        let matrix = amplitude::matrix(
+            amplifier.pan_law,
+            stereo,
+            Placement {
+                pan,
+                width,
+                position,
+            },
+        )
+        .map(|x| x * gain);
+        self.from = if self.primed { self.to } else { matrix };
+        self.to = matrix;
+        self.primed = true;
     }
 
     /// Fills the next frames, gain and envelope applied, and says whether the voice has ended.
@@ -495,6 +781,7 @@ impl Playing {
         region: &Region,
         sinc: &SincTables<F>,
         rate: SampleRate,
+        into: usize,
         left: &mut [F],
         right: &mut [F],
     ) -> bool {
@@ -565,13 +852,38 @@ impl Playing {
             left.fill(F::ZERO);
             right.fill(F::ZERO);
         }
-        for ((l, r), fade) in left.iter_mut().zip(right.iter_mut()).zip(fade).take(n) {
-            let gain = F::from_design(self.gain * fade * self.envelope.level().get());
-            *l *= gain;
-            *r *= gain;
-            self.envelope.advance(Samples::new(1));
+        for (i, ((l, r), fade)) in left
+            .iter_mut()
+            .zip(right.iter_mut())
+            .zip(fade)
+            .take(n)
+            .enumerate()
+        {
+            // A fade that turns the voice off holds the envelope where it was.
+            let envelope = self.envelope.level().get();
+            let off = match &mut self.off {
+                Some(off) => off.next(),
+                None => {
+                    self.envelope.advance(Samples::new(1));
+                    1.0
+                }
+            };
+            let level = fade * envelope * off;
+            // The matrix moves in a line across the period.
+            let way = (into + i + 1) as f64 / PERIOD as f64;
+            let at = |k: usize| {
+                F::from_design(level * (self.from[k] + (self.to[k] - self.from[k]) * way))
+            };
+            let (a, b) = (*l, *r);
+            *l = at(0) * a + at(1) * b;
+            *r = at(2) * a + at(3) * b;
         }
-        ended || self.envelope.is_idle()
+        // A decay to no level sounds no more, unless a controller can raise it.
+        let silent = !self.ampeg.dynamic
+            && self.envelope.stage() == EnvelopeStage::Sustain
+            && self.ampeg.sustain.get() == 0.0;
+        let turned_off = self.off.is_some_and(|off| off.done >= off.frames);
+        ended || silent || turned_off || self.envelope.is_idle()
     }
 }
 
@@ -593,6 +905,54 @@ fn source<C: ChannelInputs>(
     })
 }
 
+/// What the note-on fixes of a voice's gain: `rt_decay`, velocity tracking, the crossfades over
+/// the key and the velocity, and `amp_keytrack`.
+fn struck_gain<C: ChannelInputs>(
+    bank: &Bank,
+    region: &Region,
+    state: &InstrumentState,
+    channel: &C,
+    strike: &Strike,
+) -> f64 {
+    let amplifier = &region.amplifier;
+    let key = strike.note.key.get();
+    let velocity = strike.note.velocity;
+    let tracking = amplifier.veltrack.get()
+        + amplifier.veltrack_random.get() * strike.draws.velocity_tracking
+        + modulated(
+            bank,
+            region,
+            state,
+            channel,
+            strike,
+            &|a| match a {
+                Amount::VelocityTracking(x) => Some(x.get()),
+                _ => None,
+            },
+            0.0,
+        );
+    let keytrack =
+        amplifier.keytrack.get() * (f64::from(key) - f64::from(amplifier.keycenter.get()));
+    let crossfades = &amplifier.crossfades;
+    let (k, v) = (f64::from(key), f64::from(velocity.get()));
+    <f64 as Real>::powf(10.0, (keytrack - strike.attenuation.get()) / 20.0)
+        * amplitude::velocity_gain(region, velocity, tracking.clamp(-1.0, 1.0))
+        * amplitude::fade_in(crossfades.key_in, k, crossfades.key_curve)
+        * amplitude::fade_out(crossfades.key_out, k, crossfades.key_curve)
+        * amplitude::fade_in(crossfades.velocity_in, v, crossfades.velocity_curve)
+        * amplitude::fade_out(crossfades.velocity_out, v, crossfades.velocity_curve)
+}
+
+/// What `route` moves its target by at `value` of its source: the depth over its curve, toward
+/// zero in steps of `step`.
+fn part(bank: &Bank, route: &Route, depth: f64, value: f64) -> f64 {
+    let moved = depth * bank.curve(route.curve.map_or(0, |c| c.get()), value);
+    match route.step {
+        Some(step) if step != 0.0 => (moved / step) as i64 as f64 * step,
+        _ => moved,
+    }
+}
+
 /// What the region's controllers, velocity and pressures add to the target `pick` names, and
 /// its `*_random` at `draw`.
 fn modulated<C: ChannelInputs>(
@@ -605,12 +965,11 @@ fn modulated<C: ChannelInputs>(
     draw: f64,
 ) -> f64 {
     let mut total = drawn(region, draw, pick);
-    for modulation in &region.modulations {
-        if let Some(depth) = pick(modulation.amount)
-            && let Some(value) = source(bank, state, channel, strike, modulation.source)
+    for route in &region.modulations {
+        if let Some(depth) = pick(route.amount)
+            && let Some(value) = source(bank, state, channel, strike, route.source)
         {
-            let index = modulation.curve.map_or(0, |c| c.get());
-            total += depth * bank.curve(index, value);
+            total += part(bank, route, depth, value);
         }
     }
     total

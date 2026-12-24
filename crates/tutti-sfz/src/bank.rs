@@ -6,8 +6,8 @@ use alloc::vec::Vec;
 
 use tutti_buffers::{AnyAudioBuf, I24, PlanesBuf, Sample as _};
 use tutti_sfz_file::{
-    Control, CurveIndex, PolyphonyLimit, Region, RegionIndex, SampleRef, Sfz, SourceNumber, Text,
-    TriggerKind,
+    Control, ControllerRange, CurveIndex, DepthSource, PolyphonyLimit, Region, RegionIndex,
+    SampleRef, Sfz, Source, SourceNumber, Text, TriggerKind,
 };
 use tutti_units::{Normalized, SampleRate};
 
@@ -99,7 +99,7 @@ pub(crate) enum Frames {
 }
 
 impl Frames {
-    fn channels(&self) -> usize {
+    pub(crate) fn channels(&self) -> usize {
         match self {
             Self::I16(p) => p.channels().count(),
             Self::I24(p) => p.channels().count(),
@@ -158,6 +158,9 @@ pub struct Bank {
     samples: Vec<Sample>,
     skipped: Vec<Skipped>,
     initial: Vec<InitialController>,
+    /// Whether the instrument names CC 7 and CC 10, which then have no default mapping.
+    names_volume: bool,
+    names_pan: bool,
     /// The regions a note of each key may start or release, by number.
     pub(crate) by_key: Vec<Vec<u32>>,
     /// The regions a controller message may start (`on_loccN`) or stop (`stop_loccN`).
@@ -264,6 +267,8 @@ impl Bank {
 
         Ok(Self {
             initial: initial_controllers(sfz.control()),
+            names_volume: names(sfz, 7),
+            names_pan: names(sfz, 10),
             control: sfz.control().clone(),
             polyphony: sfz.polyphony_limits().to_vec(),
             regions,
@@ -323,6 +328,14 @@ impl Bank {
         &self.initial
     }
 
+    pub(crate) fn names_volume(&self) -> bool {
+        self.names_volume
+    }
+
+    pub(crate) fn names_pan(&self) -> bool {
+        self.names_pan
+    }
+
     pub(crate) fn initial(&self, number: SourceNumber) -> Option<f64> {
         let at = self
             .initial
@@ -369,6 +382,30 @@ impl Bank {
     }
 }
 
+/// Whether any region of `sfz` reads controller `number`: a modulation or its depth, a condition,
+/// a crossfade, a trigger or a reversal (as sfizz's used controllers).
+fn names(sfz: &Sfz, number: u16) -> bool {
+    let number = SourceNumber::new(number);
+    sfz.regions().iter().any(|region| {
+        let among = |ranges: &[ControllerRange]| ranges.iter().any(|r| r.number == number);
+        region.modulations.iter().any(|m| {
+            m.source == Source::Controller(number)
+                || m.depth
+                    .iter()
+                    .any(|d| d.source == DepthSource::Controller(number))
+        }) || among(&region.conditions.controllers)
+            || among(&region.trigger.on)
+            || among(&region.trigger.stop)
+            || among(&region.playback.reverse_when)
+            || region
+                .amplifier
+                .crossfades
+                .controllers
+                .iter()
+                .any(|f| f.number == number)
+    })
+}
+
 fn initial_controllers(control: &Control) -> Vec<InitialController> {
     let mut out: Vec<InitialController> = control
         .controllers
@@ -383,7 +420,8 @@ fn initial_controllers(control: &Control) -> Vec<InitialController> {
             },
         })
         .collect();
-    for (number, value) in [(7, 100.0 / 127.0), (10, 64.0 / 127.0), (11, 1.0)] {
+    // CC 10 = 64 is the center, which 64 of 127 scales to by the min-center-max rule of MIDI 2.0.
+    for (number, value) in [(7, 100.0 / 127.0), (10, 0.5), (11, 1.0)] {
         let number = SourceNumber::new(number);
         if !out.iter().any(|c| c.number == number) {
             out.push(InitialController {

@@ -17,7 +17,7 @@ fn frame(i: usize) -> f64 {
 }
 
 fn rig(name: &str, file: Vec<u8>, text: &str) -> Rig {
-    let rig = Rig::with(text, Disk(vec![(name.into(), file)]));
+    let rig = Rig::flat(text, Disk(vec![(name.into(), file)]));
     assert_eq!(rig.bank.skipped(), [], "{name}");
     rig
 }

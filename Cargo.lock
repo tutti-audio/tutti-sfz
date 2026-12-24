@@ -289,6 +289,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "tutti-dsp-delay-line"
+version = "0.1.0"
+source = "git+https://github.com/tutti-audio/tutti-dsp?rev=f3771de6b56ba95cfa2580ada365fd43a7ba3b71#f3771de6b56ba95cfa2580ada365fd43a7ba3b71"
+dependencies = [
+ "thiserror",
+ "tutti-buffers",
+ "tutti-dsp-interpolation",
+ "tutti-dsp-lti",
+ "tutti-dsp-section",
+ "tutti-music",
+ "tutti-units",
+]
+
+[[package]]
 name = "tutti-dsp-fir"
 version = "0.1.0"
 source = "git+https://github.com/tutti-audio/tutti-dsp?rev=f3771de6b56ba95cfa2580ada365fd43a7ba3b71#f3771de6b56ba95cfa2580ada365fd43a7ba3b71"
@@ -342,6 +356,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "tutti-dsp-recursive-design"
+version = "0.1.0"
+source = "git+https://github.com/tutti-audio/tutti-dsp?rev=f3771de6b56ba95cfa2580ada365fd43a7ba3b71#f3771de6b56ba95cfa2580ada365fd43a7ba3b71"
+dependencies = [
+ "libm",
+ "num-complex",
+ "thiserror",
+ "tutti-buffers",
+ "tutti-dsp-interpolation",
+ "tutti-dsp-lti",
+ "tutti-dsp-section",
+ "tutti-units",
+]
+
+[[package]]
 name = "tutti-dsp-sample"
 version = "0.1.0"
 source = "git+https://github.com/tutti-audio/tutti-dsp?rev=f3771de6b56ba95cfa2580ada365fd43a7ba3b71#f3771de6b56ba95cfa2580ada365fd43a7ba3b71"
@@ -361,6 +390,23 @@ dependencies = [
  "thiserror",
  "tutti-buffers",
  "tutti-dsp-interpolation",
+ "tutti-units",
+]
+
+[[package]]
+name = "tutti-dsp-spatial"
+version = "0.1.0"
+source = "git+https://github.com/tutti-audio/tutti-dsp?rev=f3771de6b56ba95cfa2580ada365fd43a7ba3b71#f3771de6b56ba95cfa2580ada365fd43a7ba3b71"
+dependencies = [
+ "num-complex",
+ "thiserror",
+ "tutti-buffers",
+ "tutti-dsp-delay-line",
+ "tutti-dsp-interpolation",
+ "tutti-dsp-lti",
+ "tutti-dsp-recursive-design",
+ "tutti-dsp-section",
+ "tutti-dsp-window",
  "tutti-units",
 ]
 
@@ -449,6 +495,7 @@ dependencies = [
  "tutti-buffers",
  "tutti-dsp-interpolation",
  "tutti-dsp-sample",
+ "tutti-dsp-spatial",
  "tutti-dsp-synthesis",
  "tutti-dsp-window",
  "tutti-flac",

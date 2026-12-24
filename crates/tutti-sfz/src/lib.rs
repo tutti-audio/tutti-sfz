@@ -47,9 +47,40 @@
 //! - A loop crossfade is a raised cosine of equal gain, `(1 - cos(pi x)) / 2` coming in,
 //!   shorter than the loop and its lead-in.
 //! - Delays of every kind add; beats are at the tempo of the note-on.
-//! - Until the amplitude envelope is made, a released region falls by the release of
-//!   `ampeg_release`.
-//! - Controls are read every 64 frames of a voice's own time.
+//! - Controls are read every 64 frames of a voice's own time, and the gains move in a line
+//!   across the next 64.
+//!
+//! # Readings: the amplitude envelope
+//!
+//! - The default shape of the decay and the release, -10.3616, is a straight line in decibels
+//!   that falls 90 dB. Any other `_shape` `k` goes by `expm1(k x) / expm1(k)`, `k` kept within
+//!   -64..=64; 0 is a line. `ampeg_delay` is silence.
+//! - Under `ampeg_decay_zero` or `ampeg_release_zero` a fall of a shape that does not end at
+//!   silence runs its whole shape over the shorter time.
+//! - Without `ampeg_dynamic` the settings are those of the note-on, the release time that of
+//!   the note-off (as last read).
+//! - A voice whose envelope decayed to a sustain of 0 ends, unless `ampeg_dynamic` can raise it.
+//!
+//! # Readings: gain and place
+//!
+//! - Decibels add (`volume` of every header, its modulations, `amp_keytrack`, `rt_decay`);
+//!   percentages multiply.
+//! - `amp_veltrack` `t` of a velocity curve `c` is `1 - t (1 - c)`, and `|t| (1 - c)` below 0.
+//! - CC 7 multiplies the gain by its square and CC 10 pans over -1 to 1, smoothed by 30 ms,
+//!   each unless a region reads that controller.
+//! - `smoothccN` is a one-pole of that time constant, for gain and place; `stepccN` cuts a
+//!   contribution toward zero to whole steps.
+//! - `pan_law` is `mma` where unstated: `cos` and `sin`, 3 dB down at the center. A stereo
+//!   sample is panned, widened and then placed by `position`, and one of the two 3 dB is made
+//!   up. A mono sample has no width or position.
+//! - A crossfade is nothing at or below the low end of a fade in and whole at or above its high
+//!   end; `power` is the square root of the way.
+//!
+//! # Readings: turning off
+//!
+//! - `off_mode=fast` is `time` at its defaults, 6 ms. The fade holds the envelope where it was.
+//! - `off_curve` 0 is `1 - x^off_shape`, 1 is that of `off_shape^x`, -2 holds the level and then
+//!   cuts, and 2, which the site says no player has, is read as 10, the default.
 //!
 //! # What is not here
 //!
@@ -62,6 +93,7 @@
 
 extern crate alloc;
 
+mod amplitude;
 mod bank;
 mod curve;
 mod inputs;

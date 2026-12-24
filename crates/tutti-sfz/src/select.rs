@@ -6,7 +6,8 @@ use alloc::vec::Vec;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_sfz_file::{
-    ControllerRange, Pedal, Pedals, Region, RegionIndex, SourceNumber, SwitchVelocity, TriggerKind,
+    Amount, ControllerRange, Pedal, Pedals, Region, RegionIndex, SourceNumber, SwitchVelocity,
+    TriggerKind,
 };
 use tutti_units::{Db, Seconds};
 
@@ -68,6 +69,16 @@ pub struct Draws {
 }
 
 impl Draws {
+    /// The draw of a `*_random` that moves `amount`.
+    pub(crate) fn of(&self, amount: Amount) -> f64 {
+        match amount {
+            Amount::Volume(_) | Amount::Amplitude(_) => self.amplitude,
+            Amount::Pan(_) => self.pan,
+            Amount::Position(_) => self.position,
+            _ => 0.0,
+        }
+    }
+
     fn new(random: &mut Random) -> Self {
         Self {
             delay: random.unit(),
