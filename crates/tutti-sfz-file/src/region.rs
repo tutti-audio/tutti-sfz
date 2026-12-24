@@ -208,10 +208,6 @@ pub struct Conditions {
     pub since_at_least: Option<Seconds>,
     /// `hitimer`.
     pub since_at_most: Option<Seconds>,
-    /// `sustain_sw`.
-    pub sustain_down: Option<bool>,
-    /// `sostenuto_sw`.
-    pub sostenuto_down: Option<bool>,
     /// The key switches.
     pub switches: Switches,
 }
@@ -232,8 +228,6 @@ impl Default for Conditions {
             programs: u7(0)..=U7::MAX,
             since_at_least: None,
             since_at_most: None,
-            sustain_down: None,
-            sostenuto_down: None,
             switches: Switches::default(),
         }
     }
@@ -326,6 +320,9 @@ pub struct Pedal {
     pub controller: SourceNumber,
     /// `sustain_lo` or `sostenuto_lo`, of 127.
     pub threshold: f64,
+    /// `sustain_sw` or `sostenuto_sw`: whether the region follows the pedal at all
+    /// (`opcodes/sustain_sw`, "turns the sustain switch on or off"; as sfizz).
+    pub enabled: bool,
 }
 
 /// The two pedals.
@@ -344,10 +341,12 @@ impl Default for Pedals {
             sustain: Pedal {
                 controller: SourceNumber::new(64),
                 threshold: 0.5,
+                enabled: true,
             },
             sostenuto: Pedal {
                 controller: SourceNumber::new(66),
                 threshold: 0.5,
+                enabled: true,
             },
         }
     }

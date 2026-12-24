@@ -7813,16 +7813,16 @@ fn names_region_logic() {
             s.regions[0].pedals.sostenuto.threshold = 127.0;
         }),
         ("<region> sample=a.wav", "<region> sample=a.wav sostenuto_sw=on", |s| {
-            s.regions[0].conditions.sostenuto_down = Some(true);
+            s.regions[0].pedals.sostenuto.enabled = true;
         }),
         ("<region> sample=a.wav", "<region> sample=a.wav sostenuto_sw=off", |s| {
-            s.regions[0].conditions.sostenuto_down = Some(false);
+            s.regions[0].pedals.sostenuto.enabled = false;
         }),
         ("<region> sample=a.wav", "<region> sample=a.wav sostenuto_sw=on", |s| {
-            s.regions[0].conditions.sostenuto_down = Some(true);
+            s.regions[0].pedals.sostenuto.enabled = true;
         }),
         ("<region> sample=a.wav", "<region> sample=a.wav sostenuto_sw=off", |s| {
-            s.regions[0].conditions.sostenuto_down = Some(false);
+            s.regions[0].pedals.sostenuto.enabled = false;
         }),
         ("<region> sample=a.wav", "<region> sample=a.wav sustain_cc=0", |s| {
             s.regions[0].pedals.sustain.controller = SourceNumber::new(0);
@@ -7843,16 +7843,16 @@ fn names_region_logic() {
             s.regions[0].pedals.sustain.threshold = 127.0;
         }),
         ("<region> sample=a.wav", "<region> sample=a.wav sustain_sw=on", |s| {
-            s.regions[0].conditions.sustain_down = Some(true);
+            s.regions[0].pedals.sustain.enabled = true;
         }),
         ("<region> sample=a.wav", "<region> sample=a.wav sustain_sw=off", |s| {
-            s.regions[0].conditions.sustain_down = Some(false);
+            s.regions[0].pedals.sustain.enabled = false;
         }),
         ("<region> sample=a.wav", "<region> sample=a.wav sustain_sw=on", |s| {
-            s.regions[0].conditions.sustain_down = Some(true);
+            s.regions[0].pedals.sustain.enabled = true;
         }),
         ("<region> sample=a.wav", "<region> sample=a.wav sustain_sw=off", |s| {
-            s.regions[0].conditions.sustain_down = Some(false);
+            s.regions[0].pedals.sustain.enabled = false;
         }),
         ("<region> sample=a.wav", "<region> sample=a.wav sw_lokey=0", |s| {
             s.regions[0].conditions.switches.low = Some(key(0));

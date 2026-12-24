@@ -100,8 +100,8 @@ sostenuto_cc    | count  | R.pedals.sostenuto.controller = SourceNumber::new($x)
 sustain_cc      | count  | R.pedals.sustain.controller = SourceNumber::new($x)
 sostenuto_lo    | f      | R.pedals.sostenuto.threshold = $x
 sustain_lo      | f      | R.pedals.sustain.threshold = $x
-sostenuto_sw ? R.conditions.sostenuto_down = Some($V) ? on:true off:false
-sustain_sw ? R.conditions.sustain_down = Some($V) ? on:true off:false
+sostenuto_sw ? R.pedals.sostenuto.enabled = $V ? on:true off:false
+sustain_sw ? R.pedals.sustain.enabled = $V ? on:true off:false
 sw_lokey        | key    | R.conditions.switches.low = Some($x)
 sw_hikey        | key    | R.conditions.switches.high = Some($x)
 sw_last         | key    | R.conditions.switches.last = Some($x..=$x)

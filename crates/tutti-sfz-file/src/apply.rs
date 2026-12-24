@@ -708,8 +708,6 @@ impl<'a> Builder<'a> {
             ),
             "lotimer" => some(&mut conditions.since_at_least, v.number().map(Seconds::new)),
             "hitimer" => some(&mut conditions.since_at_most, v.number().map(Seconds::new)),
-            "sustain_sw" => some(&mut conditions.sustain_down, v.switch()),
-            "sostenuto_sw" => some(&mut conditions.sostenuto_down, v.switch()),
             "sustain_cc" | "sostenuto_cc" => {
                 if let Some(x) = v.count() {
                     let pedals = &mut self.region.pedals;
@@ -722,6 +720,8 @@ impl<'a> Builder<'a> {
                 }
             }
             "sustain_lo" => set(&mut self.region.pedals.sustain.threshold, v.number()),
+            "sustain_sw" => set(&mut self.region.pedals.sustain.enabled, v.switch()),
+            "sostenuto_sw" => set(&mut self.region.pedals.sostenuto.enabled, v.switch()),
             "sostenuto_lo" => set(&mut self.region.pedals.sostenuto.threshold, v.number()),
             "sw_lokey" => note(&mut self.keys.switch_low, v),
             "sw_hikey" => note(&mut self.keys.switch_high, v),
