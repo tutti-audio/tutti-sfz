@@ -55,8 +55,8 @@
 //! - The default shape of the decay and the release, -10.3616, is a straight line in decibels
 //!   that falls 90 dB. Any other `_shape` `k` goes by `expm1(k x) / expm1(k)`, `k` kept within
 //!   -64..=64; 0 is a line. `ampeg_delay` is silence.
-//! - Under `ampeg_decay_zero` or `ampeg_release_zero` a fall of a shape that does not end at
-//!   silence runs its whole shape over the shorter time.
+//! - Under `ampeg_decay_zero` or `ampeg_release_zero` a fall of a shape goes by the part of the
+//!   whole fall that lies between its two levels.
 //! - Without `ampeg_dynamic` the settings are those of the note-on, the release time that of
 //!   the note-off (as last read).
 //! - A voice whose envelope decayed to a sustain of 0 ends, unless `ampeg_dynamic` can raise it.
@@ -69,12 +69,37 @@
 //! - CC 7 multiplies the gain by its square and CC 10 pans over -1 to 1, each unless a region
 //!   reads that controller, and each with a smoothing of 10: sfizz's number, in the site's unit.
 //! - `smoothccN` is in milliseconds (`modulations/smoothccN`), read as the time constant of a
-//!   one-pole, for gain and place; `stepccN` cuts a contribution toward zero to whole steps.
+//!   one-pole, for gain, place and the filters; `stepccN` cuts a contribution toward zero to whole steps.
 //! - `pan_law` is `mma` where unstated: `cos` and `sin`, 3 dB down at the center. A stereo
 //!   sample is panned, widened and then placed by `position`, and one of the two 3 dB is made
 //!   up. A mono sample has no width or position.
 //! - A crossfade is nothing at or below the low end of a fade in and whole at or above its high
 //!   end; `power` is the square root of the way.
+//!
+//! # Readings: filters and the equalizer
+//!
+//! - The order is the source, filter 1, filter 2, the bands, then the gains (as sfizz). A region
+//!   with no `cutoff` has no filter.
+//! - `resonance` is how far the response stands over the passband at the cutoff, `Q =
+//!   10^(resonance/20)`, and under 0 dB is 0 dB (as sfizz). The first-order types have none.
+//! - The steeper types are two or three equal sections; `_2p_sv` is the same state-variable
+//!   filter as `_2p`; `pkf_2p` is `peq` (as sfizz).
+//! - `bpf_1p` is the low-pass then the high-pass. `brf_1p` is the input plus itself through the
+//!   all-pass twice, so it passes at 6 dB over the input (as sfizz).
+//! - `pink` falls 3 dB an octave from 20 Hz whatever its cutoff (sfizz's takes no cutoff either).
+//! - `comb` passes unfiltered: the site gives it a name and no more, and sfizz has none.
+//! - The cutoff moves in cents by the key, the velocity, the draws, controllers, pressures and
+//!   `fileg`; a depth in hertz (`fil_mode=hz`) is added after. It is kept within 1 Hz and just
+//!   under half the sample rate.
+//! - `eqN_bw` gives `Q = 1 / (2 sinh(ln 2 / 2 bw w / sin w))`, `w` the centre in radians a
+//!   frame, for the shelves too; a depth of `eqN_freq` is in hertz unless `eqN_mode=cents` (as
+//!   sfizz).
+//! - A band follows its controllers whatever `eqN_dynamic` says (as sfizz).
+//! - A voice runs [`MAX_BANDS`] bands, the lowest numbers first
+//!   ([`Bank::bands_left_out`]).
+//! - `fileg` is read at each period's first frame, and the coefficients move to the new design in
+//!   a line across the period. Its stages follow `ampeg`'s, with its own defaults.
+//! - A voice ends with its source or its envelope, and a filter's ring past that is cut.
 //!
 //! # Readings: turning off
 //!
@@ -96,6 +121,7 @@ extern crate alloc;
 mod amplitude;
 mod bank;
 mod curve;
+mod filter;
 mod inputs;
 mod polyphony;
 mod random;
@@ -104,6 +130,7 @@ mod sinc;
 mod voice;
 
 pub use bank::{Bank, BankError, InitialController, Origin, SampleSource, SkipReason, Skipped};
+pub use filter::MAX_BANDS;
 pub use inputs::{ChannelInputs, InstrumentState, Transport, World};
 pub use polyphony::SoundingVoice;
 pub use select::{Draws, Note, NoteRecord, Orders, Selector, Strike};

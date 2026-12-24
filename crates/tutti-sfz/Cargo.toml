@@ -25,6 +25,7 @@ tutti-aiff = { workspace = true, optional = true }
 tutti-buffers = { workspace = true }
 tutti-dsp-interpolation = { workspace = true }
 tutti-dsp-sample = { workspace = true }
+tutti-dsp-section = { workspace = true }
 tutti-dsp-spatial = { workspace = true }
 tutti-dsp-synthesis = { workspace = true }
 tutti-dsp-window = { workspace = true }

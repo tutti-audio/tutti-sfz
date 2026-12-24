@@ -267,94 +267,94 @@ sfz-synth/opcode/pan_veltrack | synth | | SFZ v2, voice | covered | sounds `pan_
 sfz-synth/opcode/global_volume | synth | | ARIA, voice | covered | sounds `global_volume` |
 sfz-synth/opcode/master_volume | synth | | ARIA, voice | covered | sounds `master_volume` |
 sfz-synth/opcode/group_volume | synth | | ARIA, voice | covered | sounds `group_volume` |
-sfz-synth/opcode/eqN_bw | synth | | SFZ v1, voice | missing | sounds `eqN_bw` |
-sfz-synth/opcode/eqN_bwccX | synth | | SFZ v1, voice | missing | sounds `eqN_bwccX` |
-sfz-synth/opcode/eqN_bw_onccX | synth | | SFZ v2, voice | missing | sounds `eqN_bw_onccX` |
-sfz-synth/opcode/eqN_freq | synth | | SFZ v1, voice | missing | sounds `eqN_freq` |
-sfz-synth/opcode/eqN_freqccX | synth | | SFZ v1, voice | missing | sounds `eqN_freqccX` |
-sfz-synth/opcode/eqN_freq_onccX | synth | | SFZ v2, voice | missing | sounds `eqN_freq_onccX` |
-sfz-synth/opcode/eqN_vel2freq | synth | | SFZ v1, voice | missing | sounds `eqN_vel2freq` |
-sfz-synth/opcode/eqN_gain | synth | | SFZ v1, voice | missing | sounds `eqN_gain` |
-sfz-synth/opcode/eqN_gainccX | synth | | SFZ v1, voice | missing | sounds `eqN_gainccX` |
-sfz-synth/opcode/eqN_gain_onccX | synth | | SFZ v2, voice | missing | sounds `eqN_gain_onccX` |
-sfz-synth/opcode/eqN_vel2gain | synth | | SFZ v1, voice | missing | sounds `eqN_vel2gain` |
+sfz-synth/opcode/eqN_bw | synth | | SFZ v1, voice | covered | sounds `eqN_bw` |
+sfz-synth/opcode/eqN_bwccX | synth | | SFZ v1, voice | covered | sounds `eqN_bwccX` |
+sfz-synth/opcode/eqN_bw_onccX | synth | | SFZ v2, voice | covered | sounds `eqN_bw_onccX` |
+sfz-synth/opcode/eqN_freq | synth | | SFZ v1, voice | covered | sounds `eqN_freq` |
+sfz-synth/opcode/eqN_freqccX | synth | | SFZ v1, voice | covered | sounds `eqN_freqccX` |
+sfz-synth/opcode/eqN_freq_onccX | synth | | SFZ v2, voice | covered | sounds `eqN_freq_onccX` |
+sfz-synth/opcode/eqN_vel2freq | synth | | SFZ v1, voice | covered | sounds `eqN_vel2freq` |
+sfz-synth/opcode/eqN_gain | synth | | SFZ v1, voice | covered | sounds `eqN_gain` |
+sfz-synth/opcode/eqN_gainccX | synth | | SFZ v1, voice | covered | sounds `eqN_gainccX` |
+sfz-synth/opcode/eqN_gain_onccX | synth | | SFZ v2, voice | covered | sounds `eqN_gain_onccX` |
+sfz-synth/opcode/eqN_vel2gain | synth | | SFZ v1, voice | covered | sounds `eqN_vel2gain` |
 sfz-synth/opcode/eqN_dynamic | synth | | ARIA, voice | missing | sounds `eqN_dynamic` |
-sfz-synth/opcode/eqN_mode | synth | | ARIA, voice | missing | sounds `eqN_mode` |
-sfz-synth/opcode/eqN_type | synth | | SFZ v2, voice | missing | sounds `eqN_type` |
-sfz-synth/value/eqN_type/peak | synth | | SFZ v2, voice | missing | sounds `eqN_type=peak` |
-sfz-synth/value/eqN_type/lshelf | synth | | SFZ v2, voice | missing | sounds `eqN_type=lshelf` |
-sfz-synth/value/eqN_type/hshelf | synth | | SFZ v2, voice | missing | sounds `eqN_type=hshelf` |
-sfz-synth/opcode/cutoff | synth | | SFZ v1, voice | missing | sounds `cutoff` |
-sfz-synth/opcode/cutoff2 | synth | | SFZ v2, voice | missing | sounds `cutoff2` |
-sfz-synth/opcode/cutoff2_ccN | synth | | SFZ v2, voice | missing | sounds `cutoff2_ccN` |
-sfz-synth/opcode/cutoff2_onccN | synth | | SFZ v2, voice | missing | sounds `cutoff2_onccN` |
-sfz-synth/opcode/cutoff2_curveccN | synth | | SFZ v2, voice | missing | sounds `cutoff2_curveccN` |
-sfz-synth/opcode/cutoff2_smoothccN | synth | | SFZ v2, voice | missing | sounds `cutoff2_smoothccN` |
-sfz-synth/opcode/cutoff2_stepccN | synth | | SFZ v2, voice | missing | sounds `cutoff2_stepccN` |
-sfz-synth/opcode/cutoff2_chanaft | synth | | SFZ v2, voice | missing | sounds `cutoff2_chanaft` |
-sfz-synth/opcode/cutoff2_polyaft | synth | | SFZ v2, voice | missing | sounds `cutoff2_polyaft` |
-sfz-synth/opcode/cutoff_ccN | synth | | SFZ v1, voice | missing | sounds `cutoff_ccN` |
-sfz-synth/opcode/cutoff_onccN | synth | | SFZ v2, voice | missing | sounds `cutoff_onccN` |
-sfz-synth/opcode/cutoff_curveccN | synth | | SFZ v2, voice | missing | sounds `cutoff_curveccN` |
-sfz-synth/opcode/cutoff_smoothccN | synth | | SFZ v2, voice | missing | sounds `cutoff_smoothccN` |
-sfz-synth/opcode/cutoff_stepccN | synth | | SFZ v2, voice | missing | sounds `cutoff_stepccN` |
-sfz-synth/opcode/cutoff_chanaft | synth | | SFZ v1, voice | missing | sounds `cutoff_chanaft` |
-sfz-synth/opcode/cutoff_polyaft | synth | | SFZ v1, voice | missing | sounds `cutoff_polyaft` |
-sfz-synth/opcode/fil_gain | synth | | ARIA, voice | missing | sounds `fil_gain` |
-sfz-synth/opcode/fil2_gain | synth | | ARIA, voice | missing | sounds `fil2_gain` |
-sfz-synth/opcode/fil2_gain_onccN | synth | | ARIA, voice | missing | sounds `fil2_gain_onccN` |
-sfz-synth/opcode/fil_gain_onccN | synth | | ARIA, voice | missing | sounds `fil_gain_onccN` |
-sfz-synth/opcode/fil_keycenter | synth | | SFZ v1, voice | missing | sounds `fil_keycenter` |
-sfz-synth/opcode/fil2_keycenter | synth | | SFZ v2, voice | missing | sounds `fil2_keycenter` |
-sfz-synth/opcode/fil_keytrack | synth | | SFZ v1, voice | missing | sounds `fil_keytrack` |
-sfz-synth/opcode/fil2_keytrack | synth | | SFZ v2, voice | missing | sounds `fil2_keytrack` |
-sfz-synth/opcode/fil_mode | synth | | ARIA, voice | missing | sounds `fil_mode` |
-sfz-synth/opcode/fil2_mode | synth | | ARIA, voice | missing | sounds `fil2_mode` |
-sfz-synth/opcode/fil_random | synth | | SFZ v1, voice | missing | sounds `fil_random` |
-sfz-synth/opcode/cutoff_random | synth | | SFZ v2, voice | missing | sounds `cutoff_random` |
-sfz-synth/opcode/cutoff2_random | synth | | ARIA, voice | missing | sounds `cutoff2_random` |
-sfz-synth/opcode/fil_type | synth | | SFZ v1, voice | missing | sounds `fil_type` |
-sfz-synth/opcode/filtype | synth | | SFZ v1, voice | missing | sounds `filtype` |
-sfz-synth/opcode/fil2_type | synth | | SFZ v2, voice | missing | sounds `fil2_type` |
-sfz-synth/value/fil_type/lpf_1p | synth | | SFZ v1, voice | missing | sounds `fil_type=lpf_1p` |
-sfz-synth/value/fil_type/hpf_1p | synth | | SFZ v1, voice | missing | sounds `fil_type=hpf_1p` |
-sfz-synth/value/fil_type/lpf_2p | synth | | SFZ v1, voice | missing | sounds `fil_type=lpf_2p` |
-sfz-synth/value/fil_type/hpf_2p | synth | | SFZ v1, voice | missing | sounds `fil_type=hpf_2p` |
-sfz-synth/value/fil_type/bpf_2p | synth | | SFZ v1, voice | missing | sounds `fil_type=bpf_2p` |
-sfz-synth/value/fil_type/brf_2p | synth | | SFZ v1, voice | missing | sounds `fil_type=brf_2p` |
-sfz-synth/value/fil_type/bpf_1p | synth | | SFZ v2, voice | missing | sounds `fil_type=bpf_1p` |
-sfz-synth/value/fil_type/brf_1p | synth | | SFZ v2, voice | missing | sounds `fil_type=brf_1p` |
-sfz-synth/value/fil_type/apf_1p | synth | | SFZ v2, voice | missing | sounds `fil_type=apf_1p` |
-sfz-synth/value/fil_type/lpf_2p_sv | synth | | SFZ v2, voice | missing | sounds `fil_type=lpf_2p_sv` |
-sfz-synth/value/fil_type/hpf_2p_sv | synth | | SFZ v2, voice | missing | sounds `fil_type=hpf_2p_sv` |
-sfz-synth/value/fil_type/bpf_2p_sv | synth | | SFZ v2, voice | missing | sounds `fil_type=bpf_2p_sv` |
-sfz-synth/value/fil_type/brf_2p_sv | synth | | SFZ v2, voice | missing | sounds `fil_type=brf_2p_sv` |
-sfz-synth/value/fil_type/pkf_2p | synth | | SFZ v2, voice | missing | sounds `fil_type=pkf_2p` |
-sfz-synth/value/fil_type/lpf_4p | synth | | SFZ v2, voice | missing | sounds `fil_type=lpf_4p` |
-sfz-synth/value/fil_type/hpf_4p | synth | | SFZ v2, voice | missing | sounds `fil_type=hpf_4p` |
-sfz-synth/value/fil_type/lpf_6p | synth | | SFZ v2, voice | missing | sounds `fil_type=lpf_6p` |
-sfz-synth/value/fil_type/hpf_6p | synth | | SFZ v2, voice | missing | sounds `fil_type=hpf_6p` |
+sfz-synth/opcode/eqN_mode | synth | | ARIA, voice | covered | sounds `eqN_mode` |
+sfz-synth/opcode/eqN_type | synth | | SFZ v2, voice | covered | sounds `eqN_type` |
+sfz-synth/value/eqN_type/peak | synth | | SFZ v2, voice | covered | sounds `eqN_type=peak` |
+sfz-synth/value/eqN_type/lshelf | synth | | SFZ v2, voice | covered | sounds `eqN_type=lshelf` |
+sfz-synth/value/eqN_type/hshelf | synth | | SFZ v2, voice | covered | sounds `eqN_type=hshelf` |
+sfz-synth/opcode/cutoff | synth | | SFZ v1, voice | covered | sounds `cutoff` |
+sfz-synth/opcode/cutoff2 | synth | | SFZ v2, voice | covered | sounds `cutoff2` |
+sfz-synth/opcode/cutoff2_ccN | synth | | SFZ v2, voice | covered | sounds `cutoff2_ccN` |
+sfz-synth/opcode/cutoff2_onccN | synth | | SFZ v2, voice | covered | sounds `cutoff2_onccN` |
+sfz-synth/opcode/cutoff2_curveccN | synth | | SFZ v2, voice | covered | sounds `cutoff2_curveccN` |
+sfz-synth/opcode/cutoff2_smoothccN | synth | | SFZ v2, voice | covered | sounds `cutoff2_smoothccN` |
+sfz-synth/opcode/cutoff2_stepccN | synth | | SFZ v2, voice | covered | sounds `cutoff2_stepccN` |
+sfz-synth/opcode/cutoff2_chanaft | synth | | SFZ v2, voice | covered | sounds `cutoff2_chanaft` |
+sfz-synth/opcode/cutoff2_polyaft | synth | | SFZ v2, voice | covered | sounds `cutoff2_polyaft` |
+sfz-synth/opcode/cutoff_ccN | synth | | SFZ v1, voice | covered | sounds `cutoff_ccN` |
+sfz-synth/opcode/cutoff_onccN | synth | | SFZ v2, voice | covered | sounds `cutoff_onccN` |
+sfz-synth/opcode/cutoff_curveccN | synth | | SFZ v2, voice | covered | sounds `cutoff_curveccN` |
+sfz-synth/opcode/cutoff_smoothccN | synth | | SFZ v2, voice | covered | sounds `cutoff_smoothccN` |
+sfz-synth/opcode/cutoff_stepccN | synth | | SFZ v2, voice | covered | sounds `cutoff_stepccN` |
+sfz-synth/opcode/cutoff_chanaft | synth | | SFZ v1, voice | covered | sounds `cutoff_chanaft` |
+sfz-synth/opcode/cutoff_polyaft | synth | | SFZ v1, voice | covered | sounds `cutoff_polyaft` |
+sfz-synth/opcode/fil_gain | synth | | ARIA, voice | covered | sounds `fil_gain` |
+sfz-synth/opcode/fil2_gain | synth | | ARIA, voice | covered | sounds `fil2_gain` |
+sfz-synth/opcode/fil2_gain_onccN | synth | | ARIA, voice | covered | sounds `fil2_gain_onccN` |
+sfz-synth/opcode/fil_gain_onccN | synth | | ARIA, voice | covered | sounds `fil_gain_onccN` |
+sfz-synth/opcode/fil_keycenter | synth | | SFZ v1, voice | covered | sounds `fil_keycenter` |
+sfz-synth/opcode/fil2_keycenter | synth | | SFZ v2, voice | covered | sounds `fil2_keycenter` |
+sfz-synth/opcode/fil_keytrack | synth | | SFZ v1, voice | covered | sounds `fil_keytrack` |
+sfz-synth/opcode/fil2_keytrack | synth | | SFZ v2, voice | covered | sounds `fil2_keytrack` |
+sfz-synth/opcode/fil_mode | synth | | ARIA, voice | covered | sounds `fil_mode` |
+sfz-synth/opcode/fil2_mode | synth | | ARIA, voice | covered | sounds `fil2_mode` |
+sfz-synth/opcode/fil_random | synth | | SFZ v1, voice | covered | sounds `fil_random` |
+sfz-synth/opcode/cutoff_random | synth | | SFZ v2, voice | covered | sounds `cutoff_random` |
+sfz-synth/opcode/cutoff2_random | synth | | ARIA, voice | covered | sounds `cutoff2_random` |
+sfz-synth/opcode/fil_type | synth | | SFZ v1, voice | covered | sounds `fil_type` |
+sfz-synth/opcode/filtype | synth | | SFZ v1, voice | covered | sounds `filtype` |
+sfz-synth/opcode/fil2_type | synth | | SFZ v2, voice | covered | sounds `fil2_type` |
+sfz-synth/value/fil_type/lpf_1p | synth | | SFZ v1, voice | covered | sounds `fil_type=lpf_1p` |
+sfz-synth/value/fil_type/hpf_1p | synth | | SFZ v1, voice | covered | sounds `fil_type=hpf_1p` |
+sfz-synth/value/fil_type/lpf_2p | synth | | SFZ v1, voice | covered | sounds `fil_type=lpf_2p` |
+sfz-synth/value/fil_type/hpf_2p | synth | | SFZ v1, voice | covered | sounds `fil_type=hpf_2p` |
+sfz-synth/value/fil_type/bpf_2p | synth | | SFZ v1, voice | covered | sounds `fil_type=bpf_2p` |
+sfz-synth/value/fil_type/brf_2p | synth | | SFZ v1, voice | covered | sounds `fil_type=brf_2p` |
+sfz-synth/value/fil_type/bpf_1p | synth | | SFZ v2, voice | covered | sounds `fil_type=bpf_1p` |
+sfz-synth/value/fil_type/brf_1p | synth | | SFZ v2, voice | covered | sounds `fil_type=brf_1p` |
+sfz-synth/value/fil_type/apf_1p | synth | | SFZ v2, voice | covered | sounds `fil_type=apf_1p` |
+sfz-synth/value/fil_type/lpf_2p_sv | synth | | SFZ v2, voice | covered | sounds `fil_type=lpf_2p_sv` |
+sfz-synth/value/fil_type/hpf_2p_sv | synth | | SFZ v2, voice | covered | sounds `fil_type=hpf_2p_sv` |
+sfz-synth/value/fil_type/bpf_2p_sv | synth | | SFZ v2, voice | covered | sounds `fil_type=bpf_2p_sv` |
+sfz-synth/value/fil_type/brf_2p_sv | synth | | SFZ v2, voice | covered | sounds `fil_type=brf_2p_sv` |
+sfz-synth/value/fil_type/pkf_2p | synth | | SFZ v2, voice | covered | sounds `fil_type=pkf_2p` |
+sfz-synth/value/fil_type/lpf_4p | synth | | SFZ v2, voice | covered | sounds `fil_type=lpf_4p` |
+sfz-synth/value/fil_type/hpf_4p | synth | | SFZ v2, voice | covered | sounds `fil_type=hpf_4p` |
+sfz-synth/value/fil_type/lpf_6p | synth | | SFZ v2, voice | covered | sounds `fil_type=lpf_6p` |
+sfz-synth/value/fil_type/hpf_6p | synth | | SFZ v2, voice | covered | sounds `fil_type=hpf_6p` |
 sfz-synth/value/fil_type/comb | synth | | SFZ v2, voice | missing | sounds `fil_type=comb` |
-sfz-synth/value/fil_type/pink | synth | | SFZ v2, voice | missing | sounds `fil_type=pink` |
-sfz-synth/value/fil_type/lsh | synth | | ARIA, voice | missing | sounds `fil_type=lsh` |
-sfz-synth/value/fil_type/hsh | synth | | ARIA, voice | missing | sounds `fil_type=hsh` |
-sfz-synth/value/fil_type/peq | synth | | ARIA, voice | missing | sounds `fil_type=peq` |
-sfz-synth/opcode/fil_veltrack | synth | | SFZ v1, voice | missing | sounds `fil_veltrack` |
-sfz-synth/opcode/fil2_veltrack | synth | | SFZ v2, voice | missing | sounds `fil2_veltrack` |
-sfz-synth/opcode/resonance | synth | | SFZ v1, voice | missing | sounds `resonance` |
-sfz-synth/opcode/resonance2 | synth | | SFZ v2, voice | missing | sounds `resonance2` |
-sfz-synth/opcode/resonance2_onccN | synth | | SFZ v2, voice | missing | sounds `resonance2_onccN` |
-sfz-synth/opcode/resonance2_ccN | synth | | SFZ v2, voice | missing | sounds `resonance2_ccN` |
-sfz-synth/opcode/resonance2_curveccN | synth | | SFZ v2, voice | missing | sounds `resonance2_curveccN` |
-sfz-synth/opcode/resonance2_smoothccN | synth | | SFZ v2, voice | missing | sounds `resonance2_smoothccN` |
-sfz-synth/opcode/resonance2_stepccN | synth | | SFZ v2, voice | missing | sounds `resonance2_stepccN` |
-sfz-synth/opcode/resonance_onccN | synth | | SFZ v2, voice | missing | sounds `resonance_onccN` |
-sfz-synth/opcode/resonance_ccN | synth | | SFZ v2, voice | missing | sounds `resonance_ccN` |
-sfz-synth/opcode/resonance_curveccN | synth | | SFZ v2, voice | missing | sounds `resonance_curveccN` |
-sfz-synth/opcode/resonance_smoothccN | synth | | SFZ v2, voice | missing | sounds `resonance_smoothccN` |
-sfz-synth/opcode/resonance_stepccN | synth | | SFZ v2, voice | missing | sounds `resonance_stepccN` |
-sfz-synth/opcode/resonance_random | synth | | ARIA, voice | missing | sounds `resonance_random` |
-sfz-synth/opcode/resonance2_random | synth | | ARIA, voice | missing | sounds `resonance2_random` |
+sfz-synth/value/fil_type/pink | synth | | SFZ v2, voice | covered | sounds `fil_type=pink` |
+sfz-synth/value/fil_type/lsh | synth | | ARIA, voice | covered | sounds `fil_type=lsh` |
+sfz-synth/value/fil_type/hsh | synth | | ARIA, voice | covered | sounds `fil_type=hsh` |
+sfz-synth/value/fil_type/peq | synth | | ARIA, voice | covered | sounds `fil_type=peq` |
+sfz-synth/opcode/fil_veltrack | synth | | SFZ v1, voice | covered | sounds `fil_veltrack` |
+sfz-synth/opcode/fil2_veltrack | synth | | SFZ v2, voice | covered | sounds `fil2_veltrack` |
+sfz-synth/opcode/resonance | synth | | SFZ v1, voice | covered | sounds `resonance` |
+sfz-synth/opcode/resonance2 | synth | | SFZ v2, voice | covered | sounds `resonance2` |
+sfz-synth/opcode/resonance2_onccN | synth | | SFZ v2, voice | covered | sounds `resonance2_onccN` |
+sfz-synth/opcode/resonance2_ccN | synth | | SFZ v2, voice | covered | sounds `resonance2_ccN` |
+sfz-synth/opcode/resonance2_curveccN | synth | | SFZ v2, voice | covered | sounds `resonance2_curveccN` |
+sfz-synth/opcode/resonance2_smoothccN | synth | | SFZ v2, voice | covered | sounds `resonance2_smoothccN` |
+sfz-synth/opcode/resonance2_stepccN | synth | | SFZ v2, voice | covered | sounds `resonance2_stepccN` |
+sfz-synth/opcode/resonance_onccN | synth | | SFZ v2, voice | covered | sounds `resonance_onccN` |
+sfz-synth/opcode/resonance_ccN | synth | | SFZ v2, voice | covered | sounds `resonance_ccN` |
+sfz-synth/opcode/resonance_curveccN | synth | | SFZ v2, voice | covered | sounds `resonance_curveccN` |
+sfz-synth/opcode/resonance_smoothccN | synth | | SFZ v2, voice | covered | sounds `resonance_smoothccN` |
+sfz-synth/opcode/resonance_stepccN | synth | | SFZ v2, voice | covered | sounds `resonance_stepccN` |
+sfz-synth/opcode/resonance_random | synth | | ARIA, voice | covered | sounds `resonance_random` |
+sfz-synth/opcode/resonance2_random | synth | | ARIA, voice | covered | sounds `resonance2_random` |
 sfz-synth/opcode/noise_filter | synth | | SFZ v2, voice | missing | sounds `noise_filter` |
 sfz-synth/value/noise_filter/on | synth | | SFZ v2, voice | missing | sounds `noise_filter=on` |
 sfz-synth/value/noise_filter/off | synth | | SFZ v2, voice | missing | sounds `noise_filter=off` |
@@ -467,71 +467,71 @@ sfz-synth/opcode/ampeg_decay_zero | synth | | ARIA, voice | covered | sounds `am
 sfz-synth/opcode/ampeg_dynamic | synth | | ARIA, voice | covered | sounds `ampeg_dynamic` |
 sfz-synth/opcode/ampeg_release_shape | synth | | ARIA, voice | covered | sounds `ampeg_release_shape` |
 sfz-synth/opcode/ampeg_release_zero | synth | | ARIA, voice | covered | sounds `ampeg_release_zero` |
-sfz-synth/opcode/fileg_attack_shape | synth | | ARIA, voice | missing | sounds `fileg_attack_shape` |
-sfz-synth/opcode/fileg_decay_shape | synth | | ARIA, voice | missing | sounds `fileg_decay_shape` |
-sfz-synth/opcode/fileg_decay_zero | synth | | ARIA, voice | missing | sounds `fileg_decay_zero` |
-sfz-synth/opcode/fileg_release_shape | synth | | ARIA, voice | missing | sounds `fileg_release_shape` |
-sfz-synth/opcode/fileg_release_zero | synth | | ARIA, voice | missing | sounds `fileg_release_zero` |
-sfz-synth/opcode/fileg_dynamic | synth | | ARIA, voice | missing | sounds `fileg_dynamic` |
+sfz-synth/opcode/fileg_attack_shape | synth | | ARIA, voice | covered | sounds `fileg_attack_shape` |
+sfz-synth/opcode/fileg_decay_shape | synth | | ARIA, voice | covered | sounds `fileg_decay_shape` |
+sfz-synth/opcode/fileg_decay_zero | synth | | ARIA, voice | covered | sounds `fileg_decay_zero` |
+sfz-synth/opcode/fileg_release_shape | synth | | ARIA, voice | covered | sounds `fileg_release_shape` |
+sfz-synth/opcode/fileg_release_zero | synth | | ARIA, voice | covered | sounds `fileg_release_zero` |
+sfz-synth/opcode/fileg_dynamic | synth | | ARIA, voice | covered | sounds `fileg_dynamic` |
 sfz-synth/opcode/pitcheg_attack_shape | synth | | ARIA, voice | missing | sounds `pitcheg_attack_shape` |
 sfz-synth/opcode/pitcheg_decay_shape | synth | | ARIA, voice | missing | sounds `pitcheg_decay_shape` |
 sfz-synth/opcode/pitcheg_decay_zero | synth | | ARIA, voice | missing | sounds `pitcheg_decay_zero` |
 sfz-synth/opcode/pitcheg_release_shape | synth | | ARIA, voice | missing | sounds `pitcheg_release_shape` |
 sfz-synth/opcode/pitcheg_release_zero | synth | | ARIA, voice | missing | sounds `pitcheg_release_zero` |
 sfz-synth/opcode/pitcheg_dynamic | synth | | ARIA, voice | missing | sounds `pitcheg_dynamic` |
-sfz-synth/opcode/fileg_attack | synth | | SFZ v1, voice | missing | sounds `fileg_attack` |
-sfz-synth/opcode/fil_attack | synth | | SFZ v2, voice | missing | sounds `fil_attack` |
-sfz-synth/opcode/fileg_attack_onccN | synth | | ARIA, voice | missing | sounds `fileg_attack_onccN` |
-sfz-synth/opcode/fileg_attackccN | synth | | ARIA, voice | missing | sounds `fileg_attackccN` |
-sfz-synth/opcode/fileg_attack_curveccN | synth | | ARIA, voice | missing | sounds `fileg_attack_curveccN` |
-sfz-synth/opcode/fileg_vel2attack | synth | | SFZ v1, voice | missing | sounds `fileg_vel2attack` |
-sfz-synth/opcode/fil_vel2attack | synth | | SFZ v2, voice | missing | sounds `fil_vel2attack` |
-sfz-synth/opcode/fileg_decay | synth | | SFZ v1, voice | missing | sounds `fileg_decay` |
-sfz-synth/opcode/fil_decay | synth | | SFZ v2, voice | missing | sounds `fil_decay` |
-sfz-synth/opcode/fileg_decay_onccN | synth | | ARIA, voice | missing | sounds `fileg_decay_onccN` |
-sfz-synth/opcode/fileg_decayccN | synth | | ARIA, voice | missing | sounds `fileg_decayccN` |
-sfz-synth/opcode/fileg_decay_curveccN | synth | | ARIA, voice | missing | sounds `fileg_decay_curveccN` |
-sfz-synth/opcode/fileg_vel2decay | synth | | SFZ v1, voice | missing | sounds `fileg_vel2decay` |
-sfz-synth/opcode/fil_vel2decay | synth | | SFZ v2, voice | missing | sounds `fil_vel2decay` |
-sfz-synth/opcode/fileg_delay | synth | | SFZ v1, voice | missing | sounds `fileg_delay` |
-sfz-synth/opcode/fil_delay | synth | | SFZ v2, voice | missing | sounds `fil_delay` |
-sfz-synth/opcode/fileg_delay_onccN | synth | | ARIA, voice | missing | sounds `fileg_delay_onccN` |
-sfz-synth/opcode/fileg_delayccN | synth | | ARIA, voice | missing | sounds `fileg_delayccN` |
-sfz-synth/opcode/fileg_delay_curveccN | synth | | ARIA, voice | missing | sounds `fileg_delay_curveccN` |
-sfz-synth/opcode/fileg_vel2delay | synth | | SFZ v1, voice | missing | sounds `fileg_vel2delay` |
-sfz-synth/opcode/fil_vel2delay | synth | | SFZ v2, voice | missing | sounds `fil_vel2delay` |
-sfz-synth/opcode/fileg_depth | synth | | SFZ v1, voice | missing | sounds `fileg_depth` |
-sfz-synth/opcode/fil_depth | synth | | SFZ v2, voice | missing | sounds `fil_depth` |
-sfz-synth/opcode/fileg_depth_onccN | synth | | ARIA, voice | missing | sounds `fileg_depth_onccN` |
-sfz-synth/opcode/fileg_depthccN | synth | | ARIA, voice | missing | sounds `fileg_depthccN` |
-sfz-synth/opcode/fileg_depth_curveccN | synth | | ARIA, voice | missing | sounds `fileg_depth_curveccN` |
-sfz-synth/opcode/fileg_vel2depth | synth | | SFZ v1, voice | missing | sounds `fileg_vel2depth` |
-sfz-synth/opcode/fil_vel2depth | synth | | SFZ v2, voice | missing | sounds `fil_vel2depth` |
-sfz-synth/opcode/fileg_hold | synth | | SFZ v1, voice | missing | sounds `fileg_hold` |
-sfz-synth/opcode/fil_hold | synth | | SFZ v2, voice | missing | sounds `fil_hold` |
-sfz-synth/opcode/fileg_hold_onccN | synth | | ARIA, voice | missing | sounds `fileg_hold_onccN` |
-sfz-synth/opcode/fileg_holdccN | synth | | ARIA, voice | missing | sounds `fileg_holdccN` |
-sfz-synth/opcode/fileg_hold_curveccN | synth | | ARIA, voice | missing | sounds `fileg_hold_curveccN` |
-sfz-synth/opcode/fileg_vel2hold | synth | | SFZ v1, voice | missing | sounds `fileg_vel2hold` |
-sfz-synth/opcode/fil_vel2hold | synth | | SFZ v2, voice | missing | sounds `fil_vel2hold` |
-sfz-synth/opcode/fileg_release | synth | | SFZ v1, voice | missing | sounds `fileg_release` |
-sfz-synth/opcode/fil_release | synth | | SFZ v2, voice | missing | sounds `fil_release` |
-sfz-synth/opcode/fileg_release_onccN | synth | | ARIA, voice | missing | sounds `fileg_release_onccN` |
-sfz-synth/opcode/fileg_releaseccN | synth | | ARIA, voice | missing | sounds `fileg_releaseccN` |
-sfz-synth/opcode/fileg_release_curveccN | synth | | ARIA, voice | missing | sounds `fileg_release_curveccN` |
-sfz-synth/opcode/fileg_vel2release | synth | | SFZ v1, voice | missing | sounds `fileg_vel2release` |
-sfz-synth/opcode/fil_vel2release | synth | | SFZ v2, voice | missing | sounds `fil_vel2release` |
-sfz-synth/opcode/fileg_start | synth | | SFZ v1, voice | missing | sounds `fileg_start` |
-sfz-synth/opcode/fileg_start_onccN | synth | | ARIA, voice | missing | sounds `fileg_start_onccN` |
-sfz-synth/opcode/fileg_startccN | synth | | ARIA, voice | missing | sounds `fileg_startccN` |
-sfz-synth/opcode/fileg_start_curveccN | synth | | ARIA, voice | missing | sounds `fileg_start_curveccN` |
-sfz-synth/opcode/fileg_sustain | synth | | SFZ v1, voice | missing | sounds `fileg_sustain` |
-sfz-synth/opcode/fil_sustain | synth | | SFZ v2, voice | missing | sounds `fil_sustain` |
-sfz-synth/opcode/fileg_sustain_onccN | synth | | ARIA, voice | missing | sounds `fileg_sustain_onccN` |
-sfz-synth/opcode/fileg_sustainccN | synth | | ARIA, voice | missing | sounds `fileg_sustainccN` |
-sfz-synth/opcode/fileg_sustain_curveccN | synth | | ARIA, voice | missing | sounds `fileg_sustain_curveccN` |
-sfz-synth/opcode/fileg_vel2sustain | synth | | SFZ v1, voice | missing | sounds `fileg_vel2sustain` |
-sfz-synth/opcode/fil_vel2sustain | synth | | SFZ v2, voice | missing | sounds `fil_vel2sustain` |
+sfz-synth/opcode/fileg_attack | synth | | SFZ v1, voice | covered | sounds `fileg_attack` |
+sfz-synth/opcode/fil_attack | synth | | SFZ v2, voice | covered | sounds `fil_attack` |
+sfz-synth/opcode/fileg_attack_onccN | synth | | ARIA, voice | covered | sounds `fileg_attack_onccN` |
+sfz-synth/opcode/fileg_attackccN | synth | | ARIA, voice | covered | sounds `fileg_attackccN` |
+sfz-synth/opcode/fileg_attack_curveccN | synth | | ARIA, voice | covered | sounds `fileg_attack_curveccN` |
+sfz-synth/opcode/fileg_vel2attack | synth | | SFZ v1, voice | covered | sounds `fileg_vel2attack` |
+sfz-synth/opcode/fil_vel2attack | synth | | SFZ v2, voice | covered | sounds `fil_vel2attack` |
+sfz-synth/opcode/fileg_decay | synth | | SFZ v1, voice | covered | sounds `fileg_decay` |
+sfz-synth/opcode/fil_decay | synth | | SFZ v2, voice | covered | sounds `fil_decay` |
+sfz-synth/opcode/fileg_decay_onccN | synth | | ARIA, voice | covered | sounds `fileg_decay_onccN` |
+sfz-synth/opcode/fileg_decayccN | synth | | ARIA, voice | covered | sounds `fileg_decayccN` |
+sfz-synth/opcode/fileg_decay_curveccN | synth | | ARIA, voice | covered | sounds `fileg_decay_curveccN` |
+sfz-synth/opcode/fileg_vel2decay | synth | | SFZ v1, voice | covered | sounds `fileg_vel2decay` |
+sfz-synth/opcode/fil_vel2decay | synth | | SFZ v2, voice | covered | sounds `fil_vel2decay` |
+sfz-synth/opcode/fileg_delay | synth | | SFZ v1, voice | covered | sounds `fileg_delay` |
+sfz-synth/opcode/fil_delay | synth | | SFZ v2, voice | covered | sounds `fil_delay` |
+sfz-synth/opcode/fileg_delay_onccN | synth | | ARIA, voice | covered | sounds `fileg_delay_onccN` |
+sfz-synth/opcode/fileg_delayccN | synth | | ARIA, voice | covered | sounds `fileg_delayccN` |
+sfz-synth/opcode/fileg_delay_curveccN | synth | | ARIA, voice | covered | sounds `fileg_delay_curveccN` |
+sfz-synth/opcode/fileg_vel2delay | synth | | SFZ v1, voice | covered | sounds `fileg_vel2delay` |
+sfz-synth/opcode/fil_vel2delay | synth | | SFZ v2, voice | covered | sounds `fil_vel2delay` |
+sfz-synth/opcode/fileg_depth | synth | | SFZ v1, voice | covered | sounds `fileg_depth` |
+sfz-synth/opcode/fil_depth | synth | | SFZ v2, voice | covered | sounds `fil_depth` |
+sfz-synth/opcode/fileg_depth_onccN | synth | | ARIA, voice | covered | sounds `fileg_depth_onccN` |
+sfz-synth/opcode/fileg_depthccN | synth | | ARIA, voice | covered | sounds `fileg_depthccN` |
+sfz-synth/opcode/fileg_depth_curveccN | synth | | ARIA, voice | covered | sounds `fileg_depth_curveccN` |
+sfz-synth/opcode/fileg_vel2depth | synth | | SFZ v1, voice | covered | sounds `fileg_vel2depth` |
+sfz-synth/opcode/fil_vel2depth | synth | | SFZ v2, voice | covered | sounds `fil_vel2depth` |
+sfz-synth/opcode/fileg_hold | synth | | SFZ v1, voice | covered | sounds `fileg_hold` |
+sfz-synth/opcode/fil_hold | synth | | SFZ v2, voice | covered | sounds `fil_hold` |
+sfz-synth/opcode/fileg_hold_onccN | synth | | ARIA, voice | covered | sounds `fileg_hold_onccN` |
+sfz-synth/opcode/fileg_holdccN | synth | | ARIA, voice | covered | sounds `fileg_holdccN` |
+sfz-synth/opcode/fileg_hold_curveccN | synth | | ARIA, voice | covered | sounds `fileg_hold_curveccN` |
+sfz-synth/opcode/fileg_vel2hold | synth | | SFZ v1, voice | covered | sounds `fileg_vel2hold` |
+sfz-synth/opcode/fil_vel2hold | synth | | SFZ v2, voice | covered | sounds `fil_vel2hold` |
+sfz-synth/opcode/fileg_release | synth | | SFZ v1, voice | covered | sounds `fileg_release` |
+sfz-synth/opcode/fil_release | synth | | SFZ v2, voice | covered | sounds `fil_release` |
+sfz-synth/opcode/fileg_release_onccN | synth | | ARIA, voice | covered | sounds `fileg_release_onccN` |
+sfz-synth/opcode/fileg_releaseccN | synth | | ARIA, voice | covered | sounds `fileg_releaseccN` |
+sfz-synth/opcode/fileg_release_curveccN | synth | | ARIA, voice | covered | sounds `fileg_release_curveccN` |
+sfz-synth/opcode/fileg_vel2release | synth | | SFZ v1, voice | covered | sounds `fileg_vel2release` |
+sfz-synth/opcode/fil_vel2release | synth | | SFZ v2, voice | covered | sounds `fil_vel2release` |
+sfz-synth/opcode/fileg_start | synth | | SFZ v1, voice | covered | sounds `fileg_start` |
+sfz-synth/opcode/fileg_start_onccN | synth | | ARIA, voice | covered | sounds `fileg_start_onccN` |
+sfz-synth/opcode/fileg_startccN | synth | | ARIA, voice | covered | sounds `fileg_startccN` |
+sfz-synth/opcode/fileg_start_curveccN | synth | | ARIA, voice | covered | sounds `fileg_start_curveccN` |
+sfz-synth/opcode/fileg_sustain | synth | | SFZ v1, voice | covered | sounds `fileg_sustain` |
+sfz-synth/opcode/fil_sustain | synth | | SFZ v2, voice | covered | sounds `fil_sustain` |
+sfz-synth/opcode/fileg_sustain_onccN | synth | | ARIA, voice | covered | sounds `fileg_sustain_onccN` |
+sfz-synth/opcode/fileg_sustainccN | synth | | ARIA, voice | covered | sounds `fileg_sustainccN` |
+sfz-synth/opcode/fileg_sustain_curveccN | synth | | ARIA, voice | covered | sounds `fileg_sustain_curveccN` |
+sfz-synth/opcode/fileg_vel2sustain | synth | | SFZ v1, voice | covered | sounds `fileg_vel2sustain` |
+sfz-synth/opcode/fil_vel2sustain | synth | | SFZ v2, voice | covered | sounds `fil_vel2sustain` |
 sfz-synth/opcode/pitcheg_attack | synth | | SFZ v1, voice | missing | sounds `pitcheg_attack` |
 sfz-synth/opcode/pitch_attack | synth | | SFZ v2, voice | missing | sounds `pitch_attack` |
 sfz-synth/opcode/pitcheg_attack_onccN | synth | | ARIA, voice | missing | sounds `pitcheg_attack_onccN` |

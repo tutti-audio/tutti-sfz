@@ -1,7 +1,5 @@
 //! One region sounding one note.
 
-use core::marker::PhantomData;
-
 use tutti_buffers::{Float, I24, Planes, PlanesMut};
 use tutti_dsp_interpolation::{Curvature, Exponent, Law, Modulation, Offset};
 use tutti_dsp_sample::{
@@ -10,15 +8,16 @@ use tutti_dsp_sample::{
 };
 use tutti_dsp_synthesis::{Envelope, EnvelopeDesign, EnvelopeStage};
 use tutti_sfz_file::{
-    Amount, ControllerRange, End, Envelope as EnvelopeSettings, LoopMode, LoopType,
-    Modulation as Route, OffMode, OffsetMode, PlayDirection, Region, RegionIndex, Source,
-    SourceNumber,
+    Amount, Combine, ControllerRange, DepthSource, End, Envelope as EnvelopeSettings, EnvelopeId,
+    FilterSlot, FrequencyDepth, LoopMode, LoopType, Modulation as Route, OffMode, OffsetMode,
+    PlayDirection, Region, RegionIndex, Source, SourceNumber,
 };
-use tutti_units::{Cents, Real, SampleRate, Samples, Seconds};
+use tutti_units::{Cents, Db, Hz, Real, SampleRate, Samples, Seconds};
 
 use crate::amplitude::{self, Placement};
 
 use crate::bank::{Bank, Frames, Sample, Sound};
+use crate::filter::{Chain, Controls, Design, MAX_BANDS};
 use crate::inputs::{ChannelInputs, InstrumentState, World};
 use crate::select::Strike;
 use crate::sinc::SincTables;
@@ -74,8 +73,55 @@ struct Tuned {
     ratio: f64,
 }
 
+/// An envelope of the voice and the settings it runs.
 #[derive(Debug, Clone)]
-struct Playing {
+struct Generator {
+    envelope: Envelope,
+    settings: EnvelopeSettings,
+    /// The release time as the controls now have it.
+    release: Seconds,
+}
+
+impl Generator {
+    /// Starts `settings`, at the level of the first frame.
+    fn new(settings: EnvelopeSettings, rate: SampleRate) -> Self {
+        let design = EnvelopeDesign::new(&amplitude::stages(&settings), rate);
+        let mut envelope = Envelope::new(design);
+        envelope.start(design);
+        envelope.advance(Samples::new(1));
+        Self {
+            envelope,
+            release: settings.release,
+            settings,
+        }
+    }
+
+    /// Takes the settings as the controls now have them: under `_dynamic` the envelope follows.
+    fn follow(&mut self, now: EnvelopeSettings, rate: SampleRate) {
+        self.release = now.release;
+        if now.dynamic && now != self.settings {
+            self.settings = now;
+            self.retarget(rate);
+        }
+    }
+
+    fn release(&mut self, rate: SampleRate) {
+        // The release time is the one of this moment (`opcodes/ampeg_dynamic`).
+        if !self.settings.dynamic && self.release != self.settings.release {
+            self.settings.release = self.release;
+            self.retarget(rate);
+        }
+        self.envelope.release();
+    }
+
+    fn retarget(&mut self, rate: SampleRate) {
+        let stages = amplitude::stages(&self.settings);
+        self.envelope.retarget(EnvelopeDesign::new(&stages, rate));
+    }
+}
+
+#[derive(Debug, Clone)]
+struct Playing<F: Real> {
     strike: Strike,
     sound: Sound,
     reader: Option<SampleReader>,
@@ -95,11 +141,10 @@ struct Playing {
     /// The read rate of this period.
     rate: f64,
     tuned: Option<Tuned>,
-    envelope: Envelope,
-    /// The settings the envelope runs.
-    ampeg: EnvelopeSettings,
-    /// The release time as the controls now have it.
-    release: Seconds,
+    ampeg: Generator,
+    /// `fileg`, where the region gives it a depth.
+    fileg: Option<Generator>,
+    chain: Chain<F>,
     released: bool,
     /// The gain that the note-on fixed: `rt_decay`, velocity, its crossfades and key tracking.
     gain: f64,
@@ -150,10 +195,9 @@ impl Off {
 
 /// A region sounding, into frames of `F`. Its state is inline and it allocates nothing.
 #[derive(Debug, Clone)]
-pub struct Voice<F> {
+pub struct Voice<F: Real> {
     settings: VoiceSettings,
-    playing: Option<Playing>,
-    frames: PhantomData<fn() -> F>,
+    playing: Option<Playing<F>>,
 }
 
 impl<F: Float + SamplePoint<F>> Voice<F> {
@@ -162,7 +206,6 @@ impl<F: Float + SamplePoint<F>> Voice<F> {
         Self {
             settings,
             playing: None,
-            frames: PhantomData,
         }
     }
 
@@ -240,15 +283,11 @@ impl<F: Float + SamplePoint<F>> Voice<F> {
         if let Some(reader) = &mut playing.reader {
             reader.release();
         }
-        // The release time is the one of this moment (`opcodes/ampeg_dynamic`).
-        if !playing.ampeg.dynamic && playing.release != playing.ampeg.release {
-            playing.ampeg.release = playing.release;
-            let stages = amplitude::stages(&playing.ampeg);
-            playing
-                .envelope
-                .retarget(EnvelopeDesign::new(&stages, self.settings.rate));
+        let rate = self.settings.rate;
+        playing.ampeg.release(rate);
+        if let Some(fileg) = &mut playing.fileg {
+            fileg.release(rate);
         }
-        playing.envelope.release();
     }
 
     /// Adds the voice's next frames to `out`. `tuning` is what the device adds to the pitch
@@ -361,8 +400,8 @@ fn read<F: Float, S: SamplePoint<F>>(
     right.copy_from_slice(&block[second..second + n]);
 }
 
-impl Playing {
-    fn new<W: World, F>(
+impl<F: Float + SamplePoint<F>> Playing<F> {
+    fn new<W: World>(
         bank: &Bank,
         strike: Strike,
         inputs: &Inputs<'_, W, F>,
@@ -493,11 +532,18 @@ impl Playing {
             _ => None,
         });
 
-        let ampeg = amplitude::ampeg(region, &|pick| sum(pick, 0.0));
-        let design = EnvelopeDesign::new(&amplitude::stages(&ampeg), rate);
-        let mut envelope = Envelope::new(design);
-        envelope.start(design);
-        envelope.advance(Samples::new(1));
+        let envelope = |id| {
+            Generator::new(
+                amplitude::settings(region, id, &|pick| sum(pick, 0.0)),
+                rate,
+            )
+        };
+        let ampeg = envelope(EnvelopeId::Amplitude);
+        let fileg = region
+            .modulations
+            .iter()
+            .any(|m| m.source == Source::Envelope(EnvelopeId::Filter))
+            .then(|| envelope(EnvelopeId::Filter));
 
         Some(Self {
             strike,
@@ -512,9 +558,9 @@ impl Playing {
             bent: false,
             rate: 1.0,
             tuned,
-            envelope,
-            release: ampeg.release,
             ampeg,
+            fileg,
+            chain: Chain::new(),
             released: false,
             gain: struck_gain(bank, region, inputs.instrument, channel, &strike),
             from: [0.0; 4],
@@ -528,7 +574,7 @@ impl Playing {
     }
 
     /// The work of one control period: the direction, the bend and the read rate.
-    fn control<W: World, F>(
+    fn control<W: World>(
         &mut self,
         bank: &Bank,
         region: &Region,
@@ -596,7 +642,7 @@ impl Playing {
     }
 
     /// The envelope's settings and the amplitude matrix of one control period.
-    fn level<W: World, F>(
+    fn level<W: World>(
         &mut self,
         bank: &Bank,
         region: &Region,
@@ -642,31 +688,33 @@ impl Playing {
             smooth(&mut self.pan_cc, controller(10), DEFAULT_SMOOTH);
         }
 
-        // What each modulation of a target adds or multiplies by.
-        let smoothed = &self.smoothed;
-        let parts = |pick: fn(Amount) -> Option<f64>| {
-            let mut slot = 0;
-            region.modulations.iter().filter_map(move |route| {
-                let smoothing = route.smooth.get() > 0.0 && slot < SMOOTHED;
-                let at = slot;
-                slot += usize::from(smoothing);
-                let depth = pick(route.amount)?;
-                let value = if route.source == Source::Random {
-                    return Some((route.combine, depth * strike.draws.of(route.amount)));
-                } else if smoothing {
-                    smoothed[at]
-                } else {
-                    source(bank, state, channel, &strike, route.source)?
-                };
-                Some((route.combine, part(bank, route, depth, value)))
-            })
+        // `fileg`'s level at the start of this period.
+        let fileg = match &mut self.fileg {
+            Some(fileg) => {
+                if fileg.settings.dynamic || !self.released {
+                    let now = amplitude::settings(region, EnvelopeId::Filter, &|pick| {
+                        modulated(bank, region, state, channel, &strike, pick, 0.0)
+                    });
+                    fileg.follow(now, rate);
+                }
+                let level = fileg.envelope.level().get();
+                fileg.envelope.advance(Samples::new(PERIOD));
+                level
+            }
+            None => 0.0,
         };
-        let added = |base: f64, pick: fn(Amount) -> Option<f64>| {
-            base + parts(pick).map(|(_, x)| x).sum::<f64>()
+        let moves = Moves {
+            bank,
+            region,
+            state,
+            channel,
+            strike,
+            smoothed: &self.smoothed,
+            fileg,
         };
 
         let amplifier = &region.amplifier;
-        let volume = added(
+        let volume = moves.added(
             amplifier.volume.get()
                 + amplifier.global_volume.get()
                 + amplifier.master_volume.get()
@@ -681,7 +729,7 @@ impl Playing {
                 * amplifier.global_amplitude.get()
                 * amplifier.master_amplitude.get()
                 * amplifier.group_amplitude.get(),
-            parts(|a| match a {
+            moves.parts(|a| match a {
                 Amount::Amplitude(x) => Some(x.get()),
                 _ => None,
             }),
@@ -693,7 +741,7 @@ impl Playing {
         }
         let note = f64::from(strike.note.key.get());
         let velocity = f64::from(strike.note.velocity.get()) / 127.0;
-        let mut pan = added(
+        let mut pan = moves.added(
             amplifier.pan.get()
                 + amplifier.pan_keytrack.get() * (note - f64::from(amplifier.pan_keycenter.get()))
                 + amplifier.pan_veltrack.get() * velocity,
@@ -706,7 +754,7 @@ impl Playing {
             pan += bank.curve(1, self.pan_cc);
         }
         let width = amplifier.width;
-        let width = added(
+        let width = moves.added(
             if width.swapped {
                 -width.amount.get()
             } else {
@@ -717,7 +765,7 @@ impl Playing {
                 _ => None,
             },
         );
-        let position = added(
+        let position = moves.added(
             amplifier.position.get()
                 + amplifier.position_keytrack / 100.0
                     * (note - f64::from(amplifier.position_keycenter.get()))
@@ -742,16 +790,80 @@ impl Playing {
                 * amplitude::fade_out(fade.fade_out, value, crossfades.controller_curve);
         }
 
-        if region.envelopes.amplitude.dynamic || !self.released {
-            let ampeg = amplitude::ampeg(region, &|pick| {
+        for (index, settings) in region.filters.iter().enumerate() {
+            let Some((settings, cutoff)) = settings
+                .as_ref()
+                .and_then(|s| s.cutoff.map(|cutoff| (s, cutoff)))
+            else {
+                continue;
+            };
+            let slot = if index == 0 {
+                FilterSlot::First
+            } else {
+                FilterSlot::Second
+            };
+            let cents = moves.added(
+                settings.keytrack.get() * (note - f64::from(settings.keycenter.get()))
+                    + settings.veltrack.get() * velocity,
+                |a| match a {
+                    Amount::Cutoff(of, FrequencyDepth::Cents(c)) if of == slot => Some(c.get()),
+                    _ => None,
+                },
+            );
+            let hertz = moves.added(0.0, |a| match a {
+                Amount::Cutoff(of, FrequencyDepth::Hertz(f)) if of == slot => Some(f.get()),
+                _ => None,
+            });
+            let resonance = moves.added(settings.resonance.get(), |a| match a {
+                Amount::Resonance(of, x) if of == slot => Some(x.get()),
+                _ => None,
+            });
+            let gain = moves.added(settings.gain.get(), |a| match a {
+                Amount::FilterGain(of, x) if of == slot => Some(x.get()),
+                _ => None,
+            });
+            let controls = Controls {
+                cutoff: Hz::new(cutoff.get() * <f64 as Real>::exp2(cents / 1200.0) + hertz),
+                resonance: Db::new(resonance),
+                gain: Db::new(gain),
+            };
+            let design = Design::new(settings.kind, controls, rate);
+            self.chain.filter(index, design, self.primed);
+        }
+        for (index, band) in region.equalizer.iter().take(MAX_BANDS).enumerate() {
+            let number = band.number;
+            let cents = moves.added(0.0, |a| match a {
+                Amount::BandFrequency(n, FrequencyDepth::Cents(c)) if n == number => Some(c.get()),
+                _ => None,
+            });
+            let centre = moves.added(band.frequency.get(), |a| match a {
+                Amount::BandFrequency(n, FrequencyDepth::Hertz(f)) if n == number => Some(f.get()),
+                _ => None,
+            });
+            let width = moves.added(band.bandwidth.get(), |a| match a {
+                Amount::BandWidth(n, x) if n == number => Some(x.get()),
+                _ => None,
+            });
+            let gain = moves.added(band.gain.get(), |a| match a {
+                Amount::BandGain(n, x) if n == number => Some(x.get()),
+                _ => None,
+            });
+            self.chain.band(
+                index,
+                band.kind,
+                Hz::new(centre * <f64 as Real>::exp2(cents / 1200.0)),
+                width,
+                Db::new(gain),
+                rate,
+                self.primed,
+            );
+        }
+
+        if self.ampeg.settings.dynamic || !self.released {
+            let now = amplitude::settings(region, EnvelopeId::Amplitude, &|pick| {
                 modulated(bank, region, state, channel, &strike, pick, 0.0)
             });
-            self.release = ampeg.release;
-            if ampeg.dynamic && ampeg != self.ampeg {
-                self.envelope
-                    .retarget(EnvelopeDesign::new(&amplitude::stages(&ampeg), rate));
-                self.ampeg = ampeg;
-            }
+            self.ampeg.follow(now, rate);
         }
 
         let mut gain = self.gain * level * <f64 as Real>::powf(10.0, volume / 20.0);
@@ -776,7 +888,7 @@ impl Playing {
     }
 
     /// Fills the next frames, gain and envelope applied, and says whether the voice has ended.
-    fn frames<F: Float + SamplePoint<F>>(
+    fn frames(
         &mut self,
         bank: &Bank,
         region: &Region,
@@ -853,6 +965,13 @@ impl Playing {
             left.fill(F::ZERO);
             right.fill(F::ZERO);
         }
+        // A mono source is filtered once and copied to the other side.
+        if matches!(self.sound, Sound::Sample(n) if bank.sample(n).frames.channels() == 2) {
+            self.chain.process(into, PERIOD, left, Some(right));
+        } else {
+            self.chain.process(into, PERIOD, left, None);
+            right.copy_from_slice(left);
+        }
         for (i, ((l, r), fade)) in left
             .iter_mut()
             .zip(right.iter_mut())
@@ -861,11 +980,11 @@ impl Playing {
             .enumerate()
         {
             // A fade that turns the voice off holds the envelope where it was.
-            let envelope = self.envelope.level().get();
+            let envelope = self.ampeg.envelope.level().get();
             let off = match &mut self.off {
                 Some(off) => off.next(),
                 None => {
-                    self.envelope.advance(Samples::new(1));
+                    self.ampeg.envelope.advance(Samples::new(1));
                     1.0
                 }
             };
@@ -880,11 +999,75 @@ impl Playing {
             *r = at(2) * a + at(3) * b;
         }
         // A decay to no level sounds no more, unless a controller can raise it.
-        let silent = !self.ampeg.dynamic
-            && self.envelope.stage() == EnvelopeStage::Sustain
-            && self.ampeg.sustain.get() == 0.0;
+        let ampeg = &self.ampeg;
+        let silent = !ampeg.settings.dynamic
+            && ampeg.envelope.stage() == EnvelopeStage::Sustain
+            && ampeg.settings.sustain.get() == 0.0;
         let turned_off = self.off.is_some_and(|off| off.done >= off.frames);
-        ended || silent || turned_off || self.envelope.is_idle()
+        ended || silent || turned_off || self.ampeg.envelope.is_idle()
+    }
+}
+
+/// What a voice's modulations move its targets by in one period.
+struct Moves<'a, C> {
+    bank: &'a Bank,
+    region: &'a Region,
+    state: &'a InstrumentState,
+    channel: &'a C,
+    strike: Strike,
+    smoothed: &'a [f64; SMOOTHED],
+    /// `fileg`'s level.
+    fileg: f64,
+}
+
+impl<'a, C: ChannelInputs> Moves<'a, C> {
+    /// What each modulation of the target `pick` names adds or multiplies by.
+    fn parts<P: Fn(Amount) -> Option<f64>>(&self, pick: P) -> impl Iterator<Item = (Combine, f64)> {
+        let mut slot = 0;
+        self.region.modulations.iter().filter_map(move |route| {
+            let smoothing = route.smooth.get() > 0.0 && slot < SMOOTHED;
+            let at = slot;
+            slot += usize::from(smoothing);
+            let depth = pick(route.amount)?;
+            let value = match route.source {
+                Source::Random => {
+                    return Some((route.combine, depth * self.strike.draws.of(route.amount)));
+                }
+                // An envelope's level times its depth, which other sources move.
+                Source::Envelope(EnvelopeId::Filter) => {
+                    return Some((route.combine, self.depth(route, depth, &pick) * self.fileg));
+                }
+                _ if smoothing => self.smoothed[at],
+                source_ => self.value(source_)?,
+            };
+            Some((route.combine, part(self.bank, route, depth, value)))
+        })
+    }
+
+    fn added<P: Fn(Amount) -> Option<f64>>(&self, base: f64, pick: P) -> f64 {
+        base + self.parts(pick).map(|(_, x)| x).sum::<f64>()
+    }
+
+    fn value(&self, of: Source) -> Option<f64> {
+        source(self.bank, self.state, self.channel, &self.strike, of)
+    }
+
+    fn depth(&self, route: &Route, depth: f64, pick: impl Fn(Amount) -> Option<f64>) -> f64 {
+        let moved = route.depth.iter().filter_map(|by| {
+            let value = self.value(match by.source {
+                DepthSource::Controller(n) => Source::Controller(n),
+                DepthSource::Velocity => Source::Velocity,
+                DepthSource::ChannelPressure => Source::ChannelPressure,
+                DepthSource::PolyPressure => Source::PolyPressure,
+                _ => return None,
+            })?;
+            let curve = by.curve.map_or(0, |c| c.get());
+            Some(stepped(
+                pick(by.add)? * self.bank.curve(curve, value),
+                by.step,
+            ))
+        });
+        depth + moved.sum::<f64>()
     }
 }
 
@@ -948,7 +1131,12 @@ fn struck_gain<C: ChannelInputs>(
 /// zero in steps of `step`.
 fn part(bank: &Bank, route: &Route, depth: f64, value: f64) -> f64 {
     let moved = depth * bank.curve(route.curve.map_or(0, |c| c.get()), value);
-    match route.step {
+    stepped(moved, route.step)
+}
+
+/// `moved` toward zero in steps of `step`.
+fn stepped(moved: f64, step: Option<f64>) -> f64 {
+    match step {
         Some(step) if step != 0.0 => (moved / step) as i64 as f64 * step,
         _ => moved,
     }

@@ -11,6 +11,8 @@ use tutti_sfz_file::{
 };
 use tutti_units::{Normalized, SampleRate};
 
+use crate::filter::MAX_BANDS;
+
 /// Where a bank has its sample files from. The caller owns every file and search path.
 pub trait SampleSource {
     /// Why a file cannot be had.
@@ -309,6 +311,15 @@ impl Bank {
     /// The regions that cannot sound.
     pub fn skipped(&self) -> &[Skipped] {
         &self.skipped
+    }
+
+    /// The regions with more equalizer bands than a voice runs: their first [`MAX_BANDS`] sound
+    /// and the rest are left out.
+    pub fn bands_left_out(&self) -> impl Iterator<Item = RegionIndex> + '_ {
+        (0..self.len() as u32)
+            .map(|i| self.at(i))
+            .filter(|(_, region)| region.equalizer.len() > MAX_BANDS)
+            .map(|(index, _)| index)
     }
 
     /// The polyphony limits.

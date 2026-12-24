@@ -15,16 +15,20 @@ use tutti_units::{Db, Normalized, Pan, Real, Samples, Seconds, StereoWidth};
 /// `e^-10.3616`, which is 90 dB.
 const DEFAULT_SHAPE: f64 = -10.3616;
 
-/// The settings of `ampeg`: each with what moves it, `moved` giving the sum of what moves the
-/// setting `pick` names.
-pub(crate) fn ampeg(
+/// The settings of `ampeg` or `fileg`: each with what moves it, `moved` giving the sum of what
+/// moves the setting `pick` names.
+pub(crate) fn settings(
     region: &Region,
+    id: EnvelopeId,
     moved: &dyn Fn(&dyn Fn(Amount) -> Option<f64>) -> f64,
 ) -> EnvelopeSettings {
-    let mut envelope = region.envelopes.amplitude.clone();
+    let mut envelope = match id {
+        EnvelopeId::Filter => region.envelopes.filter.clone(),
+        _ => region.envelopes.amplitude.clone(),
+    };
     let field = |pick: fn(EnvelopeField) -> Option<f64>| {
         moved(&move |amount| match amount {
-            Amount::Envelope(EnvelopeId::Amplitude, field) => pick(field),
+            Amount::Envelope(of, field) if of == id => pick(field),
             _ => None,
         })
     };

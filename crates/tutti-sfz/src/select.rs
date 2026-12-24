@@ -75,6 +75,8 @@ impl Draws {
             Amount::Volume(_) | Amount::Amplitude(_) => self.amplitude,
             Amount::Pan(_) => self.pan,
             Amount::Position(_) => self.position,
+            Amount::Cutoff(..) => self.cutoff,
+            Amount::Resonance(..) => self.resonance,
             _ => 0.0,
         }
     }
