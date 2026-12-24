@@ -2,11 +2,16 @@
 //! closed form of its samples.
 
 use core::f64::consts::TAU;
+use std::borrow::Cow;
+use std::sync::{Arc, Weak};
 
-use tutti_sfz::Transport;
+use assert_no_alloc::assert_no_alloc;
+use tutti_dsp_synthesis::Wavetable;
+use tutti_sfz::{Bank, Inputs, SampleSource, Selector, SkipReason, Transport};
+use tutti_sfz_file::Text;
 use tutti_units::{Beat, Bpm};
 
-use crate::{Disk, RATE, Rig, close, wav};
+use crate::{Disk, NoSample, RATE, Rig, close, parse, strikes, unity, wav};
 
 fn disk() -> Disk {
     Disk(vec![(
@@ -370,4 +375,157 @@ fn a_region_stops_after_its_beats() {
     let (got, ended) = play("stop_beats=0.02", None);
     close(&got, |_| 0.5);
     assert!(!ended);
+}
+
+/// A disk whose `t.wav` is one cycle of a sine in 64 frames, its second channel another wave.
+fn cycle() -> Disk {
+    let sine: Vec<f32> = (0..64)
+        .map(|i| (TAU * f64::from(i) / 64.0).sin() as f32)
+        .collect();
+    let other = vec![0.5_f32; 64];
+    Disk(vec![("t.wav".into(), wav(&[&sine, &other], None, None))])
+}
+
+fn table_sides(opcodes: &str, key: u8, frames: usize) -> [Vec<f32>; 2] {
+    let mut rig = Rig::flat(&format!("<region> sample=t.wav {opcodes}"), cycle());
+    let on = rig.on(key);
+    let mut voice = rig.voice(&on);
+    let mut planes = rig.render_all(&mut voice, frames, 0.0).0;
+    planes.truncate(2);
+    planes.try_into().unwrap()
+}
+
+/// The output of a 64-sample table against the exact wave: within the interpolation bound of one
+/// harmonic, `4/81 w^3 + w^4 / 384`, of amplitude `gain`.
+fn near_table(got: &[f32], gain: f64, want: impl Fn(usize) -> f64) {
+    let w = TAU / 64.0;
+    let bound = gain * (4.0 / 81.0 * w * w * w + w * w * w * w / 384.0) + 1e-5;
+    for (n, &x) in got.iter().enumerate() {
+        let want = want(n);
+        assert!(
+            (f64::from(x) - want).abs() <= bound,
+            "frame {n}: {x}, expected {want}"
+        );
+    }
+}
+
+/// `oscillator=on` plays a file's first channel as one cycle, at the key's pitch and past the
+/// file's end.
+///
+/// Spec: sfz-synth/opcode/oscillator, sfz-synth/value/oscillator/on
+#[test]
+fn a_file_read_as_a_wavetable_is_one_cycle_at_the_keys_pitch() {
+    for (key, hertz) in [(69, 440.0), (81, 880.0)] {
+        let [l, r] = table_sides("oscillator=on", key, 2048);
+        near_table(&l, 1.0, |n| sine(hertz, n));
+        assert_eq!(l, r);
+    }
+}
+
+/// `oscillator=off`, and a region that says nothing, play the file as a sample, which ends.
+///
+/// Spec: sfz-synth/value/oscillator/off
+#[test]
+fn a_file_is_a_sample_with_oscillator_off() {
+    for opcodes in ["oscillator=off", ""] {
+        let [l, r] = table_sides(opcodes, 60, 2048);
+        assert!(
+            l[16] > 0.9 && r[16] == 0.5,
+            "{opcodes}: {} {}",
+            l[16],
+            r[16]
+        );
+        assert!(l[100..].iter().all(|&x| x == 0.0), "{opcodes}");
+    }
+}
+
+/// The unison, ring and frequency modulation of the generators are a table's too.
+#[test]
+fn a_table_takes_the_oscillator_opcodes() {
+    // Three oscillators a semitone apart: the middle one on both sides at half, the outer ones
+    // on one side each.
+    let [l, r] = table_sides(
+        "oscillator=on oscillator_multi=3 oscillator_detune=100",
+        69,
+        1024,
+    );
+    let at = |cents: f64, n| sine(440.0 * (cents / 1200.0).exp2(), n);
+    near_table(&l, 1.5, |n| 0.5 * at(-100.0, n) + at(100.0, n));
+    near_table(&r, 1.5, |n| at(0.0, n) + 0.5 * at(-100.0, n));
+    let [ring, _] = table_sides(
+        "oscillator=on oscillator_multi=2 oscillator_mod_depth=100",
+        69,
+        1024,
+    );
+    near_table(&ring, 2.0, |n| sine(440.0, n) * sine(440.0, n));
+    let carried: Vec<f64> = (0..1024)
+        .scan(0.0_f64, |phase, n| {
+            let x = (TAU * *phase).sin();
+            *phase += 440.0 * (1.0 + 0.1 * sine(440.0, n)) / f64::from(RATE);
+            Some(x)
+        })
+        .collect();
+    let [moved, _] = table_sides(
+        "oscillator=on oscillator_mode=2 oscillator_mod_depth=10",
+        69,
+        1024,
+    );
+    // The modulator's error adds up in the carrier's phase.
+    for (n, (&x, &want)) in moved.iter().zip(&carried).enumerate() {
+        assert!((f64::from(x) - want).abs() < 1e-3, "frame {n}: {x} {want}");
+    }
+}
+
+/// A source with no table for a file leaves its region out, and names why.
+#[test]
+fn a_region_with_no_table_is_left_out() {
+    let rig = Rig::flat("<region> sample=d.wav oscillator=on", disk());
+    let skipped: Vec<_> = rig.bank.skipped().iter().map(|s| s.reason).collect();
+    assert_eq!(skipped, [SkipReason::Wavetable]);
+}
+
+/// [`cycle`], keeping an eye on the table it hands out without a share in it.
+struct Lending(Disk, Weak<Wavetable<f32>>);
+
+impl SampleSource for Lending {
+    type Error = NoSample;
+
+    fn sample(&mut self, path: &Text) -> Result<Cow<'_, [u8]>, NoSample> {
+        self.0.sample(path)
+    }
+
+    fn wavetable(&mut self, path: &Text, cycle: &[f32]) -> Option<Arc<Wavetable<f32>>> {
+        let table = self.0.wavetable(path, cycle)?;
+        self.1 = Arc::downgrade(&table);
+        Some(table)
+    }
+}
+
+/// A voice holds no share in its bank's tables: the bank dropped, its table is gone while the
+/// voice still has it to play, and starting the voice again over another bank frees nothing,
+/// which `assert_no_alloc` would count.
+#[test]
+fn a_voice_frees_no_table() {
+    let mut rig = Rig::flat("<region> sample=*sine", disk());
+    let mut source = Lending(cycle(), Weak::new());
+    let text = unity("<region> sample=t.wav oscillator=on");
+    let lent = Bank::new(&parse(&text), &mut source).unwrap();
+    let other = std::mem::replace(&mut rig.bank, lent);
+    rig.selector = Selector::new(&rig.bank, 1);
+    let on = rig.on(69);
+    let mut voice = rig.voice(&on);
+    rig.render(&mut voice, 256);
+    assert!(source.1.upgrade().is_some());
+
+    rig.bank = other;
+    assert!(source.1.upgrade().is_none());
+    let mut next = Rig::flat("<region> sample=*sine", disk());
+    let strike = strikes(&next.on(69))[0];
+    let inputs = Inputs {
+        instrument: next.selector.state(),
+        world: &next.world,
+        sinc: &next.sinc,
+    };
+    assert_no_alloc(|| voice.start(&next.bank, strike, &inputs));
+    close(&next.render(&mut voice, 256), |n| sine(440.0, n));
 }

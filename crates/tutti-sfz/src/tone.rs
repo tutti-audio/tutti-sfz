@@ -1,9 +1,10 @@
-//! The sources no file holds: the oscillators of `*sine` and its kin, and noise.
+//! The oscillators, of `*sine` and its kin or of a file's table, and noise.
 
 use tutti_buffers::Float;
 use tutti_dsp_noise::{Noise, NoiseColour};
 use tutti_dsp_oscillator::{Oscillator, OscillatorStep, OscillatorWave};
-use tutti_units::{Hz, Phase, PhaseIncrement, Real, SampleRate};
+use tutti_dsp_synthesis::{Wavetable, WavetablePhase, WavetableStep};
+use tutti_units::{Hz, Normalized, Phase, PhaseIncrement, Real, SampleRate};
 
 /// The oscillators of one voice, at most (`opcodes/oscillator_multi`).
 const MAX_OSCILLATORS: usize = 9;
@@ -25,10 +26,26 @@ enum Blend {
     Frequency,
 }
 
-/// The oscillators of `*sine`, `*saw`, `*square` or `*triangle`.
+/// What the oscillators of a voice read.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Cycle {
+    /// `*sine`, `*saw`, `*square` or `*triangle`.
+    Computed(OscillatorWave),
+    /// The table of a file, which the bank keeps and lends to [`Waves::fill`].
+    Table,
+}
+
+#[derive(Debug, Clone)]
+enum Oscillators {
+    Computed([Oscillator; MAX_OSCILLATORS]),
+    /// The phases alone: the voice owns no table, so nothing it drops frees one.
+    Table([WavetablePhase; MAX_OSCILLATORS]),
+}
+
+/// The oscillators of a voice.
 #[derive(Debug, Clone)]
 pub(crate) struct Waves {
-    oscillators: [Oscillator; MAX_OSCILLATORS],
+    oscillators: Oscillators,
     voices: usize,
     blend: Blend,
     /// The frequency of each this period, before a modulator's.
@@ -38,9 +55,10 @@ pub(crate) struct Waves {
 }
 
 impl Waves {
-    /// Oscillators of `wave` as `oscillator_mode` and `oscillator_multi` set them out, each at
-    /// `phase`, a part of a cycle.
-    pub(crate) fn new(wave: OscillatorWave, mode: u8, voices: u8, phase: f64) -> Self {
+    /// Oscillators of `cycle` as `oscillator_mode` and `oscillator_multi` set them out. The
+    /// computed ones start at `phase`, a part of a cycle; a table starts at the start of its
+    /// cycle.
+    pub(crate) fn new(cycle: Cycle, mode: u8, voices: u8, phase: f64) -> Self {
         let voices = usize::from(voices).clamp(1, MAX_OSCILLATORS);
         let (blend, voices) = match (mode, voices) {
             (0, 2) => (Blend::Ring, 2),
@@ -48,11 +66,17 @@ impl Waves {
             (1, _) => (Blend::Phase, 2),
             _ => (Blend::Frequency, 2),
         };
-        let oscillator = Phase::wrapped(phase).map_or(Oscillator::new(wave), |phase| {
-            Oscillator::with_phase(wave, phase)
-        });
+        let oscillators = match cycle {
+            Cycle::Computed(wave) => {
+                let oscillator = Phase::wrapped(phase).map_or(Oscillator::new(wave), |phase| {
+                    Oscillator::with_phase(wave, phase)
+                });
+                Oscillators::Computed([oscillator; MAX_OSCILLATORS])
+            }
+            Cycle::Table => Oscillators::Table([WavetablePhase::new(); MAX_OSCILLATORS]),
+        };
         Self {
-            oscillators: [oscillator; MAX_OSCILLATORS],
+            oscillators,
             voices,
             blend,
             hertz: [0.0; MAX_OSCILLATORS],
@@ -83,26 +107,21 @@ impl Waves {
         self.depth = depth;
     }
 
-    /// Writes the next frames. `left` and `right` are of one length.
+    /// Writes the next frames. `left` and `right` are of one length. `table` is the one the
+    /// oscillators of a file read; without it they are silent.
     pub(crate) fn fill<F: Float + Real>(
         &mut self,
+        table: Option<&Wavetable<f32>>,
         left: &mut [F],
         right: &mut [F],
         rate: SampleRate,
     ) {
-        let step = |hertz: f64| OscillatorStep::<F>::new(Hz::new(hertz), rate);
         match self.blend {
             Blend::Unison => {
                 left.fill(F::ZERO);
                 right.fill(F::ZERO);
                 let voices = self.voices;
-                for (i, (oscillator, &hertz)) in self
-                    .oscillators
-                    .iter_mut()
-                    .zip(&self.hertz)
-                    .take(voices)
-                    .enumerate()
-                {
+                for (i, &hertz) in self.hertz.iter().take(voices).enumerate() {
                     // The sides' gains are lines across the oscillators, opposed.
                     let way = if voices > 1 {
                         i as f64 / (voices - 1) as f64
@@ -114,37 +133,87 @@ impl Waves {
                     } else {
                         (F::from_design(1.0), F::from_design(1.0))
                     };
-                    let step = step(hertz);
-                    for (l, r) in left.iter_mut().zip(right.iter_mut()) {
-                        let x: F = oscillator.tick(step);
-                        *l += to_left * x;
-                        *r += to_right * x;
+                    let add = |out: &mut F, other: &mut F, x: F| {
+                        *out += to_left * x;
+                        *other += to_right * x;
+                    };
+                    let frames = left.iter_mut().zip(right.iter_mut());
+                    match &mut self.oscillators {
+                        Oscillators::Computed(oscillators) => {
+                            let step = OscillatorStep::<F>::new(Hz::new(hertz), rate);
+                            for (l, r) in frames {
+                                add(l, r, oscillators[i].tick(step));
+                            }
+                        }
+                        Oscillators::Table(phases) => {
+                            if let Some(table) = table {
+                                let step = table_step(table, hertz, rate);
+                                for (l, r) in frames {
+                                    add(l, r, widen(phases[i].tick(table, step)));
+                                }
+                            }
+                        }
                     }
                 }
             }
             Blend::Ring | Blend::Phase | Blend::Frequency => {
-                let [first, second, ..] = &mut self.oscillators;
-                let carrier = step(self.hertz[0]);
-                let modulator = OscillatorStep::<f64>::new(Hz::new(self.hertz[1]), rate);
-                for (l, r) in left.iter_mut().zip(right.iter_mut()) {
-                    // The modulator is read in `f64`, for the carrier's frequency.
-                    let m: f64 = self.depth * second.tick(modulator);
-                    let x: F = match self.blend {
-                        Blend::Ring => F::from_design(m) * first.tick(carrier),
-                        // `m` cycles on from the carrier's phase.
-                        Blend::Phase => first.tick_modulated(carrier, PhaseIncrement::new(m)),
-                        // The frequency is `f (1 + m)`, backwards below 0 Hz.
-                        _ => first.tick(OscillatorStep::signed(
-                            Hz::new(self.hertz[0] * (1.0 + m)),
-                            rate,
-                        )),
-                    };
-                    *l = x;
-                    *r = x;
+                match &mut self.oscillators {
+                    Oscillators::Computed([first, second, ..]) => {
+                        let carrier = OscillatorStep::<F>::new(Hz::new(self.hertz[0]), rate);
+                        let modulator = OscillatorStep::<f64>::new(Hz::new(self.hertz[1]), rate);
+                        for l in left.iter_mut() {
+                            // The modulator is read in `f64`, for the carrier's phase and
+                            // frequency.
+                            let m: f64 = self.depth * second.tick(modulator);
+                            *l = match self.blend {
+                                Blend::Ring => F::from_design(m) * first.tick(carrier),
+                                // `m` cycles on from the carrier's phase.
+                                Blend::Phase => {
+                                    first.tick_modulated(carrier, PhaseIncrement::new(m))
+                                }
+                                // The frequency is `f (1 + m)`, backwards below 0 Hz.
+                                _ => first.tick(OscillatorStep::signed(
+                                    Hz::new(self.hertz[0] * (1.0 + m)),
+                                    rate,
+                                )),
+                            };
+                        }
+                    }
+                    Oscillators::Table([first, second, ..]) => {
+                        let Some(table) = table else {
+                            left.fill(F::ZERO);
+                            right.fill(F::ZERO);
+                            return;
+                        };
+                        let carrier = table_step(table, self.hertz[0], rate);
+                        let modulator = table_step(table, self.hertz[1], rate);
+                        for l in left.iter_mut() {
+                            let m = self.depth * f64::from(second.tick(table, modulator));
+                            *l = if self.blend == Blend::Ring {
+                                F::from_design(m) * widen(first.tick(table, carrier))
+                            } else {
+                                // Phase modulation moves the frequency of a table too, which
+                                // stops at 0 Hz.
+                                let step = table_step(table, self.hertz[0] * (1.0 + m), rate);
+                                widen(first.tick(table, step))
+                            };
+                        }
+                    }
                 }
+                right.copy_from_slice(left);
             }
         }
     }
+}
+
+/// The step of `table` at `hertz`, in its first waveform.
+fn table_step(table: &Wavetable<f32>, hertz: f64, rate: SampleRate) -> WavetableStep<f32> {
+    WavetableStep::new(table, Hz::new(hertz), rate, Normalized::MIN)
+}
+
+/// A table's sample in the voice's width.
+fn widen<F: Real>(x: f32) -> F {
+    F::from_design(f64::from(x))
 }
 
 /// Two streams of noise, one for each side.

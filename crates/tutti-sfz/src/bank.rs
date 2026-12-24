@@ -2,8 +2,11 @@
 
 use alloc::borrow::Cow;
 use alloc::collections::BTreeMap;
+use alloc::sync::Arc;
 use alloc::vec::Vec;
+use core::sync::atomic::{AtomicUsize, Ordering};
 use tutti_dsp_oscillator::OscillatorWave;
+use tutti_dsp_synthesis::Wavetable;
 
 use tutti_buffers::{AnyAudioBuf, I24, PlanesBuf, Sample as _};
 use tutti_sfz_file::{
@@ -26,6 +29,21 @@ pub trait SampleSource {
     ///
     /// The file cannot be had.
     fn sample(&mut self, path: &Text) -> Result<Cow<'_, [u8]>, Self::Error>;
+
+    /// The table that a region with `oscillator=on` plays in place of the file at `path`, or of
+    /// the `<sample>` of that name. `cycle` is the file's first channel, one cycle of the wave; a
+    /// voice reads the table's first waveform. It is asked once for each file.
+    ///
+    /// A table takes a power of two samples, band-limited at each octave: the caller resamples
+    /// the cycle to one and, with `std`, builds it with `Wavetable::new` of `tutti-dsp-synthesis`
+    /// (its `fft` feature), or takes levels made ahead with `Wavetable::from_levels`.
+    ///
+    /// `None`, which is what it answers unless written, leaves the region out
+    /// ([`SkipReason::Wavetable`]).
+    fn wavetable(&mut self, path: &Text, cycle: &[f32]) -> Option<Arc<Wavetable<f32>>> {
+        let _ = (path, cycle);
+        None
+    }
 }
 
 /// Why a region makes no sound.
@@ -46,6 +64,8 @@ pub enum SkipReason {
     Length,
     /// A generator this crate does not make.
     Generator,
+    /// `oscillator=on`, and [`SampleSource::wavetable`] gave no table.
+    Wavetable,
 }
 
 /// A region that cannot sound.
@@ -65,6 +85,24 @@ pub enum BankError {
     /// The instrument has more regions than a bank numbers.
     #[error("an instrument of {0} regions is too large for a bank")]
     TooManyRegions(usize),
+    /// Every number that tells one bank from another is taken.
+    #[error("no more banks can be told apart")]
+    TooManyBanks,
+}
+
+/// Which bank this is: a number no other bank of the program has. A clone has its original's,
+/// being the same data, which nothing changes once it is made.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct BankId(usize);
+
+impl BankId {
+    /// The next number, `None` once each has been given. Only [`Bank::new`] asks.
+    fn next() -> Option<Self> {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        NEXT.try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
+            .ok()
+            .map(Self)
+    }
 }
 
 /// Where a controller's value before any message comes from.
@@ -112,6 +150,24 @@ impl Frames {
         }
     }
 
+    /// The first channel, as 32-bit float.
+    fn first_channel(&self) -> Vec<f32> {
+        fn floats<T: tutti_buffers::Sample + Copy>(planes: &PlanesBuf<T>) -> Vec<f32> {
+            planes
+                .as_planes()
+                .plane(0)
+                .iter()
+                .map(|&s| s.convert_to())
+                .collect()
+        }
+        match self {
+            Self::I16(p) => floats(p),
+            Self::I24(p) => floats(p),
+            Self::I32(p) => floats(p),
+            Self::F32(p) => floats(p),
+        }
+    }
+
     pub(crate) fn len(&self) -> usize {
         match self {
             Self::I16(p) => p.frames().get(),
@@ -151,19 +207,28 @@ pub(crate) enum Sound {
     Wave(OscillatorWave),
     /// `*noise`.
     Noise,
+    /// A table in place of a file, with `oscillator=on`: the file, by number, and its table.
+    Table { sample: usize, table: usize },
     /// Nothing: it is in [`Bank::skipped`].
     Nothing,
 }
 
 /// An instrument ready to sound: its regions, curves and decoded samples.
+///
+/// A [`Selector`](crate::Selector) is made for one bank and a [`Voice`](crate::Voice) sounds one.
+/// Given another, each refuses the call and counts it, so a caller that swaps banks keeps the old
+/// one for its voices until they end, or lets them end at once. Each bank is told apart from
+/// every other; a clone is the same bank.
 #[derive(Debug, Clone)]
 pub struct Bank {
+    id: BankId,
     regions: Vec<(RegionIndex, Region)>,
     control: Control,
     curves: BTreeMap<u8, tutti_sfz_file::Curve>,
     polyphony: Vec<PolyphonyLimit>,
     sounds: Vec<Sound>,
     samples: Vec<Sample>,
+    tables: Vec<Arc<Wavetable<f32>>>,
     skipped: Vec<Skipped>,
     initial: Vec<InitialController>,
     /// Whether the instrument names CC 7 and CC 10, which then have no default mapping.
@@ -186,7 +251,8 @@ impl Bank {
     ///
     /// # Errors
     ///
-    /// [`BankError::TooManyRegions`] past `u32::MAX` regions.
+    /// [`BankError::TooManyRegions`] past `u32::MAX` regions, and [`BankError::TooManyBanks`]
+    /// once a program has made as many banks as a `usize` counts.
     pub fn new<S: SampleSource>(sfz: &Sfz, samples: &mut S) -> Result<Self, BankError> {
         let count = sfz.regions().len();
         if u32::try_from(count).is_err() {
@@ -205,6 +271,9 @@ impl Bank {
 
         let mut decoded = Vec::new();
         let mut had: BTreeMap<(bool, &Text), Result<usize, SkipReason>> = BTreeMap::new();
+        // The table of each file read as one, by the file's number.
+        let mut tables = Vec::new();
+        let mut table_of: BTreeMap<usize, Option<usize>> = BTreeMap::new();
         let mut sounds = Vec::with_capacity(count);
         let mut skipped = Vec::new();
         for (index, region) in sfz.indexed_regions() {
@@ -238,6 +307,29 @@ impl Bank {
                     SampleRef::Generator(Generator::Noise) => Sound::Noise,
                     _ => Sound::Silence,
                 },
+                Some(Ok(sample)) if region.oscillator.enabled == Some(true) => {
+                    let table = *table_of.entry(sample).or_insert_with(|| {
+                        let (SampleRef::File(path) | SampleRef::Embedded(path)) = &region.source
+                        else {
+                            return None;
+                        };
+                        let cycle = decoded[sample].frames.first_channel();
+                        samples.wavetable(path, &cycle).map(|table| {
+                            tables.push(table);
+                            tables.len() - 1
+                        })
+                    });
+                    match table {
+                        Some(table) => Sound::Table { sample, table },
+                        None => {
+                            skipped.push(Skipped {
+                                region: index,
+                                reason: SkipReason::Wavetable,
+                            });
+                            Sound::Nothing
+                        }
+                    }
+                }
                 Some(Ok(sample)) => Sound::Sample(sample),
                 Some(Err(reason)) => {
                     skipped.push(Skipped {
@@ -283,6 +375,7 @@ impl Bank {
         }
 
         Ok(Self {
+            id: BankId::next().ok_or(BankError::TooManyBanks)?,
             initial: initial_controllers(sfz.control()),
             names_volume: names(sfz, 7),
             names_pan: names(sfz, 10),
@@ -292,6 +385,7 @@ impl Bank {
             curves,
             sounds,
             samples: decoded,
+            tables,
             skipped,
             by_key,
             by_controller,
@@ -309,18 +403,27 @@ impl Bank {
         self.regions.is_empty()
     }
 
-    /// The region numbered `index`.
-    ///
-    /// # Panics
-    ///
-    /// The index is of another instrument with more regions.
-    pub fn region(&self, index: RegionIndex) -> &Region {
-        &self.regions[usize::from(index)].1
+    /// The region numbered `index`, `None` where there is none: the index is of another
+    /// instrument with more regions.
+    pub fn region(&self, index: RegionIndex) -> Option<&Region> {
+        self.regions
+            .get(usize::from(index))
+            .map(|(_, region)| region)
     }
 
-    pub(crate) fn at(&self, i: u32) -> (RegionIndex, &Region) {
-        let (index, region) = &self.regions[i as usize];
-        (*index, region)
+    pub(crate) fn id(&self) -> BankId {
+        self.id
+    }
+
+    pub(crate) fn at(&self, i: u32) -> Option<(RegionIndex, &Region)> {
+        self.regions
+            .get(i as usize)
+            .map(|(index, region)| (*index, region))
+    }
+
+    /// Every region with its number.
+    pub(crate) fn numbered(&self) -> impl Iterator<Item = (RegionIndex, &Region)> {
+        self.regions.iter().map(|(index, region)| (*index, region))
     }
 
     /// The regions that cannot sound.
@@ -331,8 +434,7 @@ impl Bank {
     /// The regions with more equalizer bands than a voice runs: their first [`MAX_BANDS`] sound
     /// and the rest are left out.
     pub fn bands_left_out(&self) -> impl Iterator<Item = RegionIndex> + '_ {
-        (0..self.len() as u32)
-            .map(|i| self.at(i))
+        self.numbered()
             .filter(|(_, region)| region.equalizer.len() > MAX_BANDS)
             .map(|(index, _)| index)
     }
@@ -341,8 +443,7 @@ impl Bank {
     /// [`MAX_FLEX_ENVELOPES`](crate::MAX_FLEX_ENVELOPES), points past [`MAX_FLEX_POINTS`](crate::MAX_FLEX_POINTS) and LFOs
     /// past [`MAX_LFOS`](crate::MAX_LFOS) are left out.
     pub fn generators_left_out(&self) -> impl Iterator<Item = RegionIndex> + '_ {
-        (0..self.len() as u32)
-            .map(|i| self.at(i))
+        self.numbered()
             .filter(|(_, region)| modulation::left_out(region))
             .map(|(index, _)| index)
     }
@@ -384,22 +485,32 @@ impl Bank {
         crate::curve::value(index, self.curves.get(&index), x)
     }
 
+    /// What the region reads; nothing where there is no such region.
     pub(crate) fn sound(&self, index: RegionIndex) -> Sound {
-        self.sounds[usize::from(index)]
+        self.sounds
+            .get(usize::from(index))
+            .copied()
+            .unwrap_or(Sound::Nothing)
     }
 
-    pub(crate) fn sample(&self, number: usize) -> &Sample {
-        &self.samples[number]
+    pub(crate) fn table(&self, number: usize) -> Option<&Wavetable<f32>> {
+        self.tables.get(number).map(|table| &**table)
+    }
+
+    pub(crate) fn sample(&self, number: usize) -> Option<&Sample> {
+        self.samples.get(number)
     }
 
     /// The root key of a region: `pitch_keycenter`, or the sample file's for
     /// `pitch_keycenter=sample`, which is note 0 where the file states none
     /// (`opcodes/pitch_keycenter`).
     pub(crate) fn keycenter(&self, index: RegionIndex) -> u8 {
-        match self.region(index).pitch.keycenter {
-            tutti_sfz_file::Keycenter::Note(note) => note.get(),
+        match self.region(index).map(|region| region.pitch.keycenter) {
+            Some(tutti_sfz_file::Keycenter::Note(note)) => note.get(),
             _ => match self.sound(index) {
-                Sound::Sample(n) => self.sample(n).root.unwrap_or(0),
+                Sound::Sample(n) | Sound::Table { sample: n, .. } => {
+                    self.sample(n).and_then(|s| s.root).unwrap_or(0)
+                }
                 _ => 0,
             },
         }
@@ -408,13 +519,14 @@ impl Bank {
     /// Whether the region plays to its end whatever the key does: `loop_mode=one_shot`, `count`,
     /// and a release trigger (`opcodes/trigger`: "as if loop_mode was set to one_shot").
     pub(crate) fn is_one_shot(&self, index: RegionIndex) -> bool {
-        let region = self.region(index);
-        region.playback.loop_mode == Some(tutti_sfz_file::LoopMode::OneShot)
-            || region.playback.count.is_some_and(|n| n > 0)
-            || matches!(
-                region.trigger.kind,
-                TriggerKind::Release | TriggerKind::ReleaseKey
-            )
+        self.region(index).is_some_and(|region| {
+            region.playback.loop_mode == Some(tutti_sfz_file::LoopMode::OneShot)
+                || region.playback.count.is_some_and(|n| n > 0)
+                || matches!(
+                    region.trigger.kind,
+                    TriggerKind::Release | TriggerKind::ReleaseKey
+                )
+        })
     }
 }
 

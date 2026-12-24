@@ -2,6 +2,7 @@
 //! `assert_no_alloc`, which aborts the test on an allocation.
 
 mod amplitude;
+mod banks;
 mod decode;
 mod filter;
 mod generators;
@@ -11,8 +12,10 @@ mod polyphony;
 mod select;
 
 use std::borrow::Cow;
+use std::sync::Arc;
 
 use assert_no_alloc::{AllocDisabler, assert_no_alloc};
+use tutti_dsp_synthesis::{TableSize, Wavetable};
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::{MidiChannel, U7};
@@ -49,6 +52,15 @@ impl SampleSource for Disk {
             .find(|(name, _)| name.as_bytes() == path.as_bytes())
             .map(|(_, file)| Cow::Borrowed(file.as_slice()))
             .ok_or(NoSample)
+    }
+
+    /// A cycle of 64 samples that holds one harmonic, which each of the five levels is alike.
+    /// Any other length has no table.
+    fn wavetable(&mut self, _: &Text, cycle: &[f32]) -> Option<Arc<Wavetable<f32>>> {
+        let size = TableSize::new(64)?;
+        (cycle.len() == size.get())
+            .then(|| Wavetable::from_levels(size, cycle.repeat(5)).ok())?
+            .map(Arc::new)
     }
 }
 

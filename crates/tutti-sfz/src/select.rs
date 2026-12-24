@@ -9,9 +9,9 @@ use tutti_sfz_file::{
     Amount, ControllerRange, Pedal, Pedals, Region, RegionIndex, SourceNumber, SwitchVelocity,
     TriggerKind,
 };
-use tutti_units::{Db, Seconds};
+use tutti_units::{Db, Losses, Seconds};
 
-use crate::bank::Bank;
+use crate::bank::{Bank, BankId};
 use crate::inputs::{ChannelInputs, InstrumentState, World};
 use crate::random::Random;
 
@@ -111,6 +111,8 @@ pub struct Strike {
     pub attenuation: Db,
     /// Its random numbers.
     pub draws: Draws,
+    /// The bank of the selector that asked for it.
+    pub(crate) bank: BankId,
 }
 
 /// What selection asks the caller's voices to do, in order. The turn-offs of one message come
@@ -168,9 +170,15 @@ fn set_bit(words: &mut [u64], n: usize, on: bool) {
 /// The state selection keeps: the keys down, the pedals, the switches, the sequence counters,
 /// the timers, one random stream and the sources no channel holds.
 ///
-/// It allocates only in [`new`](Self::new), and every method takes the bank it was made for.
+/// It allocates only in [`new`](Self::new), and every method takes the bank it was made for: a
+/// message that comes with another bank changes nothing, asks nothing and is counted
+/// ([`refused`](Self::refused)).
 #[derive(Debug, Clone)]
 pub struct Selector {
+    /// The bank it was made for.
+    bank: BankId,
+    /// The messages that came with another.
+    refused: u64,
     random: Random,
     records: u64,
     state: InstrumentState,
@@ -203,14 +211,14 @@ impl Selector {
     pub fn new(bank: &Bank, seed: u64) -> Self {
         let longest = bank.by_key.iter().map(Vec::len).max().unwrap_or(0);
         let words = longest.div_ceil(64).max(1);
-        let mut groups: Vec<(i32, Option<f64>)> = (0..bank.len() as u32)
-            .map(|i| (bank.at(i).1.lifecycle.group, None))
+        let mut groups: Vec<(i32, Option<f64>)> = bank
+            .numbered()
+            .map(|(_, region)| (region.lifecycle.group, None))
             .collect();
         groups.sort_by_key(|g| g.0);
         groups.dedup_by_key(|g| g.0);
         let mut numbers: Vec<SourceNumber> = Vec::new();
-        for i in 0..bank.len() as u32 {
-            let region = bank.at(i).1;
+        for (_, region) in bank.numbered() {
             numbers.push(region.pedals.sustain.controller);
             numbers.push(region.pedals.sostenuto.controller);
             numbers.extend(region.trigger.on.iter().map(|r| r.number));
@@ -225,6 +233,8 @@ impl Selector {
             })
             .collect();
         Self {
+            bank: bank.id(),
+            refused: 0,
             random: Random::new(seed),
             records: 0,
             state: InstrumentState::new(),
@@ -255,6 +265,21 @@ impl Selector {
     /// that only grows. 256 can wait.
     pub fn overflows(&self) -> u64 {
         self.overflows
+    }
+
+    /// The messages refused for coming with a bank this selector was not made for, since it was
+    /// made; [`reset`](Self::reset) keeps the count.
+    pub fn refused(&self) -> Losses {
+        Losses::refused(self.refused)
+    }
+
+    /// Whether `bank` is the selector's own, counting the message where it is not.
+    fn is_for(&mut self, bank: &Bank) -> bool {
+        let own = bank.id() == self.bank;
+        if !own {
+            self.refused = self.refused.saturating_add(1);
+        }
+        own
     }
 
     /// Forgets every key, pedal, switch, counter and timer. The random stream goes on, and the
@@ -302,6 +327,9 @@ impl Selector {
         world: &W,
         out: &mut O,
     ) {
+        if !self.is_for(bank) {
+            return;
+        }
         if note.velocity.get() == 0 {
             self.note_off(bank, note.channel, note.key, note.velocity, world, out);
             return;
@@ -334,7 +362,9 @@ impl Selector {
         let previous = self.previous_velocity;
         self.matched.clear();
         for &i in &bank.by_key[usize::from(key)] {
-            let (index, region) = bank.at(i);
+            let Some((index, region)) = bank.at(i) else {
+                continue;
+            };
             let n = usize::from(index);
             let length = u32::from(region.conditions.sequence_length.max(1));
             self.in_step[n] =
@@ -363,7 +393,9 @@ impl Selector {
         self.choke(bank, out);
         for m in 0..self.matched.len() {
             let (i, draws) = self.matched[m];
-            let (index, region) = bank.at(i);
+            let Some((index, region)) = bank.at(i) else {
+                continue;
+            };
             let velocity = tutti_u7(velocity_for(region, note.velocity.get(), previous));
             self.start(
                 region,
@@ -374,6 +406,7 @@ impl Selector {
                     record,
                     attenuation: Db::new(0.0),
                     draws,
+                    bank: self.bank,
                 },
                 out,
             );
@@ -391,6 +424,9 @@ impl Selector {
         world: &W,
         out: &mut O,
     ) {
+        if !self.is_for(bank) {
+            return;
+        }
         let c = usize::from(channel.get() & 15);
         let k = key.get();
         let at = c * 128 + usize::from(k);
@@ -422,7 +458,9 @@ impl Selector {
         let mut lost = false;
         self.matched.clear();
         for (j, &i) in bank.by_key[usize::from(k)].iter().enumerate() {
-            let (index, region) = bank.at(i);
+            let Some((index, region)) = bank.at(i) else {
+                continue;
+            };
             let taken = bit(&self.taken[at * words..(at + 1) * words], j);
             let kept = self.pedal_keeps(bank, region, world, channel, k, taken);
             let release = match region.trigger.kind {
@@ -483,8 +521,12 @@ impl Selector {
         let now = world.now().get();
         for m in 0..self.matched.len() {
             let (i, draws) = self.matched[m];
-            let (index, region) = bank.at(i);
-            let strike = released(region, index, channel, key, struck, record, down_for, draws);
+            let Some((index, region)) = bank.at(i) else {
+                continue;
+            };
+            let strike = released(
+                self.bank, region, index, channel, key, struck, record, down_for, draws,
+            );
             self.start(region, now, strike, out);
         }
     }
@@ -499,6 +541,9 @@ impl Selector {
         world: &W,
         out: &mut O,
     ) {
+        if !self.is_for(bank) {
+            return;
+        }
         let c = usize::from(channel.get() & 15);
         let value = self
             .state
@@ -533,7 +578,10 @@ impl Selector {
                 continue;
             }
             for (j, &i) in bank.by_key[k].iter().enumerate() {
-                let pedal = bank.at(i).1.pedals.sostenuto;
+                let Some((_, region)) = bank.at(i) else {
+                    continue;
+                };
+                let pedal = region.pedals.sostenuto;
                 if !pedal.enabled || pedal.controller != number {
                     continue;
                 }
@@ -572,7 +620,9 @@ impl Selector {
                     continue;
                 }
                 let taken = bit(&sets[2 * words..], j);
-                let (index, region) = bank.at(i);
+                let Some((index, region)) = bank.at(i) else {
+                    continue;
+                };
                 if self.pedal_keeps(bank, region, world, channel, waiting.key, taken) {
                     still = true;
                     continue;
@@ -590,9 +640,12 @@ impl Selector {
             self.choke(bank, out);
             for m in 0..self.matched.len() {
                 let (i, draws) = self.matched[m];
-                let (index, region) = bank.at(i);
+                let Some((index, region)) = bank.at(i) else {
+                    continue;
+                };
                 let key = NoteNumber::new(waiting.key).unwrap_or(NoteNumber::MIN);
                 let strike = released(
+                    self.bank,
                     region,
                     index,
                     channel,
@@ -626,7 +679,9 @@ impl Selector {
         let random = self.random.unit();
         self.matched.clear();
         for &i in &bank.by_controller {
-            let (index, region) = bank.at(i);
+            let Some((index, region)) = bank.at(i) else {
+                continue;
+            };
             if within(&region.trigger.stop) {
                 out.stop(index);
             }
@@ -648,7 +703,9 @@ impl Selector {
         self.choke(bank, out);
         for m in 0..self.matched.len() {
             let (i, draws) = self.matched[m];
-            let (index, region) = bank.at(i);
+            let Some((index, region)) = bank.at(i) else {
+                continue;
+            };
             self.records += 1;
             let strike = Strike {
                 region: index,
@@ -660,6 +717,7 @@ impl Selector {
                 record: NoteRecord(self.records),
                 attenuation: Db::new(0.0),
                 draws,
+                bank: self.bank,
             };
             self.start(region, now, strike, out);
         }
@@ -778,11 +836,14 @@ impl Selector {
     /// Turns off what the matched regions' groups turn off, each group once.
     fn choke<O: Orders>(&self, bank: &Bank, out: &mut O) {
         for (m, &(i, _)) in self.matched.iter().enumerate() {
-            let group = bank.at(i).1.lifecycle.group;
+            let Some((_, region)) = bank.at(i) else {
+                continue;
+            };
+            let group = region.lifecycle.group;
             // `off_by=0` turns off nothing, so group 0 turns off nobody.
             let new = self.matched[..m]
                 .iter()
-                .all(|&(p, _)| bank.at(p).1.lifecycle.group != group);
+                .all(|&(p, _)| bank.at(p).is_none_or(|(_, r)| r.lifecycle.group != group));
             if group != 0 && new {
                 out.choke(group);
             }
@@ -820,6 +881,7 @@ fn velocity_for(region: &Region, velocity: u8, previous: Option<u8>) -> u8 {
 /// The strike of a release region: the note-on's velocity, quieter by `rt_decay` for each second
 /// the key was down.
 fn released(
+    bank: BankId,
     region: &Region,
     index: RegionIndex,
     channel: MidiChannel,
@@ -839,6 +901,7 @@ fn released(
         record,
         attenuation: release_decay(region, Seconds::new(down_for)),
         draws,
+        bank,
     }
 }
 

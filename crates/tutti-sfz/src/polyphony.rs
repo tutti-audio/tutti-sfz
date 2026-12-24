@@ -57,7 +57,8 @@ impl Bank {
     ///   softest first, and the new voice starts even where that leaves more than N; off, the
     ///   oldest give way.
     ///
-    /// A voice already marked does not count.
+    /// A voice already marked does not count, and neither does one of a region this bank does
+    /// not have; a new voice of such a region may not start.
     pub fn admit(
         &self,
         region: RegionIndex,
@@ -65,7 +66,9 @@ impl Bank {
         velocity: U7,
         sounding: &mut [SoundingVoice],
     ) -> bool {
-        let new = self.region(region);
+        let Some(new) = self.region(region) else {
+            return false;
+        };
         for limit in self.polyphony_limits() {
             if !covers(limit.scope, region, new) {
                 continue;
@@ -89,7 +92,10 @@ impl Bank {
     }
 
     fn member(&self, limit: &PolyphonyLimit, voice: &SoundingVoice) -> bool {
-        !voice.gives_way && covers(limit.scope, voice.region, self.region(voice.region))
+        !voice.gives_way
+            && self
+                .region(voice.region)
+                .is_some_and(|region| covers(limit.scope, voice.region, region))
     }
 
     fn admit_legato(
@@ -132,7 +138,9 @@ impl Bank {
         let of_note = |voice: &SoundingVoice| {
             !voice.gives_way
                 && voice.key == key
-                && self.region(voice.region).lifecycle.group == group
+                && self
+                    .region(voice.region)
+                    .is_some_and(|region| region.lifecycle.group == group)
         };
         let mut count = sounding.iter().filter(|v| of_note(v)).count();
         while count >= most as usize {

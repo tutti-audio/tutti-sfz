@@ -11,7 +11,7 @@ sfz-synth/header/curve | synth | | SFZ v2, voice | covered | sounds `<curve>` |
 sfz-synth/header/master | synth | | ARIA, voice | covered | sounds `<master>` |
 sfz-synth/header/midi | synth | | ARIA, voice | missing | sounds `<midi>` | neither the site nor sfizz says what one of ARIA's MIDI pre-processors does; the sections are parsed
 sfz-synth/header/sample | synth | | SFZ v2, voice | covered | sounds `<sample>` |
-sfz-synth/opcode/script | synth | | LinuxSampler, voice | missing | sounds `script` |
+sfz-synth/opcode/script | synth | | LinuxSampler, voice | missing | sounds `script` | it names a LinuxSampler instrument script (NKSP), which needs an interpreter of that language; sfizz does not read it
 sfz-synth/opcode/count | synth | | SFZ v1, voice | covered | sounds `count` |
 sfz-synth/opcode/delay | synth | | SFZ v1, voice | covered | sounds `delay` |
 sfz-synth/opcode/delay_ccN | synth | | SFZ v1, voice | covered | sounds `delay_ccN` |
@@ -96,7 +96,7 @@ sfz-synth/value/off_mode/time | synth | | ARIA, voice | covered | sounds `off_mo
 sfz-synth/opcode/output | synth | | SFZ v1, voice | covered | sounds `output` |
 sfz-synth/opcode/polyphony | synth | | SFZ v2, voice | covered | sounds `polyphony` |
 sfz-synth/opcode/note_polyphony | synth | | SFZ v2, voice | covered | sounds `note_polyphony` |
-sfz-synth/opcode/polyphony_stealing | synth | | ARIA, voice | missing | sounds `polyphony_stealing` |
+sfz-synth/opcode/polyphony_stealing | synth | | ARIA, voice | missing | sounds `polyphony_stealing` | the site gives no meaning and sfizz does not read it; sfz/tests sfz2 basic 04/20 comments 0 as ARIA's oldest-first and 1 as POLYP1_SUSTAINED, a bit of a mask, without saying what it does
 sfz-synth/opcode/note_selfmask | synth | | SFZ v2, voice | covered | sounds `note_selfmask` |
 sfz-synth/value/note_selfmask/on | synth | | SFZ v2, voice | covered | sounds `note_selfmask=on` |
 sfz-synth/value/note_selfmask/off | synth | | SFZ v2, voice | covered | sounds `note_selfmask=off` |
@@ -108,7 +108,7 @@ sfz-synth/value/off_curve/-2 | synth | | ARIA, voice | covered | sounds `off_cur
 sfz-synth/value/off_curve/-1 | synth | | ARIA, voice | covered | sounds `off_curve=-1` |
 sfz-synth/value/off_curve/0 | synth | | ARIA, voice | covered | sounds `off_curve=0` |
 sfz-synth/value/off_curve/1 | synth | | ARIA, voice | covered | sounds `off_curve=1` |
-sfz-synth/value/off_curve/2 | synth | | ARIA, voice | missing | sounds `off_curve=2` | the page names a logarithmic curve and gives no law; it is read as 10
+sfz-synth/value/off_curve/2 | synth | | ARIA, voice | missing | sounds `off_curve=2` | the page names a logarithmic curve and gives no law, and sfizz does not read off_curve; it is read as 10
 sfz-synth/value/off_curve/10 | synth | | ARIA, voice | covered | sounds `off_curve=10` |
 sfz-synth/opcode/off_shape | synth | | ARIA, voice | covered | sounds `off_shape` |
 sfz-synth/opcode/off_time | synth | | ARIA, voice | covered | sounds `off_time` |
@@ -781,18 +781,18 @@ sfz-synth/opcode/effect2 | synth | | SFZ v1, effect | covered | sounds `effect2`
 sfz-synth/opcode/effect3 | synth | | SFZ v2, effect | covered | sounds `effect3` |
 sfz-synth/opcode/effect4 | synth | | SFZ v2, effect | covered | sounds `effect4` |
 sfz-synth/opcode/sample_quality | synth | | SFZ v2, voice | covered | sounds `sample_quality` |
-sfz-synth/opcode/oscillator | synth | | SFZ v2, voice | missing | sounds `oscillator` | a sample file as a wavetable needs tutti-dsp's wavetable without std: its fft feature takes a std-only FFT
-sfz-synth/value/oscillator/on | synth | | SFZ v2, voice | missing | sounds `oscillator=on` | a sample file as a wavetable needs tutti-dsp's wavetable without std: its fft feature takes a std-only FFT
-sfz-synth/value/oscillator/off | synth | | SFZ v2, voice | missing | sounds `oscillator=off` | a sample file as a wavetable needs tutti-dsp's wavetable without std: its fft feature takes a std-only FFT
+sfz-synth/opcode/oscillator | synth | | SFZ v2, voice | covered | sounds `oscillator` |
+sfz-synth/value/oscillator/on | synth | | SFZ v2, voice | covered | sounds `oscillator=on` |
+sfz-synth/value/oscillator/off | synth | | SFZ v2, voice | covered | sounds `oscillator=off` |
 sfz-synth/opcode/oscillator_detune | synth | | SFZ v2, voice | covered | sounds `oscillator_detune` |
 sfz-synth/opcode/oscillator_detune_onccN | synth | | SFZ v2, voice | covered | sounds `oscillator_detune_onccN` |
-sfz-synth/opcode/oscillator_mode | synth | | SFZ v2, voice | covered | sounds `oscillator_mode` |
+sfz-synth/opcode/oscillator_mode | synth | | SFZ v2, voice | covered | sounds `oscillator_mode` | on a table, mode 1 moves the frequency as mode 2 does: tutti-dsp's WavetableOscillator takes no phase offset
 sfz-synth/opcode/oscillator_mod_depth | synth | | SFZ v2, voice | covered | sounds `oscillator_mod_depth` |
 sfz-synth/opcode/oscillator_mod_depth_onccN | synth | | SFZ v2, voice | covered | sounds `oscillator_mod_depth_onccN` |
 sfz-synth/opcode/oscillator_mod_smoothccN | synth | | SFZ v2, voice | covered | sounds `oscillator_mod_smoothccN` |
 sfz-synth/opcode/oscillator_multi | synth | | SFZ v2, voice | covered | sounds `oscillator_multi` |
-sfz-synth/opcode/oscillator_phase | synth | | SFZ v2, voice | covered | sounds `oscillator_phase` |
-sfz-synth/opcode/oscillator_quality | synth | | SFZ v2, voice | missing | sounds `oscillator_quality` | it chooses how a wavetable is read: the generators are computed, and a sample wavetable waits on tutti-dsp
+sfz-synth/opcode/oscillator_phase | synth | | SFZ v2, voice | covered | sounds `oscillator_phase` | a table starts at the start of its cycle: tutti-dsp's WavetableOscillator takes no phase
+sfz-synth/opcode/oscillator_quality | synth | | SFZ v2, voice | missing | sounds `oscillator_quality` | it chooses how a table is read, and tutti-dsp's WavetableOscillator reads by cubic Hermite alone
 sfz-synth/opcode/oscillator_table_size | synth | | SFZ v2, voice | missing | sounds `oscillator_table_size` | the site says nothing of it, and sfizz does not read it
 # END generated by ci/sfz-rows.py
 sfz-synth/opcode/pitch_keycenter#flac | synth | | opcodes/pitch_keycenter | covered | `sample` takes the root key a FLAC file states |

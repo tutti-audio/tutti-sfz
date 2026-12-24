@@ -55,14 +55,16 @@ impl<F: Float> SincTables<F> {
             wide: [const { None }; 8],
             single: [const { None }; 8],
         };
-        for i in 0..bank.len() as u32 {
-            let (index, region) = bank.at(i);
+        for (index, region) in bank.numbered() {
             let (Some(q @ 3..=10), Sound::Sample(n)) = (region.playback.quality, bank.sound(index))
             else {
                 continue;
             };
             let at = usize::from(q - 3);
-            if matches!(bank.sample(n).frames, Frames::F32(_)) {
+            if bank
+                .sample(n)
+                .is_some_and(|s| matches!(s.frames, Frames::F32(_)))
+            {
                 if tables.single[at].is_none() {
                     tables.single[at] = table(CROSSINGS[at])?;
                 }

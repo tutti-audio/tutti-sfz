@@ -16,10 +16,10 @@ use tutti_sfz_file::{
     LoopType, NoiseFilter, OffMode, OffsetMode, PlayDirection, Region, RegionIndex, Source,
     SourceNumber,
 };
-use tutti_units::{Bipolar, Cents, Db, Hz, Normalized, Real, SampleRate, Samples, Seconds};
+use tutti_units::{Bipolar, Cents, Db, Hz, Losses, Normalized, Real, SampleRate, Samples, Seconds};
 
 use crate::amplitude::{self, Placement};
-use crate::tone::{Hiss, Waves};
+use crate::tone::{Cycle, Hiss, Waves};
 
 use crate::bank::{Bank, Frames, Sample, Sound};
 use crate::filter::{Chain, Controls, Design, MAX_BANDS};
@@ -221,11 +221,20 @@ impl Off {
 
 /// A region sounding, into frames of `F`. It makes its memory in [`new`](Self::new) and
 /// allocates nothing after it.
+///
+/// It owns nothing of a [`Bank`]: samples and tables stay the bank's, which each call is lent, so
+/// starting, replacing or dropping a voice frees none of them. A voice that sounds is one of the
+/// bank it was started from. A call with another bank, or a [`start`](Self::start) of a strike
+/// that is not of the bank given, ends the voice at once, with nothing more added to any output,
+/// and is counted ([`refused`](Self::refused)). A caller that swaps banks keeps the old one for
+/// its voices until they end, and drops it off the audio thread.
 #[derive(Debug)]
 pub struct Voice<F: Float> {
     settings: VoiceSettings,
     playing: Option<Playing<F>>,
     generators: Generators<F>,
+    /// The calls that came with another bank.
+    refused: u64,
 }
 
 impl<F: Float + SamplePoint<F>> Voice<F> {
@@ -235,7 +244,30 @@ impl<F: Float + SamplePoint<F>> Voice<F> {
             settings,
             playing: None,
             generators: Generators::new(settings.rate),
+            refused: 0,
         }
+    }
+
+    /// The calls refused for coming with a bank that is not the voice's, since it was made: each
+    /// ended what the voice was asked to sound.
+    pub fn refused(&self) -> Losses {
+        Losses::refused(self.refused)
+    }
+
+    /// Whether what sounds is of `bank`. Where it is not, the voice ends and the call is counted.
+    fn is_of(&mut self, bank: &Bank) -> bool {
+        match &self.playing {
+            Some(playing) if playing.strike.bank != bank.id() => {
+                self.refuse();
+                false
+            }
+            _ => true,
+        }
+    }
+
+    fn refuse(&mut self) {
+        self.playing = None;
+        self.refused = self.refused.saturating_add(1);
     }
 
     /// Whether nothing more sounds.
@@ -252,6 +284,10 @@ impl<F: Float + SamplePoint<F>> Voice<F> {
     /// cannot sound ([`Bank::skipped`]) or has `end=-1` leaves the voice idle, as does an offset
     /// at or past the end.
     pub fn start<W: World>(&mut self, bank: &Bank, strike: Strike, inputs: &Inputs<'_, W, F>) {
+        if strike.bank != bank.id() {
+            self.refuse();
+            return;
+        }
         self.generators.clear();
         self.playing = Playing::new(
             bank,
@@ -267,6 +303,9 @@ impl<F: Float + SamplePoint<F>> Voice<F> {
     /// (`opcodes/delay`).
     pub fn release(&mut self, bank: &Bank) {
         let rate = self.settings.rate;
+        if !self.is_of(bank) {
+            return;
+        }
         let Some(playing) = &mut self.playing else {
             return;
         };
@@ -283,6 +322,9 @@ impl<F: Float + SamplePoint<F>> Voice<F> {
     /// defaults, over 6 ms. A voice still in its delay ends.
     pub fn turn_off(&mut self, bank: &Bank) {
         let rate = self.settings.rate;
+        if !self.is_of(bank) {
+            return;
+        }
         let Some(playing) = &mut self.playing else {
             return;
         };
@@ -302,10 +344,16 @@ impl<F: Float + SamplePoint<F>> Voice<F> {
         tuning: Cents,
         out: VoiceOutputs<'_, '_, F>,
     ) {
+        if !self.is_of(bank) {
+            return;
+        }
         let Some(playing) = &mut self.playing else {
             return;
         };
-        let region = bank.region(playing.strike.region);
+        let Some(region) = bank.region(playing.strike.region) else {
+            self.playing = None;
+            return;
+        };
         let VoiceOutputs { outputs, sends } = out;
         let Some(last) = outputs.len().checked_sub(1) else {
             return;
@@ -446,7 +494,10 @@ impl<F: Float> Playing<F> {
 
     /// Turns the voice off by the region's `off_mode`. Returns whether it ends at once.
     fn turn_off(&mut self, bank: &Bank, generators: &mut Generators<F>, rate: SampleRate) -> bool {
-        let lifecycle = &bank.region(self.strike.region).lifecycle;
+        let Some(region) = bank.region(self.strike.region) else {
+            return true;
+        };
+        let lifecycle = &region.lifecycle;
         let (time, curve, shape) = match lifecycle.off_mode {
             OffMode::Normal => return self.let_go(bank, generators, rate),
             OffMode::Time => (
@@ -478,15 +529,15 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
         rate: SampleRate,
     ) -> Option<Self> {
         let index = strike.region;
-        let region = bank.region(index);
+        let region = bank.region(index)?;
         let sound = bank.sound(index);
         let playback = &region.playback;
         if playback.end == Some(End::Muted) {
             return None;
         }
         let sample = match sound {
-            Sound::Sample(n) => Some(bank.sample(n)),
-            Sound::Silence | Sound::Wave(_) | Sound::Noise => None,
+            Sound::Sample(n) => Some(bank.sample(n)?),
+            Sound::Silence | Sound::Wave(_) | Sound::Noise | Sound::Table { .. } => None,
             Sound::Nothing => return None,
         };
         let channel = inputs.world.channel(strike.note.channel);
@@ -552,20 +603,22 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
             });
         // The draws that seed this voice's noise and its random phase.
         let seed = strike.draws.offset.to_bits() ^ strike.draws.pan.to_bits().rotate_left(32);
-        let waves = match sound {
-            Sound::Wave(wave) => {
-                let oscillator = &region.oscillator;
-                let degrees = oscillator.phase.unwrap_or(0.0);
-                let phase = if degrees < 0.0 {
-                    (Noise::<f64>::new(NoiseColour::White, seed).tick() + 1.0) / 2.0
-                } else {
-                    degrees / 360.0
-                };
-                let voices = oscillator.voices.unwrap_or(1);
-                Some(Waves::new(wave, oscillator.mode, voices, phase))
-            }
+        let cycle = match sound {
+            Sound::Wave(wave) => Some(Cycle::Computed(wave)),
+            Sound::Table { .. } => Some(Cycle::Table),
             _ => None,
         };
+        let waves = cycle.map(|cycle| {
+            let oscillator = &region.oscillator;
+            let degrees = oscillator.phase.unwrap_or(0.0);
+            let phase = if degrees < 0.0 {
+                (Noise::<f64>::new(NoiseColour::White, seed).tick() + 1.0) / 2.0
+            } else {
+                degrees / 360.0
+            };
+            let voices = oscillator.voices.unwrap_or(1);
+            Waves::new(cycle, oscillator.mode, voices, phase)
+        });
         let noise = (sound == Sound::Noise).then(|| Hiss::new(NoiseColour::White, seed, true));
         // Added noise, from streams other than `*noise`'s own. `noise_filter=pink` colours it;
         // no opcode states a cutoff for the other filters, so they leave it white.
@@ -577,7 +630,7 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
             Hiss::new(colour, seed.rotate_left(17), region.noise.stereo)
         });
         let stereo = match sound {
-            Sound::Sample(n) => bank.sample(n).frames.channels() == 2,
+            Sound::Sample(_) => sample.is_some_and(|s| s.frames.channels() == 2),
             Sound::Noise => true,
             _ => waves.as_ref().is_some_and(Waves::is_stereo),
         } || (hiss.is_some() && region.noise.stereo);
@@ -1279,7 +1332,11 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
         let n = left.len();
         let mut fade = [1.0_f64; PERIOD];
         let mut ended = false;
-        if let (Some(reader), Sound::Sample(number)) = (&mut self.reader, self.sound) {
+        let sample = match self.sound {
+            Sound::Sample(number) => bank.sample(number),
+            _ => None,
+        };
+        if let (Some(reader), Some(sample)) = (&mut self.reader, sample) {
             let interpolation = sinc.wide(region.playback.quality);
             let single = sinc.single(region.playback.quality);
             let fadeout = region.playback.sample_fadeout.get() * rate.get();
@@ -1305,7 +1362,7 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
                     }
                 }
                 let (l, r) = (&mut left[done..done + m], &mut right[done..done + m]);
-                match &bank.sample(number).frames {
+                match &sample.frames {
                     Frames::I16(p) => {
                         read::<F, i16>(reader, p.as_planes(), interpolation, speed, l, r)
                     }
@@ -1339,7 +1396,11 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
             }
             ended = reader.is_ended();
         } else if let Some(waves) = &mut self.waves {
-            waves.fill(left, right, rate);
+            let table = match self.sound {
+                Sound::Table { table, .. } => bank.table(table),
+                _ => None,
+            };
+            waves.fill(table, left, right, rate);
         } else if let Some(noise) = &mut self.noise {
             noise.fill(left, right);
         } else {
