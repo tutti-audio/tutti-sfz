@@ -614,6 +614,36 @@ fn output_and_sends_take_the_signal() {
     }
 }
 
+/// Past the last output the numbers wrap round (as sfizz): of the rig's two, `output=2` is the
+/// first and `output=3` the second.
+///
+/// Spec: sfz-synth/opcode/output
+#[test]
+fn an_output_past_the_last_wraps_round() {
+    for (output, sounding, silent) in [(2, 0, 2), (3, 2, 0)] {
+        let mut rig = over_ramp(&format!("<region> sample=x.wav offset=100 output={output}"));
+        let on = rig.on(60);
+        let mut voice = rig.voice(&on);
+        let got = rig.render_all(&mut voice, 8, 0.0).0;
+        close(&got[sounding], from(100.0, 1.0));
+        assert_eq!(got[silent], [0.0; 8], "output={output}");
+    }
+}
+
+/// The outputs an instrument uses are those of the regions that can sound, and one at least.
+#[test]
+fn a_bank_counts_the_outputs_it_uses() {
+    let outputs = |text: &str| Rig::new(text).bank.outputs();
+    assert_eq!(outputs("<region> sample=*silence"), 1);
+    assert_eq!(
+        outputs(
+            "<region> sample=*silence output=3 <region> sample=*sine output=1
+             <region> sample=none.wav output=7"
+        ),
+        4
+    );
+}
+
 /// The frames a voice renders do not depend on the sizes of the calls.
 #[test]
 fn the_cut_into_calls_changes_nothing() {

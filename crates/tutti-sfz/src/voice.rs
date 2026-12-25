@@ -65,7 +65,9 @@ pub struct Inputs<'a, W, F> {
 /// The stereo planes a voice adds to. As many frames are rendered as the shortest it writes has.
 #[derive(Debug)]
 pub struct VoiceOutputs<'a, 'b, F> {
-    /// The dry signal of `output=n` goes to `outputs[n]`, or to the last where there are fewer.
+    /// The dry signal of `output=n` goes to `outputs[n]`. Where there are no more than `n`, the
+    /// numbers wrap round: with `k` outputs it goes to `outputs[n % k]`
+    /// ([`Bank::outputs`](crate::Bank::outputs) is how many the instrument uses).
     pub outputs: &'a mut [[&'b mut [F]; 2]],
     /// What goes to the effect buses `fx1` to `fx4`, at the region's `effect1` to `effect4`
     /// levels (`opcodes/effectN`).
@@ -370,10 +372,12 @@ impl<F: Float + SamplePoint<F>> Voice<F> {
             return;
         };
         let VoiceOutputs { outputs, sends } = out;
-        let Some(last) = outputs.len().checked_sub(1) else {
+        if outputs.is_empty() {
             return;
-        };
-        let dry = &mut outputs[usize::from(region.lifecycle.output).min(last)];
+        }
+        // Past the last output the numbers wrap round (as sfizz).
+        let output = usize::from(region.lifecycle.output) % outputs.len();
+        let dry = &mut outputs[output];
         let [mut s1, mut s2, mut s3, mut s4] = sends;
         let mut sends = [&mut s1, &mut s2, &mut s3, &mut s4];
         let mut frames = dry[0].len().min(dry[1].len());

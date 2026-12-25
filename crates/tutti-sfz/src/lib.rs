@@ -34,6 +34,8 @@
 //!
 //! # Readings: playback
 //!
+//! - The site says nothing of an `output` past those the player has. As sfizz, the numbers
+//!   wrap round: with two outputs, `output=2` is the first.
 //! - Offsets, `end` and loop points count along the sample as it is played, so with
 //!   `direction=reverse` from the last frame of the file. `end` and `loop_end` are the last
 //!   frame played; `loop_end_offset` moves the end a file states, not one the text states.

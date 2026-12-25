@@ -460,6 +460,17 @@ impl Bank {
             .map(|(index, _)| index)
     }
 
+    /// How many stereo outputs the instrument uses: one past the highest `output` of a region
+    /// that can sound, and 1 where no region states one. A voice given fewer wraps round them
+    /// ([`VoiceOutputs`](crate::VoiceOutputs)).
+    pub fn outputs(&self) -> usize {
+        self.numbered()
+            .filter(|&(index, _)| self.sound(index) != Sound::Nothing)
+            .map(|(_, region)| usize::from(region.lifecycle.output) + 1)
+            .max()
+            .unwrap_or(1)
+    }
+
     /// The polyphony limits.
     pub fn polyphony_limits(&self) -> &[PolyphonyLimit] {
         &self.polyphony
