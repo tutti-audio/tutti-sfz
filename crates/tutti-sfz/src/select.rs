@@ -402,19 +402,24 @@ impl Selector {
     }
 
     /// A note-on; at velocity 0 it is a note-off.
+    ///
+    /// Returns the note's record, the [`Strike::record`] of every voice the note leads to, a
+    /// release region's that starts later among them, also where no region starts now. A
+    /// note-on of a key already down keeps that key's record. `None` for a note-off, and for a
+    /// bank the selector was not made for.
     pub fn note_on<W: World, O: Orders>(
         &mut self,
         bank: &Bank,
         note: Note,
         world: &W,
         out: &mut O,
-    ) {
+    ) -> Option<NoteRecord> {
         if !self.is_for(bank) {
-            return;
+            return None;
         }
         if note.velocity.get() == 0 {
             self.note_off(bank, note.channel, note.key, note.velocity, world, out);
-            return;
+            return None;
         }
         let channel = usize::from(note.channel.get() & 15);
         let key = note.key.get();
@@ -493,6 +498,7 @@ impl Selector {
                 out,
             );
         }
+        Some(record)
     }
 
     /// The key came up. Each region's own pedals are applied: a release waits while one of them

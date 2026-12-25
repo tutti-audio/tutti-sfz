@@ -1,8 +1,8 @@
 //! Which regions a message starts.
 
-use crate::{Order, Rig, releases, starts, strikes};
+use crate::{Order, Rig, key, releases, starts, strikes};
 use tutti_midi1::{MidiChannel, U7};
-use tutti_sfz::Transport;
+use tutti_sfz::{Note, Transport};
 use tutti_sfz_file::SourceNumber;
 use tutti_units::{Beat, Bpm, Db};
 
@@ -199,6 +199,36 @@ fn first_and_legato_count_the_other_keys() {
     rig.off(60);
     rig.off(62);
     assert_eq!(starts(&rig.on(64)), [0, 1]);
+}
+
+/// A note-on gives the record its voices carry, the release region's that a pedal starts
+/// later among them, where the note-on started none: a key struck again under the pedal is
+/// told apart from the note before.
+///
+/// Spec: sfz-synth/value/trigger/release, sfz-synth/opcode/rt_dead
+#[test]
+fn a_note_on_gives_the_record_of_its_later_voices() {
+    let mut rig = Rig::new("<region> sample=*silence key=60 trigger=release rt_dead=on");
+    let note = Note {
+        channel: rig.channel,
+        key: key(60),
+        velocity: U7::new(100).unwrap(),
+    };
+    let mut records = Vec::with_capacity(2);
+    rig.cc(64, 127);
+    for _ in 0..2 {
+        let on = rig.call(|s, bank, world, out| {
+            records.push(s.note_on(bank, note, world, out));
+        });
+        assert_eq!(starts(&on), NONE);
+        rig.off(60);
+    }
+    let lifted: Vec<_> = strikes(&rig.cc(64, 0))
+        .iter()
+        .map(|strike| Some(strike.record))
+        .collect();
+    assert_eq!(lifted, records);
+    assert_ne!(records[0], records[1]);
 }
 
 /// A release region sounds at note-off with the note-on's velocity, and only while the note's

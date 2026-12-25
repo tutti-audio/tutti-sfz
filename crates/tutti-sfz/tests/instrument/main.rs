@@ -299,7 +299,9 @@ impl Rig {
             key: key(k),
             velocity: U7::new(velocity).unwrap(),
         };
-        self.call(|s, bank, world, out| s.note_on(bank, note, world, out))
+        self.call(|s, bank, world, out| {
+            s.note_on(bank, note, world, out);
+        })
     }
 
     /// A note-on at velocity 100.
