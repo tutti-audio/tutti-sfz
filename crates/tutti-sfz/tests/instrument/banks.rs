@@ -116,7 +116,7 @@ fn a_selector_given_another_bank_asks_nothing() {
                 &other.bank,
                 note.channel,
                 [note.channel],
-                number,
+                &[number],
                 world,
                 &mut out,
             );

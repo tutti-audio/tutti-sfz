@@ -323,7 +323,7 @@ impl Rig {
                 bank,
                 channel,
                 [channel],
-                SourceNumber::new(number),
+                &[SourceNumber::new(number)],
                 world,
                 out,
             );

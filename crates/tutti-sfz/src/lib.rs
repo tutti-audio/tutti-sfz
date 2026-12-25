@@ -40,7 +40,20 @@
 //!   each reads what `set_ccN` sets, and the caller cannot set one, so that each has one owner
 //!   when it is computed.
 //! - The turn-offs of a message (`off_by`) come before its starts, so a region is never turned
-//!   off by the message that starts it.
+//!   off by the message that starts it: the layers of one note-on, or the release regions of all
+//!   the notes one pedal or one All Notes Off ([`Selector::all_notes_off`]) ends. Release
+//!   regions of notes that come up one message after another turn each other off, as their
+//!   `off_by` says (`opcodes/off_by`).
+//!
+//! # Where sfizz differs
+//!
+//! - A new region turns off a release region's voice by its `off_by`, as any other
+//!   (`opcodes/off_by` names no exception). `sfizz` turns off only voices a note-on or a
+//!   controller started.
+//! - A release region that waited for a pedal turns off by `off_by` when it starts, which the
+//!   page asks; `sfizz` turns off nothing there.
+//! - A voice cut by `off_by` starts no release region, which plays on a note-off and a cut is
+//!   none. `sfizz` starts the note's.
 //! - `polyphony_stealing` is not applied: the site gives its values no meaning.
 //!
 //! # Readings: playback

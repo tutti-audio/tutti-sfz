@@ -18,6 +18,10 @@ use crate::random::Random;
 /// How many released keys a pedal can keep waiting.
 const WAITING: usize = 256;
 
+/// The sets of regions a waiting place has: the releases waiting, the release regions waiting,
+/// those sostenuto took, and the release regions that wait no longer.
+const SETS: usize = 4;
+
 /// Channels times keys.
 const KEYS: usize = 16 * 128;
 
@@ -183,6 +187,28 @@ fn set_bit(words: &mut [u64], n: usize, on: bool) {
     }
 }
 
+/// The numbers of the bits set in `words`.
+fn ones(words: &[u64]) -> impl Iterator<Item = usize> + '_ {
+    words.iter().enumerate().flat_map(|(w, &word)| {
+        core::iter::successors(Some(word), |&left| Some(left & left.wrapping_sub(1)))
+            .take_while(|&left| left != 0)
+            .map(move |left| w * 64 + left.trailing_zeros() as usize)
+    })
+}
+
+/// Marks the `group` of the region at `i` as one to turn off with; group 0 turns off nothing.
+fn mark(choking: &mut [bool], started: &[(i32, Option<f64>)], bank: &Bank, i: u32) {
+    let Some((_, region)) = bank.at(i) else {
+        return;
+    };
+    let group = region.lifecycle.group;
+    if group != 0
+        && let Ok(at) = started.binary_search_by_key(&group, |g| g.0)
+    {
+        choking[at] = true;
+    }
+}
+
 /// The regions a message matched, each with its draws. A clone has the same room: a derived one
 /// would cut it to the length, and the copy would allocate at its first match.
 #[derive(Debug)]
@@ -226,6 +252,17 @@ pub struct Selector {
     seen: Vec<Seen>,
     /// The words of one key's set of regions.
     words: usize,
+    /// The keys the message being handled lifted, and for each the release regions it starts.
+    lifted: [u64; KEYS / 64],
+    fired: Vec<u64>,
+    /// The waiting places with release regions the message starts.
+    ready: [u64; WAITING / 64],
+    /// The `on_loccN` regions it starts, by their place among the bank's.
+    triggered: Vec<u64>,
+    /// Those it has asked, which it asks once.
+    asked: Vec<u64>,
+    /// The `group` numbers it turns off with, by their place in `started`.
+    choking: Vec<bool>,
     /// For each channel and key, the regions whose sostenuto took its note.
     taken: Vec<u64>,
     waiting: Vec<Waiting>,
@@ -274,13 +311,19 @@ impl Selector {
             last_switch: None,
             counts: vec![0; bank.len()],
             in_step: vec![false; bank.len()],
+            choking: vec![false; groups.len()],
             started: groups,
             seen,
             words,
             taken: vec![0; KEYS * words],
             waiting: vec![Waiting::default(); WAITING],
-            waits: vec![0; WAITING * 3 * words],
-            matched: Matched(Vec::with_capacity(longest.max(bank.by_controller.len()))),
+            waits: vec![0; WAITING * SETS * words],
+            lifted: [0; KEYS / 64],
+            fired: vec![0; KEYS * words],
+            ready: [0; WAITING / 64],
+            triggered: vec![0; bank.by_controller.len().div_ceil(64)],
+            asked: vec![0; bank.by_controller.len().div_ceil(64)],
+            matched: Matched(Vec::with_capacity(longest)),
             overflows: 0,
         }
     }
@@ -466,6 +509,46 @@ impl Selector {
         if !self.is_for(bank) {
             return;
         }
+        let random = self.random.unit();
+        self.lift(bank, channel, key, velocity, random, world, out);
+        self.flush(bank, None, world, out);
+    }
+
+    /// Every key down on `channels` comes up, each as by [`note_off`](Self::note_off), in one
+    /// message: All Notes Off, or a mode message that does as it. No release region it starts is
+    /// turned off by another of them.
+    pub fn all_notes_off<W: World, O: Orders>(
+        &mut self,
+        bank: &Bank,
+        channels: impl IntoIterator<Item = MidiChannel>,
+        velocity: U7,
+        world: &W,
+        out: &mut O,
+    ) {
+        if !self.is_for(bank) {
+            return;
+        }
+        let random = self.random.unit();
+        for channel in channels {
+            for key in (0..128).filter_map(NoteNumber::new) {
+                self.lift(bank, channel, key, velocity, random, world, out);
+            }
+        }
+        self.flush(bank, None, world, out);
+    }
+
+    /// A key that is down comes up: its releases are asked for or wait, and its release regions
+    /// are marked for [`flush`](Self::flush) or wait.
+    fn lift<W: World, O: Orders>(
+        &mut self,
+        bank: &Bank,
+        channel: MidiChannel,
+        key: NoteNumber,
+        velocity: U7,
+        random: f64,
+        world: &W,
+        out: &mut O,
+    ) {
         let c = usize::from(channel.get() & 15);
         let k = key.get();
         let at = c * 128 + usize::from(k);
@@ -486,16 +569,14 @@ impl Selector {
         self.draw_note_sources();
 
         let down_for = (world.now().get() - on).max(0.0);
-        let random = self.random.unit();
         let words = self.words;
         // A free place to wait, its sets cleared.
         let place = self.waiting.iter().position(|w| !w.used);
         if let Some(p) = place {
-            self.waits[p * 3 * words..(p + 1) * 3 * words].fill(0);
+            self.waits[p * SETS * words..(p + 1) * SETS * words].fill(0);
         }
         let mut waits = false;
         let mut lost = false;
-        self.matched.0.clear();
         for (j, &i) in bank.by_key[usize::from(k)].iter().enumerate() {
             let Some((index, region)) = bank.at(i) else {
                 continue;
@@ -508,8 +589,8 @@ impl Selector {
                 _ => {
                     match place {
                         Some(p) if kept => {
-                            set_bit(&mut self.waits[p * 3 * words..][..words], j, true);
-                            set_bit(&mut self.waits[(p * 3 + 2) * words..][..words], j, taken);
+                            set_bit(&mut self.waits[p * SETS * words..][..words], j, true);
+                            set_bit(&mut self.waits[(p * SETS + 2) * words..][..words], j, taken);
                             waits = true;
                         }
                         _ => {
@@ -528,15 +609,15 @@ impl Selector {
             }
             match place {
                 Some(p) if release && kept => {
-                    set_bit(&mut self.waits[(p * 3 + 1) * words..][..words], j, true);
-                    set_bit(&mut self.waits[(p * 3 + 2) * words..][..words], j, taken);
+                    set_bit(&mut self.waits[(p * SETS + 1) * words..][..words], j, true);
+                    set_bit(&mut self.waits[(p * SETS + 2) * words..][..words], j, taken);
                     waits = true;
                 }
                 _ => {
                     lost |= release && kept;
                     if region.lifecycle.rt_dead || world.is_sounding(record) {
-                        let draws = Draws::new(&mut self.random);
-                        self.matched.0.push((i, draws));
+                        set_bit(&mut self.fired[at * words..][..words], j, true);
+                        set_bit(&mut self.lifted, at, true);
                     }
                 }
             }
@@ -555,22 +636,10 @@ impl Selector {
         if lost {
             self.overflows = self.overflows.saturating_add(1);
         }
-
-        self.choke(bank, out);
-        let now = world.now().get();
-        for m in 0..self.matched.0.len() {
-            let (i, draws) = self.matched.0[m];
-            let Some((index, region)) = bank.at(i) else {
-                continue;
-            };
-            let strike = released(
-                self.bank, region, index, channel, key, struck, record, down_for, draws,
-            );
-            self.start(region, now, strike, out);
-        }
     }
 
-    /// A controller's message on `channel`, which reaches the channels `reached`: `channel`
+    /// A message on `channel` that changes the controllers `numbers`, one of them for a Control
+    /// Change and many for Reset All Controllers, which reaches the channels `reached`: `channel`
     /// alone, or, from the Manager Channel of an MPE zone, every channel of the zone. `world`
     /// already has the new value on each of them.
     ///
@@ -587,33 +656,49 @@ impl Selector {
         bank: &Bank,
         channel: MidiChannel,
         reached: impl IntoIterator<Item = MidiChannel>,
-        number: SourceNumber,
+        numbers: &[SourceNumber],
         world: &W,
         out: &mut O,
     ) {
-        if !self.is_for(bank) || self.state.own_at(number).is_some() {
+        if !self.is_for(bank) {
             return;
         }
+        let reached = reached
+            .into_iter()
+            .fold(0_u16, |set, c| set | 1 << (c.get() & 15));
+        let reached = || MidiChannel::all().filter(move |c| reached & (1 << c.get()) != 0);
         let c = usize::from(channel.get() & 15);
-        let value = self
-            .state
-            .source(bank, world.channel(channel), number, channel, 0);
-        // The controllers a pedal or a trigger reads; the value each channel had of one.
-        let at = self.seen.binary_search_by_key(&number, |s| s.number).ok();
-        let changed = at.is_none_or(|at| self.seen[at].values[c] != value);
-        if let Some(at) = at {
-            for reached in reached {
-                let r = usize::from(reached.get() & 15);
-                let now = self
-                    .state
-                    .source(bank, world.channel(reached), number, reached, 0);
-                let before = core::mem::replace(&mut self.seen[at].values[r], now);
-                self.sostenuto(bank, r, number, before, now);
+        let mut moved = false;
+        for &number in numbers {
+            if self.state.own_at(number).is_some() {
+                continue;
+            }
+            let value = self
+                .state
+                .source(bank, world.channel(channel), number, channel, 0);
+            // The controllers a pedal or a trigger reads; the value each channel had of one.
+            let at = self.seen.binary_search_by_key(&number, |s| s.number).ok();
+            let changed = at.is_none_or(|at| self.seen[at].values[c] != value);
+            if let Some(at) = at {
+                moved = true;
+                for reached in reached() {
+                    let r = usize::from(reached.get());
+                    let now = self
+                        .state
+                        .source(bank, world.channel(reached), number, reached, 0);
+                    let before = core::mem::replace(&mut self.seen[at].values[r], now);
+                    self.sostenuto(bank, r, number, before, now);
+                }
+                self.seen[at].values[c] = value;
+            }
+            self.triggers(bank, Some(channel), number, changed, value, world, out);
+        }
+        if moved {
+            for reached in reached() {
                 self.release_waiting(bank, reached, world, out);
             }
-            self.seen[at].values[c] = value;
         }
-        self.triggers(bank, Some(channel), number, changed, value, world, out);
+        self.flush(bank, Some(channel), world, out);
     }
 
     /// Sets one of the instrument's own controllers
@@ -640,6 +725,7 @@ impl Selector {
         let value = value.get();
         let changed = self.give(bank, number, value)?;
         self.triggers(bank, None, number, changed, value, world, out);
+        self.flush(bank, None, world, out);
         Ok(())
     }
 
@@ -708,7 +794,8 @@ impl Selector {
         }
     }
 
-    /// Releases and fires what no pedal keeps any longer.
+    /// Releases what no pedal keeps any longer, and marks its release regions for
+    /// [`flush`](Self::flush).
     fn release_waiting<W: World, O: Orders>(
         &mut self,
         bank: &Bank,
@@ -717,22 +804,20 @@ impl Selector {
         out: &mut O,
     ) {
         let words = self.words;
-        let now = world.now().get();
         for p in 0..self.waiting.len() {
             let waiting = self.waiting[p];
             if !waiting.used || usize::from(waiting.channel) != usize::from(channel.get() & 15) {
                 continue;
             }
-            self.matched.0.clear();
             let mut still = false;
             for (j, &i) in bank.by_key[usize::from(waiting.key)].iter().enumerate() {
-                let sets = &self.waits[p * 3 * words..(p + 1) * 3 * words];
+                let sets = &self.waits[p * SETS * words..(p + 1) * SETS * words];
                 let attack = bit(&sets[..words], j);
                 let release = bit(&sets[words..2 * words], j);
                 if !attack && !release {
                     continue;
                 }
-                let taken = bit(&sets[2 * words..], j);
+                let taken = bit(&sets[2 * words..3 * words], j);
                 let Some((index, region)) = bank.at(i) else {
                     continue;
                 };
@@ -740,36 +825,16 @@ impl Selector {
                     still = true;
                     continue;
                 }
-                set_bit(&mut self.waits[p * 3 * words..][..words], j, false);
-                set_bit(&mut self.waits[(p * 3 + 1) * words..][..words], j, false);
+                set_bit(&mut self.waits[p * SETS * words..][..words], j, false);
+                set_bit(&mut self.waits[(p * SETS + 1) * words..][..words], j, false);
                 if attack {
                     out.release(waiting.record, index);
                 } else if region.lifecycle.rt_dead || world.is_sounding(waiting.record) {
-                    let draws = Draws::new(&mut self.random);
-                    self.matched.0.push((i, draws));
+                    set_bit(&mut self.waits[(p * SETS + 3) * words..][..words], j, true);
+                    set_bit(&mut self.ready, p, true);
                 }
             }
             self.waiting[p].used = still;
-            self.choke(bank, out);
-            for m in 0..self.matched.0.len() {
-                let (i, draws) = self.matched.0[m];
-                let Some((index, region)) = bank.at(i) else {
-                    continue;
-                };
-                let key = NoteNumber::new(waiting.key).unwrap_or(NoteNumber::MIN);
-                let strike = released(
-                    self.bank,
-                    region,
-                    index,
-                    channel,
-                    key,
-                    waiting.velocity,
-                    waiting.record,
-                    waiting.down_for,
-                    draws,
-                );
-                self.start(region, now, strike, out);
-            }
         }
     }
 
@@ -785,15 +850,13 @@ impl Selector {
         world: &W,
         out: &mut O,
     ) {
-        let now = world.now().get();
         let within = |ranges: &[ControllerRange]| {
             ranges.iter().any(|r| {
                 r.number == number && value >= r.range.start().get() && value <= r.range.end().get()
             })
         };
         let random = self.random.unit();
-        self.matched.0.clear();
-        for &i in &bank.by_controller {
+        for (place, &i) in bank.by_controller.iter().enumerate() {
             let Some((index, region)) = bank.at(i) else {
                 continue;
             };
@@ -802,10 +865,12 @@ impl Selector {
             if heard && within(&region.trigger.stop) {
                 out.stop(index);
             }
-            // A message that repeats the value starts nothing (as sfizz).
-            if !changed || !within(&region.trigger.on) {
+            // A message that repeats the value starts nothing (as sfizz), and one message
+            // asks a region once: one step of its sequence, and one start.
+            if !changed || !within(&region.trigger.on) || bit(&self.asked, place) {
                 continue;
             }
+            set_bit(&mut self.asked, place, true);
             let n = usize::from(index);
             let length = u32::from(region.conditions.sequence_length.max(1));
             self.in_step[n] =
@@ -814,31 +879,152 @@ impl Selector {
             let key = bank.keycenter(index);
             let channel = channel.unwrap_or_else(|| lowest_channel(region));
             if self.holds(bank, region, index, channel, key, random, world) {
-                let draws = Draws::new(&mut self.random);
-                self.matched.0.push((i, draws));
+                set_bit(&mut self.triggered, place, true);
             }
         }
-        self.choke(bank, out);
-        for m in 0..self.matched.0.len() {
-            let (i, draws) = self.matched.0[m];
-            let Some((index, region)) = bank.at(i) else {
-                continue;
-            };
-            self.records += 1;
-            let strike = Strike {
-                region: index,
-                note: Note {
-                    channel: channel.unwrap_or_else(|| lowest_channel(region)),
-                    key: NoteNumber::new(bank.keycenter(index)).unwrap_or(NoteNumber::MIN),
-                    velocity: U7::MAX,
-                },
-                record: NoteRecord(self.records),
-                attenuation: Db::new(0.0),
-                draws,
-                bank: self.bank,
-            };
-            self.start(region, now, strike, out);
+    }
+
+    /// Ends a message: turns off by each `group` of the regions it marked, once, and then starts
+    /// them, so that no voice is turned off by the message that starts it. `channel` is that of
+    /// the `on_loccN` regions, `None` for one of the instrument's own controllers.
+    fn flush<W: World, O: Orders>(
+        &mut self,
+        bank: &Bank,
+        channel: Option<MidiChannel>,
+        world: &W,
+        out: &mut O,
+    ) {
+        let words = self.words;
+        self.asked.fill(0);
+        for at in ones(&self.lifted) {
+            for j in ones(&self.fired[at * words..(at + 1) * words]) {
+                mark(
+                    &mut self.choking,
+                    &self.started,
+                    bank,
+                    bank.by_key[at % 128][j],
+                );
+            }
         }
+        for p in ones(&self.ready) {
+            let key = usize::from(self.waiting[p].key);
+            for j in ones(&self.waits[(p * SETS + 3) * words..][..words]) {
+                mark(&mut self.choking, &self.started, bank, bank.by_key[key][j]);
+            }
+        }
+        for place in ones(&self.triggered) {
+            mark(
+                &mut self.choking,
+                &self.started,
+                bank,
+                bank.by_controller[place],
+            );
+        }
+        for (at, choking) in self.choking.iter_mut().enumerate() {
+            if core::mem::take(choking) {
+                out.choke(self.started[at].0);
+            }
+        }
+
+        let now = world.now().get();
+        for n in 0..self.lifted.len() {
+            let mut keys = core::mem::take(&mut self.lifted[n]);
+            while keys != 0 {
+                let at = n * 64 + keys.trailing_zeros() as usize;
+                keys &= keys - 1;
+                let lifted = self.keys[at];
+                let key = NoteNumber::new((at % 128) as u8).unwrap_or(NoteNumber::MIN);
+                let note = MidiChannel::new((at / 128) as u8).unwrap_or(MidiChannel::MIN);
+                for w in 0..words {
+                    let mut regions = core::mem::take(&mut self.fired[at * words + w]);
+                    while regions != 0 {
+                        let j = w * 64 + regions.trailing_zeros() as usize;
+                        regions &= regions - 1;
+                        let down_for = (now - lifted.on).max(0.0);
+                        self.start_release(
+                            bank,
+                            bank.by_key[at % 128][j],
+                            (note, key, lifted.velocity, lifted.record, down_for),
+                            now,
+                            out,
+                        );
+                    }
+                }
+            }
+        }
+        for n in 0..self.ready.len() {
+            let mut places = core::mem::take(&mut self.ready[n]);
+            while places != 0 {
+                let p = n * 64 + places.trailing_zeros() as usize;
+                places &= places - 1;
+                let waiting = self.waiting[p];
+                let key = NoteNumber::new(waiting.key).unwrap_or(NoteNumber::MIN);
+                let note = MidiChannel::new(waiting.channel).unwrap_or(MidiChannel::MIN);
+                for w in 0..words {
+                    let mut regions = core::mem::take(&mut self.waits[(p * SETS + 3) * words + w]);
+                    while regions != 0 {
+                        let j = w * 64 + regions.trailing_zeros() as usize;
+                        regions &= regions - 1;
+                        self.start_release(
+                            bank,
+                            bank.by_key[usize::from(waiting.key)][j],
+                            (
+                                note,
+                                key,
+                                waiting.velocity,
+                                waiting.record,
+                                waiting.down_for,
+                            ),
+                            now,
+                            out,
+                        );
+                    }
+                }
+            }
+        }
+        for n in 0..self.triggered.len() {
+            let mut places = core::mem::take(&mut self.triggered[n]);
+            while places != 0 {
+                let place = n * 64 + places.trailing_zeros() as usize;
+                places &= places - 1;
+                let Some((index, region)) = bank.at(bank.by_controller[place]) else {
+                    continue;
+                };
+                self.records += 1;
+                let strike = Strike {
+                    region: index,
+                    note: Note {
+                        channel: channel.unwrap_or_else(|| lowest_channel(region)),
+                        key: NoteNumber::new(bank.keycenter(index)).unwrap_or(NoteNumber::MIN),
+                        velocity: U7::MAX,
+                    },
+                    record: NoteRecord(self.records),
+                    attenuation: Db::new(0.0),
+                    draws: Draws::new(&mut self.random),
+                    bank: self.bank,
+                };
+                self.start(region, now, strike, out);
+            }
+        }
+    }
+
+    /// Starts the release region at `i` of the note given.
+    fn start_release<O: Orders>(
+        &mut self,
+        bank: &Bank,
+        i: u32,
+        (channel, key, velocity, record, down_for): (MidiChannel, NoteNumber, u8, NoteRecord, f64),
+        now: f64,
+        out: &mut O,
+    ) {
+        let Some((index, region)) = bank.at(i) else {
+            return;
+        };
+        let draws = Draws::new(&mut self.random);
+        let strike = released(
+            self.bank, region, index, channel, key, velocity, record, down_for, draws,
+        );
+        self.start(region, now, strike, out);
     }
 
     /// Whether a pedal of `region` keeps a note of `channel` from ending.

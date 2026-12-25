@@ -109,7 +109,14 @@ fn a_value_set_starts_and_stops_regions() {
     // No channel has it: a channel's message about the number does nothing.
     let channel = rig.channel;
     let got = rig.call(|s, bank, world, out| {
-        s.controller(bank, channel, [channel], SourceNumber::new(300), world, out);
+        s.controller(
+            bank,
+            channel,
+            [channel],
+            &[SourceNumber::new(300)],
+            world,
+            out,
+        );
     });
     assert_eq!(got, []);
 }

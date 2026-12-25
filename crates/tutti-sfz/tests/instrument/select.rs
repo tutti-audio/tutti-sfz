@@ -1,7 +1,7 @@
 //! Which regions a message starts.
 
 use crate::{Order, Rig, releases, starts, strikes};
-use tutti_midi1::MidiChannel;
+use tutti_midi1::{MidiChannel, U7};
 use tutti_sfz::Transport;
 use tutti_sfz_file::SourceNumber;
 use tutti_units::{Beat, Bpm, Db};
@@ -424,7 +424,7 @@ fn a_message_that_reaches_a_zone_moves_each_pedal_and_triggers_once() {
                 f64::from(value) / 127.0;
         }
         rig.call(|s, bank, world, out| {
-            s.controller(bank, zone[0], zone, SourceNumber::new(64), world, out);
+            s.controller(bank, zone[0], zone, &[SourceNumber::new(64)], world, out);
         })
     };
     assert_eq!(pedal(&mut rig, 127), []);
@@ -471,7 +471,14 @@ fn a_controllers_regions_are_asked_of_the_messages_channel() {
         }
         rig.call(|s, bank, world, out| {
             let from = MidiChannel::new(from).unwrap();
-            s.controller(bank, from, reached, SourceNumber::new(number), world, out);
+            s.controller(
+                bank,
+                from,
+                reached,
+                &[SourceNumber::new(number)],
+                world,
+                out,
+            );
         })
     };
     assert_eq!(send(&mut rig, 0, 20), []);
@@ -482,4 +489,139 @@ fn a_controllers_regions_are_asked_of_the_messages_channel() {
     }
     assert_eq!(starts(&send(&mut rig, 1, 20)).len(), 1);
     assert_eq!(send(&mut rig, 1, 21), [Order::Stop(1)]);
+}
+
+/// The records and regions of the voices still sounding after `orders`: each choke turns off
+/// those of the regions that have its group in `off_by`, and each start adds one.
+fn ringing(rig: &Rig, orders: &[Order]) -> Vec<(u8, usize)> {
+    let mut voices = Vec::new();
+    for order in orders {
+        match order {
+            Order::Start(strike) => voices.push((strike.note.key.get(), strike.region)),
+            Order::Choke(group) => voices
+                .retain(|&(_, region)| rig.bank.region(region).unwrap().lifecycle.off_by != *group),
+            _ => {}
+        }
+    }
+    voices
+        .into_iter()
+        .map(|(key, region)| (key, usize::from(region)))
+        .collect()
+}
+
+/// Release regions whose own group turns them off all sound when one message lets their notes
+/// go: a pedal, over one channel or a zone, and All Notes Off.
+#[test]
+fn a_message_that_ends_several_notes_lets_every_release_region_sound() {
+    let text = "<region> sample=*silence
+                <region> sample=*silence trigger=release group=1 off_by=1";
+    let all = [(60, 0), (64, 0), (60, 1), (64, 1)];
+
+    let mut rig = Rig::new(text);
+    let mut orders = rig.cc(64, 127);
+    for k in [60, 64] {
+        orders.extend(rig.on(k));
+    }
+    for k in [60, 64] {
+        orders.extend(rig.off(k));
+    }
+    let lifted = rig.cc(64, 0);
+    let turned: Vec<_> = lifted
+        .iter()
+        .filter(|o| !matches!(o, Order::Release(..)))
+        .collect();
+    assert_eq!(*turned[0], Order::Choke(1), "before the starts, once");
+    assert_eq!(turned.len(), 3);
+    orders.extend(lifted);
+    assert_eq!(ringing(&rig, &orders), all);
+
+    let mut rig = Rig::new(text);
+    let mut orders = Vec::new();
+    for k in [60, 64] {
+        orders.extend(rig.on(k));
+    }
+    orders.extend(rig.call(|s, bank, world, out| {
+        let velocity = U7::new(64).unwrap();
+        s.all_notes_off(bank, MidiChannel::all(), velocity, world, out);
+    }));
+    assert_eq!(ringing(&rig, &orders), all);
+
+    // The pedal of an MPE Manager Channel, over the notes of two member channels.
+    let mut rig = Rig::new(text);
+    let zone = [0, 1, 2].map(|c| MidiChannel::new(c).unwrap());
+    let pedal = |rig: &mut Rig, value: f64| {
+        for member in zone {
+            rig.world.channels[usize::from(member.get())].controllers[64] = value;
+        }
+        rig.call(|s, bank, world, out| {
+            s.controller(bank, zone[0], zone, &[SourceNumber::new(64)], world, out);
+        })
+    };
+    let mut orders = pedal(&mut rig, 1.0);
+    for (member, k) in zone[1..].iter().zip([60, 64]) {
+        rig.channel = *member;
+        orders.extend(rig.on(k));
+        orders.extend(rig.off(k));
+    }
+    orders.extend(pedal(&mut rig, 0.0));
+    assert_eq!(ringing(&rig, &orders), all);
+}
+
+/// One message that moves several pedals is one message: the notes each let go all sound.
+#[test]
+fn a_message_that_moves_several_controllers_turns_off_before_it_starts() {
+    let mut rig = Rig::new(
+        "<region> sample=*silence key=60
+         <region> sample=*silence key=60 trigger=release group=1 off_by=1
+         <region> sample=*silence key=62 sustain_cc=2
+         <region> sample=*silence key=62 sustain_cc=2 trigger=release group=1 off_by=1
+         <region> sample=*silence on_locc2=0 on_hicc2=0 on_locc64=0 on_hicc64=0
+                  seq_length=2 seq_position=1",
+    );
+    let mut orders = rig.cc(64, 127);
+    orders.extend(rig.cc(2, 127));
+    for k in [60, 62] {
+        orders.extend(rig.on(k));
+        orders.extend(rig.off(k));
+    }
+    let both = |rig: &mut Rig, value: f64| {
+        let channel = rig.channel;
+        for number in [2, 64] {
+            rig.here().controllers[number] = value;
+        }
+        rig.call(|s, bank, world, out| {
+            let numbers = [2, 64].map(SourceNumber::new);
+            s.controller(bank, channel, [channel], &numbers, world, out);
+        })
+    };
+    let lifted = both(&mut rig, 0.0);
+    // The region of both controllers starts once, and the message is one step of its sequence.
+    assert_eq!(starts(&lifted), [1, 3, 4]);
+    orders.extend(lifted);
+    assert_eq!(
+        ringing(&rig, &orders),
+        [(60, 0), (62, 2), (60, 1), (62, 3), (60, 4)]
+    );
+    both(&mut rig, 1.0);
+    assert_eq!(starts(&both(&mut rig, 0.0)), []);
+    both(&mut rig, 1.0);
+    assert_eq!(starts(&both(&mut rig, 0.0)), [4]);
+}
+
+/// Notes that come up one message after another are turned off as `off_by` says: the later
+/// release region turns off the earlier one, and a new note-on a sounding one.
+#[test]
+fn a_later_message_turns_off_a_release_region() {
+    let mut rig = Rig::new(
+        "<region> sample=*silence
+         <region> sample=*silence trigger=release group=1 off_by=1
+         <region> sample=*silence key=67 group=1",
+    );
+    let mut orders = rig.on(60);
+    orders.extend(rig.on(64));
+    orders.extend(rig.off(60));
+    orders.extend(rig.off(64));
+    assert_eq!(ringing(&rig, &orders), [(60, 0), (64, 0), (64, 1)]);
+    orders.extend(rig.on(67));
+    assert_eq!(ringing(&rig, &orders), [(60, 0), (64, 0), (67, 0), (67, 2)]);
 }
