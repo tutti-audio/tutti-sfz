@@ -189,6 +189,15 @@
 //!   and turns the voice off by its `off_mode`.
 //! - Not made: `waveguide` and `sample_dyn_paramN`.
 //!
+//! # Readings: sample files of several parts
+//!
+//! - The site does not say what `sample` names in a file of several parts: chained Ogg streams
+//!   (RFC 3533 §4, Vorbis I §A.1.1), MP3 files appended to each other, or a FLAC stream whose
+//!   format changes (RFC 9639, appendix C.8). The sample is every part in its order, so none
+//!   of the audio is dropped. A later part at another sample rate or with another channel
+//!   count skips the region, as [`SkipReason::PartFormat`]. FLAC parts of several bit depths
+//!   are read at the widest.
+//!
 //! # Readings: turning off
 //!
 //! - `off_mode=fast` is `time` at its defaults, 6 ms. The fade holds the envelope where it was.
@@ -213,6 +222,12 @@ mod filter;
 mod inputs;
 mod modulation;
 mod moves;
+#[cfg(any(
+    feature = "decode-flac",
+    feature = "decode-vorbis",
+    feature = "decode-mp3"
+))]
+mod parts;
 mod polyphony;
 mod random;
 mod select;

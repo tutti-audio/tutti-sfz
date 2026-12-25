@@ -48,6 +48,8 @@ tutti-aiff = { workspace = true }
 # The encoder, which needs `std`.
 tutti-flac = { workspace = true, features = ["std"] }
 tutti-sfz-testing = { workspace = true }
+# The encoder of the chained Ogg files.
+tutti-vorbis = { workspace = true }
 tutti-wav = { workspace = true }
 
 [package.metadata.docs.rs]

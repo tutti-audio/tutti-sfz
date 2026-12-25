@@ -64,6 +64,9 @@ pub enum SkipReason {
     Channels,
     /// The file has no frame, or more than a read position counts (2^32).
     Length,
+    /// A later part of the file has another sample rate or channel count than the first, and a
+    /// sample has one of each.
+    PartFormat,
     /// A generator this crate does not make.
     Generator,
     /// The region reads its file as a wave, and [`SampleSource::wavetable`] gave no table.
@@ -593,6 +596,12 @@ fn initial_controllers(control: &Control) -> Vec<InitialController> {
 }
 
 /// A file's format, by its first bytes.
+///
+/// A file can have several parts: Ogg streams one after another (RFC 3533 §4, Vorbis I
+/// §A.1.1), MP3 files appended to each other, and a FLAC stream whose frames change their
+/// format (RFC 9639, appendix C.8). The sample is all of them in their order, where each has
+/// the sample rate and channel count of the first; otherwise it is [`SkipReason::PartFormat`].
+/// Neither sfz nor any of these states what a sample of such a file is.
 fn decode(file: &[u8]) -> Result<Sample, SkipReason> {
     let sample = match file {
         [b'R', b'I', b'F', b'F', ..]
@@ -748,7 +757,7 @@ fn decode_aiff(file: &[u8]) -> Result<Sample, SkipReason> {
 
 #[cfg(feature = "decode-flac")]
 fn decode_flac(file: &[u8]) -> Result<Sample, SkipReason> {
-    let mut sample = plain(tutti_flac::decode(file).map_err(|_| SkipReason::Decode)?)?;
+    let mut sample = plain(crate::parts::flac(file)?)?;
     // A faulty metadata block leaves the samples good.
     let blocks = tutti_flac::Decoder::new(tutti_flac::SliceReader::new(file))
         .and_then(|mut decoder| decoder.application_blocks())
@@ -788,16 +797,12 @@ fn foreign_file(
 
 #[cfg(feature = "decode-vorbis")]
 fn decode_vorbis(file: &[u8]) -> Result<Sample, SkipReason> {
-    plain(AnyAudioBuf::from(
-        tutti_vorbis::decode(file).map_err(|_| SkipReason::Decode)?,
-    ))
+    plain(crate::parts::vorbis(file)?)
 }
 
 #[cfg(feature = "decode-mp3")]
 fn decode_mp3(file: &[u8]) -> Result<Sample, SkipReason> {
-    plain(AnyAudioBuf::from(
-        tutti_mp3::decode(file).map_err(|_| SkipReason::Decode)?,
-    ))
+    plain(crate::parts::mp3(file)?)
 }
 
 #[cfg(not(feature = "decode-wav"))]

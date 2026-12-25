@@ -7,6 +7,7 @@ mod decode;
 mod filter;
 mod generators;
 mod modulation;
+mod parts;
 mod playback;
 mod polyphony;
 mod select;
