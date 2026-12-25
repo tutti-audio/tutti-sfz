@@ -2,6 +2,7 @@
 
 #[cfg(feature = "decode-vorbis")]
 use crate::RATE;
+use crate::flac::{AT_44100, BITS_8, BITS_24, Block, LENGTH, MONO_16, crc, flac, value};
 use crate::{Disk, Rig, close};
 use tutti_sfz::SkipReason;
 
@@ -20,89 +21,6 @@ fn played(name: &str, file: Vec<u8>, frames: usize) -> Vec<f32> {
     let on = rig.on(60);
     let mut voice = rig.voice(&on);
     rig.render(&mut voice, frames)
-}
-
-/// The bits of a frame header for 8, 16 and 24 bits a sample, and for 44.1 and 48 kHz
-/// (RFC 9639 §9.1.2, §9.1.4).
-const BITS_8: (u8, u32) = (0b001, 8);
-const BITS_16: (u8, u32) = (0b100, 16);
-const BITS_24: (u8, u32) = (0b110, 24);
-const AT_44100: u8 = 0b1001;
-const AT_48000: u8 = 0b1010;
-
-/// One frame of 64 samples of a FLAC stream, and the format its header states.
-#[derive(Clone, Copy)]
-struct Block {
-    rate: u8,
-    channels: u8,
-    bits: (u8, u32),
-}
-
-const LENGTH: usize = 64;
-const MONO_16: Block = Block {
-    rate: AT_48000,
-    channels: 1,
-    bits: BITS_16,
-};
-
-/// Sample `i` of a block, in the block's own bits. The lowest byte of a 24-bit one is not
-/// zero, so that 16 bits do not hold it.
-fn value(bits: u32, i: usize) -> i32 {
-    let i = i as i32;
-    match bits {
-        8 => i - 32,
-        16 => i * 100 - 3000,
-        _ => i * 25_600 + 120 - 819_200,
-    }
-}
-
-/// The CRC of `width` bits that FLAC (RFC 9639 §9.1.8, §9.3) and Ogg (RFC 3533 §6) take.
-fn crc(bytes: &[u8], width: u32, polynomial: u64) -> u64 {
-    bytes.iter().fold(0, |crc, &byte| {
-        (0..8).fold(crc ^ (u64::from(byte) << (width - 8)), |crc, _| {
-            let out = crc >> (width - 1) & 1;
-            ((crc << 1) ^ (polynomial * out)) & ((1 << width) - 1)
-        })
-    })
-}
-
-/// A FLAC stream of these blocks, its STREAMINFO that of the first (RFC 9639 §8.2, §9):
-/// verbatim subframes in frames numbered in turn. The format may change from one to the next.
-fn flac(blocks: &[Block]) -> Vec<u8> {
-    let first = blocks[0];
-    let mut file = b"fLaC\x80\0\0\x22".to_vec();
-    file.extend([0, LENGTH as u8, 0, LENGTH as u8, 0, 0, 0, 0, 0, 0]);
-    let rate: u64 = if first.rate == AT_48000 {
-        48_000
-    } else {
-        44_100
-    };
-    let total = (blocks.len() * LENGTH) as u64;
-    let packed = rate << 44
-        | u64::from(first.channels - 1) << 41
-        | u64::from(first.bits.1 - 1) << 36
-        | total;
-    file.extend(packed.to_be_bytes());
-    file.extend([0; 16]);
-    for (number, block) in blocks.iter().enumerate() {
-        let start = file.len();
-        // Sync and fixed block size; the block size less 1 in a byte after the number.
-        file.extend([0xFF, 0xF8, 0x60 | block.rate]);
-        file.push((block.channels - 1) << 4 | block.bits.0 << 1);
-        file.extend([number as u8, LENGTH as u8 - 1]);
-        file.push(crc(&file[start..], 8, 0x07) as u8);
-        for _ in 0..block.channels {
-            // A verbatim subframe (§9.2.1).
-            file.extend([0b0000_0010]);
-            for i in 0..LENGTH {
-                let bytes = value(block.bits.1, i).to_be_bytes();
-                file.extend_from_slice(&bytes[4 - block.bits.1 as usize / 8..]);
-            }
-        }
-        let check = crc(&file[start..], 16, 0x8005) as u16;
-        file.extend(check.to_be_bytes());
-    }
-    file
 }
 
 /// Every part of a FLAC file whose bit depth changes is read, each at its own scale and with

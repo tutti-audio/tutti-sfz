@@ -625,6 +625,11 @@ fn decode(file: &[u8]) -> Result<Sample, SkipReason> {
 /// A decoded file with no root key or loop of its own.
 fn plain(audio: AnyAudioBuf) -> Result<Sample, SkipReason> {
     let (frames, rate) = match audio {
+        // A FLAC file of 4 to 8 bits (RFC 9639 §9.1.4) or an AIFF file of up to 8.
+        AnyAudioBuf::I8(a) => (
+            Frames::I16(PlanesBuf::from_planes(a.as_planes()).map(|s| s.convert_to())),
+            a.spec().rate,
+        ),
         AnyAudioBuf::U8(a) => (
             Frames::I16(PlanesBuf::from_planes(a.as_planes()).map(|s| s.convert_to())),
             a.spec().rate,

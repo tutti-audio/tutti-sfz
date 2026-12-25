@@ -5,6 +5,7 @@ mod amplitude;
 mod banks;
 mod decode;
 mod filter;
+mod flac;
 mod generators;
 mod modulation;
 mod parts;

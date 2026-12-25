@@ -36,6 +36,15 @@ fn a_flac_file_reads_its_frames() {
     close(&played(&mut rig, 60, 90), frame);
 }
 
+#[test]
+fn an_aiff_file_of_8_bits_is_a_sample() {
+    let data: Vec<i8> = (0..100).map(|i| i - 50).collect();
+    let rate = SampleRate::new(f64::from(RATE)).unwrap();
+    let file = tutti_aiff::encode(&AudioBuf::from_planes(rate, Planes::mono(&data))).unwrap();
+    let mut rig = rig("x.aif", file, "<region> sample=x.aif");
+    close(&played(&mut rig, 60, 90), |i| (i as f64 - 50.0) / 128.0);
+}
+
 /// An AIFF file of [`audio`] with base note 48 and a sustain loop of frames 10 to 20 (the `INST`
 /// and `MARK` chunks).
 fn aiff_with_loop() -> Vec<u8> {
