@@ -151,3 +151,15 @@ fn an_mp3_file_whose_rate_changes_is_skipped() {
     );
     assert_eq!(rig.bank.skipped(), []);
 }
+
+#[test]
+fn a_flac_file_with_a_second_file_behind_it_is_skipped() {
+    use tutti_buffers::{AudioBuf, Planes};
+    use tutti_units::SampleRate;
+    // RFC 9639 has one stream a file, so what follows the stated frames is no part of it.
+    let audio = AudioBuf::from_planes(SampleRate::HZ_48000, Planes::mono(&[1_000i16; 100]));
+    let one = tutti_flac::encode(&audio).unwrap();
+    assert_eq!(skipped("x.flac", one.clone()), []);
+    let two = [one.clone(), one].concat();
+    assert_eq!(skipped("x.flac", two), [SkipReason::Decode]);
+}
