@@ -374,3 +374,12 @@ fn control_header_sets_offsets_and_controllers() {
     rig.on(49);
     assert_eq!(starts(&rig.on(73)), [0]);
 }
+
+/// A clone of a selector has the room of the one it is made from: its first note-on allocates
+/// nothing. `Rig` calls the selector under `assert_no_alloc`.
+#[test]
+fn a_clone_allocates_nothing_on_its_first_note() {
+    let mut rig = Rig::new("<region> sample=*silence key=60 <region> sample=*silence key=60");
+    rig.selector = rig.selector.clone();
+    assert_eq!(starts(&rig.on(60)), [0, 1]);
+}

@@ -167,6 +167,19 @@ fn set_bit(words: &mut [u64], n: usize, on: bool) {
     }
 }
 
+/// The regions a message matched, each with its draws. A clone has the same room: a derived one
+/// would cut it to the length, and the copy would allocate at its first match.
+#[derive(Debug)]
+struct Matched(Vec<(u32, Draws)>);
+
+impl Clone for Matched {
+    fn clone(&self) -> Self {
+        let mut matched = Vec::with_capacity(self.0.capacity());
+        matched.extend_from_slice(&self.0);
+        Self(matched)
+    }
+}
+
 /// The state selection keeps: the keys down, the pedals, the switches, the sequence counters,
 /// the timers, one random stream and the sources no channel holds.
 ///
@@ -202,7 +215,7 @@ pub struct Selector {
     waiting: Vec<Waiting>,
     /// For each waiting key, the regions still to release, to fire and taken by sostenuto.
     waits: Vec<u64>,
-    matched: Vec<(u32, Draws)>,
+    matched: Matched,
     overflows: u64,
 }
 
@@ -251,7 +264,7 @@ impl Selector {
             taken: vec![0; KEYS * words],
             waiting: vec![Waiting::default(); WAITING],
             waits: vec![0; WAITING * 3 * words],
-            matched: Vec::with_capacity(longest.max(bank.by_controller.len())),
+            matched: Matched(Vec::with_capacity(longest.max(bank.by_controller.len()))),
             overflows: 0,
         }
     }
@@ -360,7 +373,7 @@ impl Selector {
 
         let random = self.random.unit();
         let previous = self.previous_velocity;
-        self.matched.clear();
+        self.matched.0.clear();
         for &i in &bank.by_key[usize::from(key)] {
             let Some((index, region)) = bank.at(i) else {
                 continue;
@@ -384,15 +397,15 @@ impl Selector {
                 && self.holds(bank, region, index, note.channel, key, random, world)
             {
                 let draws = Draws::new(&mut self.random);
-                self.matched.push((i, draws));
+                self.matched.0.push((i, draws));
             }
         }
         self.previous_key = Some(key);
         self.previous_velocity = Some(note.velocity.get());
 
         self.choke(bank, out);
-        for m in 0..self.matched.len() {
-            let (i, draws) = self.matched[m];
+        for m in 0..self.matched.0.len() {
+            let (i, draws) = self.matched.0[m];
             let Some((index, region)) = bank.at(i) else {
                 continue;
             };
@@ -456,7 +469,7 @@ impl Selector {
         }
         let mut waits = false;
         let mut lost = false;
-        self.matched.clear();
+        self.matched.0.clear();
         for (j, &i) in bank.by_key[usize::from(k)].iter().enumerate() {
             let Some((index, region)) = bank.at(i) else {
                 continue;
@@ -497,7 +510,7 @@ impl Selector {
                     lost |= release && kept;
                     if region.lifecycle.rt_dead || world.is_sounding(record) {
                         let draws = Draws::new(&mut self.random);
-                        self.matched.push((i, draws));
+                        self.matched.0.push((i, draws));
                     }
                 }
             }
@@ -519,8 +532,8 @@ impl Selector {
 
         self.choke(bank, out);
         let now = world.now().get();
-        for m in 0..self.matched.len() {
-            let (i, draws) = self.matched[m];
+        for m in 0..self.matched.0.len() {
+            let (i, draws) = self.matched.0[m];
             let Some((index, region)) = bank.at(i) else {
                 continue;
             };
@@ -610,7 +623,7 @@ impl Selector {
             if !waiting.used || usize::from(waiting.channel) != usize::from(channel.get() & 15) {
                 continue;
             }
-            self.matched.clear();
+            self.matched.0.clear();
             let mut still = false;
             for (j, &i) in bank.by_key[usize::from(waiting.key)].iter().enumerate() {
                 let sets = &self.waits[p * 3 * words..(p + 1) * 3 * words];
@@ -633,13 +646,13 @@ impl Selector {
                     out.release(waiting.record, index);
                 } else if region.lifecycle.rt_dead || world.is_sounding(waiting.record) {
                     let draws = Draws::new(&mut self.random);
-                    self.matched.push((i, draws));
+                    self.matched.0.push((i, draws));
                 }
             }
             self.waiting[p].used = still;
             self.choke(bank, out);
-            for m in 0..self.matched.len() {
-                let (i, draws) = self.matched[m];
+            for m in 0..self.matched.0.len() {
+                let (i, draws) = self.matched.0[m];
                 let Some((index, region)) = bank.at(i) else {
                     continue;
                 };
@@ -677,7 +690,7 @@ impl Selector {
             })
         };
         let random = self.random.unit();
-        self.matched.clear();
+        self.matched.0.clear();
         for &i in &bank.by_controller {
             let Some((index, region)) = bank.at(i) else {
                 continue;
@@ -697,12 +710,12 @@ impl Selector {
             let key = bank.keycenter(index);
             if self.holds(bank, region, index, channel, key, random, world) {
                 let draws = Draws::new(&mut self.random);
-                self.matched.push((i, draws));
+                self.matched.0.push((i, draws));
             }
         }
         self.choke(bank, out);
-        for m in 0..self.matched.len() {
-            let (i, draws) = self.matched[m];
+        for m in 0..self.matched.0.len() {
+            let (i, draws) = self.matched.0[m];
             let Some((index, region)) = bank.at(i) else {
                 continue;
             };
@@ -835,13 +848,13 @@ impl Selector {
 
     /// Turns off what the matched regions' groups turn off, each group once.
     fn choke<O: Orders>(&self, bank: &Bank, out: &mut O) {
-        for (m, &(i, _)) in self.matched.iter().enumerate() {
+        for (m, &(i, _)) in self.matched.0.iter().enumerate() {
             let Some((_, region)) = bank.at(i) else {
                 continue;
             };
             let group = region.lifecycle.group;
             // `off_by=0` turns off nothing, so group 0 turns off nobody.
-            let new = self.matched[..m]
+            let new = self.matched.0[..m]
                 .iter()
                 .all(|&(p, _)| bank.at(p).is_none_or(|(_, r)| r.lifecycle.group != group));
             if group != 0 && new {
