@@ -799,3 +799,4 @@ sfz-synth/opcode/pitch_keycenter#flac | synth | | opcodes/pitch_keycenter | cove
 sfz-synth/opcode/loop_mode#flac | synth | | opcodes/loop_mode | covered | the loop a FLAC file states plays |
 sfz-synth/extensions/midi_ccs#own | synth | | extensions/midi_ccs | covered | a controller above 137 that the instrument names and ARIA does not define reads its `set_ccN`, is set by the app, and starts and stops regions as a controller does |
 sfz-synth/extensions/midi_ccs#aria | synth | | extensions/midi_ccs | missing | ARIA's sources 140 to 155 are computed from the notes, the clock and the host | none is computed: each reads the value `<control>` sets for it, or 0
+sfz-synth/header/effect#onccN | synth | | modulations/midi_ccs | covered | an effect's parameter is moved by each `*_onccN` of it by depth, curve and step, as a region's target is |

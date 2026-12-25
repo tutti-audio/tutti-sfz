@@ -218,7 +218,8 @@
 //! # What is not here
 //!
 //! Effects are declared by [`tutti_sfz_file`] and run by whoever builds the graph: a voice writes
-//! its sends. Polyphony is decided by [`Bank::admit`], over the voices the caller has; the caller
+//! its sends, and [`Bank::effect_value`] gives what the controllers make of an effect's
+//! parameter. Polyphony is decided by [`Bank::admit`], over the voices the caller has; the caller
 //! holds the voices and turns them off.
 
 #![no_std]
@@ -229,6 +230,7 @@ extern crate alloc;
 mod amplitude;
 mod bank;
 mod curve;
+mod effect;
 mod filter;
 mod inputs;
 mod modulation;
