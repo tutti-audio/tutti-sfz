@@ -37,7 +37,7 @@ mod tags;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use check::check;
+pub(crate) use check::{Report, check};
 
 /// Where the lists are.
 const DIR: &str = "conformance";

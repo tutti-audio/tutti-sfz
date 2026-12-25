@@ -19,6 +19,8 @@ jobs:
       # Dependencies go one way: each normal, build and optional one points to a lower level.
       - run: ci/check-layers.sh
       - run: ci/check-layers-test.sh
+      # Every tutti-audio repository is in Cargo.lock at one revision, or its types do not unify.
+      - run: cargo xtask check-revisions
       - run: cargo clippy --workspace --all-targets --all-features --locked
       - run: cargo clippy --workspace --all-targets --no-default-features --locked
       - run: cargo test --workspace --all-features --locked
