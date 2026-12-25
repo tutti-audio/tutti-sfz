@@ -51,7 +51,8 @@ pub trait World {
 }
 
 /// The sources a channel's state does not hold: those of `extensions/midi_ccs` that follow the
-/// notes, and polyphonic pressure. A [`Selector`](crate::Selector) keeps it.
+/// notes, polyphonic pressure, and the instrument's own controllers
+/// ([`Bank::instrument_controllers`]). A [`Selector`](crate::Selector) keeps it.
 #[derive(Debug, Clone)]
 pub struct InstrumentState {
     pub(crate) note_on_velocity: f64,
@@ -62,23 +63,58 @@ pub struct InstrumentState {
     pub(crate) bipolar: f64,
     pub(crate) alternate: f64,
     pub(crate) poly_pressure: Box<[[u8; 128]; 16]>,
+    /// The instrument's own controllers, by number.
+    pub(crate) own: Box<[Own]>,
 }
 
+/// One of the instrument's own controllers.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Own {
+    pub(crate) number: SourceNumber,
+    pub(crate) value: f64,
+    /// What `set_ccN` sets, 0 where it does not.
+    pub(crate) initial: f64,
+    /// Whether the caller set it: the value is the file's otherwise.
+    pub(crate) set: bool,
+}
+
+/// Source 137 before the first note-on, which turns it to 0.
+pub(crate) const ALTERNATE: f64 = 1.0;
+
 impl InstrumentState {
-    pub(crate) fn new() -> Self {
+    pub(crate) fn new(bank: &Bank) -> Self {
+        let own = bank
+            .instrument_controllers()
+            .iter()
+            .map(|&number| {
+                let initial = bank.initial(number).unwrap_or(0.0);
+                Own {
+                    number,
+                    value: initial,
+                    initial,
+                    set: false,
+                }
+            })
+            .collect();
         Self {
+            own,
             note_on_velocity: 0.0,
             note_off_velocity: 0.0,
             key: 0.0,
             keys_down: 0,
             unipolar: 0.0,
             bipolar: 0.0,
-            alternate: 1.0,
+            alternate: ALTERNATE,
             poly_pressure: vec![[0_u8; 128]; 16]
                 .into_boxed_slice()
                 .try_into()
                 .unwrap_or_else(|_| unreachable!("16 channels were made")),
         }
+    }
+
+    /// Where the instrument's own controller `number` is kept.
+    pub(crate) fn own_at(&self, number: SourceNumber) -> Option<usize> {
+        self.own.binary_search_by_key(&number, |o| o.number).ok()
     }
 
     pub(crate) fn pressure(&self, channel: MidiChannel, key: u8) -> u8 {
@@ -90,8 +126,9 @@ impl InstrumentState {
     ///
     /// 128 is the pitch wheel, 129 channel pressure, 130 polyphonic pressure, 131 and 132 the
     /// velocities of the last note-on and note-off, 133 the last key over 127, 134 whether a key
-    /// is down, 135 and 136 a random number drawn at each note, 137 0 and 1 in turn. A number
-    /// above those is one the instrument sets with `set_ccN`.
+    /// is down, 135 and 136 a random number drawn at each note, 137 0 and 1 in turn. Above those,
+    /// one of the instrument's own controllers reads what the caller last set, and `set_ccN`'s
+    /// value before that; one of ARIA's sources (140 to 155) reads `set_ccN`'s value.
     pub(crate) fn source<C: ChannelInputs>(
         &self,
         bank: &Bank,
@@ -114,7 +151,10 @@ impl InstrumentState {
             135 => self.unipolar,
             136 => self.bipolar,
             137 => self.alternate,
-            _ => bank.initial(number).unwrap_or(0.0),
+            _ => match self.own_at(number) {
+                Some(at) => self.own[at].value,
+                None => bank.initial(number).unwrap_or(0.0),
+            },
         }
     }
 }

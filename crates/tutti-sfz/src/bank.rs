@@ -10,8 +10,8 @@ use tutti_dsp_synthesis::Wavetable;
 
 use tutti_buffers::{AnyAudioBuf, I24, PlanesBuf, Sample as _};
 use tutti_sfz_file::{
-    Control, ControllerRange, CurveIndex, DepthSource, Generator, PolyphonyLimit, Region,
-    RegionIndex, SampleRef, Sfz, Source, SourceNumber, Text, TriggerKind,
+    Control, ControllerRange, CurveIndex, DepthSource, Generator, Modulation, PolyphonyLimit,
+    Region, RegionIndex, SampleRef, Sfz, Source, SourceNumber, Text, TriggerKind,
 };
 use tutti_units::{Normalized, SampleRate};
 
@@ -238,6 +238,8 @@ pub struct Bank {
     tables: Vec<Arc<Wavetable<f32>>>,
     skipped: Vec<Skipped>,
     initial: Vec<InitialController>,
+    /// The instrument's own controllers, by number.
+    own: Vec<SourceNumber>,
     /// Whether the instrument names CC 7 and CC 10, which then have no default mapping.
     names_volume: bool,
     names_pan: bool,
@@ -389,6 +391,7 @@ impl Bank {
         Ok(Self {
             id: BankId::next().ok_or(BankError::TooManyBanks)?,
             initial: initial_controllers(sfz.control()),
+            own: instrument_controllers(sfz),
             names_volume: names(sfz, 7),
             names_pan: names(sfz, 10),
             control: sfz.control().clone(),
@@ -481,9 +484,19 @@ impl Bank {
         &self.control
     }
 
-    /// What a channel reads before any message, one for each controller: every `set_ccN` and
+    /// The controllers that are the instrument's own, by number: those above 137 that the text
+    /// names (`set_ccN`, `label_ccN`, or anything that reads one) and that ARIA does not define
+    /// (140 to 155, `extensions/midi_ccs`). No MIDI message carries one; a
+    /// [`Selector`](crate::Selector) keeps their values and
+    /// [`set_instrument_controller`](crate::Selector::set_instrument_controller) moves them.
+    pub fn instrument_controllers(&self) -> &[SourceNumber] {
+        &self.own
+    }
+
+    /// What a controller reads before any message, one for each controller: every `set_ccN` and
     /// `set_hdccN`, and volume (CC 7), pan (CC 10) and expression (CC 11) where the text sets
-    /// none. The caller writes them to its channels' state.
+    /// none. The caller writes those of 0 to 127 to its channels' state; a
+    /// [`Selector`](crate::Selector) takes the rest from here itself.
     pub fn initial_controllers(&self) -> &[InitialController] {
         &self.initial
     }
@@ -575,6 +588,70 @@ fn names(sfz: &Sfz, number: u16) -> bool {
                 .iter()
                 .any(|f| f.number == number)
     })
+}
+
+/// Whether no MIDI message, note or engine gives controller `number` its value: above 137 and
+/// not one of ARIA's (`extensions/midi_ccs`).
+fn is_instruments_own(number: SourceNumber) -> bool {
+    !matches!(number.get(), 0..=137 | 140..=155)
+}
+
+/// The instrument's own controllers that `sfz` names, by number.
+fn instrument_controllers(sfz: &Sfz) -> Vec<SourceNumber> {
+    let mut numbers: Vec<SourceNumber> =
+        sfz.control().controllers.iter().map(|c| c.number).collect();
+    numbers.extend(
+        sfz.metadata()
+            .controllers
+            .keys()
+            .filter_map(|&n| u16::try_from(n).ok())
+            .map(SourceNumber::new),
+    );
+    fn modulated(routes: &[Modulation], numbers: &mut Vec<SourceNumber>) {
+        for route in routes {
+            if let Source::Controller(n) = route.source {
+                numbers.push(n);
+            }
+            for by in &route.depth {
+                if let DepthSource::Controller(n) = by.source {
+                    numbers.push(n);
+                }
+            }
+        }
+    }
+    for effect in sfz.effects() {
+        modulated(&effect.modulations, &mut numbers);
+    }
+    for region in sfz.regions() {
+        modulated(&region.modulations, &mut numbers);
+        for range in [
+            &region.conditions.controllers,
+            &region.trigger.on,
+            &region.trigger.stop,
+            &region.playback.reverse_when,
+        ] {
+            numbers.extend(range.iter().map(|r| r.number));
+        }
+        numbers.extend(
+            region
+                .variables
+                .iter()
+                .flat_map(|v| &v.sources)
+                .map(|s| s.number),
+        );
+        numbers.extend(
+            region
+                .amplifier
+                .crossfades
+                .controllers
+                .iter()
+                .map(|f| f.number),
+        );
+    }
+    numbers.retain(|&n| is_instruments_own(n));
+    numbers.sort_unstable();
+    numbers.dedup();
+    numbers
 }
 
 fn initial_controllers(control: &Control) -> Vec<InitialController> {

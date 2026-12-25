@@ -28,6 +28,15 @@
 //!   the note-on's velocity. Unless `rt_dead=on` it sounds only while a voice of the note does.
 //! - An `on_loccN` region ignores notes. It starts when a message changes the controller to a
 //!   value in range, at velocity 127 and its `pitch_keycenter`.
+//! - A controller above 137 that the instrument names (`set_cc300` with `label_cc300`, a knob of
+//!   its own) is carried by no MIDI message. It is one value for the whole instrument, set by
+//!   [`Selector::set_instrument_controller`], and does there what a controller does (as sfizz's
+//!   `sfizz_automate_hdcc`). A region it starts plays on the lowest channel the region admits.
+//! - Of the numbers above 127 (`extensions/midi_ccs`), 128 to 137 follow the channel and the
+//!   notes and are computed. 138 and 139 the page gives no source, so they are the instrument's
+//!   own. 140 to 155 are ARIA's sources, whose values are the engine's: none is computed yet,
+//!   each reads what `set_ccN` sets, and the caller cannot set one, so that each has one owner
+//!   when it is computed.
 //! - The turn-offs of a message (`off_by`) come before its starts, so a region is never turned
 //!   off by the message that starts it.
 //! - `polyphony_stealing` is not applied: the site gives its values no meaning.
@@ -242,7 +251,7 @@ pub use filter::MAX_BANDS;
 pub use inputs::{ChannelInputs, InstrumentState, Transport, World};
 pub use modulation::{MAX_FLEX_ENVELOPES, MAX_FLEX_POINTS, MAX_LFOS};
 pub use polyphony::SoundingVoice;
-pub use select::{Draws, Note, NoteRecord, Orders, Selector, Strike};
+pub use select::{ControllerError, Draws, Note, NoteRecord, Orders, Selector, Strike};
 pub use sinc::SincTables;
 pub use tutti_dsp_sample::BandLimitError;
 pub use voice::{Inputs, Voice, VoiceOutputs, VoiceSettings};

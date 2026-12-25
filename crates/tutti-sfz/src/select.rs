@@ -9,10 +9,10 @@ use tutti_sfz_file::{
     Amount, ControllerRange, Pedal, Pedals, Region, RegionIndex, SourceNumber, SwitchVelocity,
     TriggerKind,
 };
-use tutti_units::{Db, Losses, Seconds};
+use tutti_units::{Db, Losses, Normalized, Seconds};
 
 use crate::bank::{Bank, BankId};
-use crate::inputs::{ChannelInputs, InstrumentState, World};
+use crate::inputs::{ALTERNATE, ChannelInputs, InstrumentState, World};
 use crate::random::Random;
 
 /// How many released keys a pedal can keep waiting.
@@ -113,6 +113,21 @@ pub struct Strike {
     pub draws: Draws,
     /// The bank of the selector that asked for it.
     pub(crate) bank: BankId,
+}
+
+/// Why [`Selector::set_instrument_controller`] did nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
+pub enum ControllerError {
+    /// The number is not one of the bank's
+    /// [`instrument_controllers`](Bank::instrument_controllers): a MIDI controller, a source that
+    /// is computed, or a number the instrument does not name.
+    #[error("controller {} is not one of the instrument's own", .0.get())]
+    Unknown(SourceNumber),
+    /// The bank is not the one the selector was made for; the call is counted
+    /// ([`Selector::refused`]).
+    #[error("the selector was made for another bank")]
+    OtherBank,
 }
 
 /// What selection asks the caller's voices to do, in order. The turn-offs of one message come
@@ -250,7 +265,7 @@ impl Selector {
             refused: 0,
             random: Random::new(seed),
             records: 0,
-            state: InstrumentState::new(),
+            state: InstrumentState::new(bank),
             keys: vec![Key::default(); KEYS],
             down: [0; 128],
             previous_key: None,
@@ -302,10 +317,14 @@ impl Selector {
         own
     }
 
-    /// Forgets every key, pedal, switch, counter and timer. The random stream goes on, and the
-    /// caller ends its own voices.
+    /// Forgets every key, pedal, switch, counter and timer, and puts the instrument's own
+    /// controllers back to what the file sets. The random stream goes on, the channels' state is
+    /// the caller's to restore, and the caller ends its own voices.
     pub fn reset(&mut self) {
-        let alternate = InstrumentState::new().alternate;
+        for own in &mut self.state.own {
+            own.value = own.initial;
+            own.set = false;
+        }
         let state = &mut self.state;
         state.note_on_velocity = 0.0;
         state.note_off_velocity = 0.0;
@@ -313,7 +332,7 @@ impl Selector {
         state.keys_down = 0;
         state.unipolar = 0.0;
         state.bipolar = 0.0;
-        state.alternate = alternate;
+        state.alternate = ALTERNATE;
         state.poly_pressure.iter_mut().for_each(|c| c.fill(0));
         self.keys.fill(Key::default());
         self.down = [0; 128];
@@ -552,7 +571,10 @@ impl Selector {
     }
 
     /// A controller of `channel` changed; `world` already has its new value. It moves the pedals,
-    /// starts the `on_loccN` regions and stops the `stop_loccN` ones.
+    /// starts the `on_loccN` regions and stops the `stop_loccN` ones. One of the instrument's
+    /// own controllers is no channel's: it is set by
+    /// [`set_instrument_controller`](Self::set_instrument_controller), and here it changes
+    /// nothing.
     pub fn controller<W: World, O: Orders>(
         &mut self,
         bank: &Bank,
@@ -561,7 +583,7 @@ impl Selector {
         world: &W,
         out: &mut O,
     ) {
-        if !self.is_for(bank) {
+        if !self.is_for(bank) || self.state.own_at(number).is_some() {
             return;
         }
         let c = usize::from(channel.get() & 15);
@@ -579,13 +601,62 @@ impl Selector {
         }
         self.triggers(
             bank,
-            channel,
+            Some(channel),
             number,
             before != Some(value),
             value,
             world,
             out,
         );
+    }
+
+    /// Sets one of the instrument's own controllers
+    /// ([`Bank::instrument_controllers`]), and does what a controller's message does: it starts
+    /// the `on_loccN` regions and stops the `stop_loccN` ones. A region it starts plays on the
+    /// lowest channel its `lochan` and `hichan` admit, the controller being no channel's.
+    /// `world` gives the channels' state for the regions' other conditions. No pedal is moved:
+    /// `sustain_cc` and `sostenuto_cc` name a MIDI controller, 0 to 127.
+    ///
+    /// Voices and conditions read the value from [`state`](Self::state).
+    ///
+    /// # Errors
+    ///
+    /// [`ControllerError::Unknown`] where `number` is not one of the instrument's own, and
+    /// [`ControllerError::OtherBank`] where `bank` is not the selector's. Nothing changes.
+    pub fn set_instrument_controller<W: World, O: Orders>(
+        &mut self,
+        bank: &Bank,
+        number: SourceNumber,
+        value: Normalized,
+        world: &W,
+        out: &mut O,
+    ) -> Result<(), ControllerError> {
+        if !self.is_for(bank) {
+            return Err(ControllerError::OtherBank);
+        }
+        let at = self
+            .state
+            .own_at(number)
+            .ok_or(ControllerError::Unknown(number))?;
+        let own = &mut self.state.own[at];
+        let before = own.value;
+        let value = value.get();
+        own.value = value;
+        own.set = true;
+        self.triggers(bank, None, number, before != value, value, world, out);
+        Ok(())
+    }
+
+    /// Takes from `other` the values its caller set of the instrument's own controllers, for
+    /// those both instruments have: a selector made for a new file starts with what the app had
+    /// set, and the file's values for the rest. No region starts or stops.
+    pub fn carry_controllers(&mut self, other: &Selector) {
+        for own in other.state.own.iter().filter(|own| own.set) {
+            if let Some(at) = self.state.own_at(own.number) {
+                self.state.own[at].value = own.value;
+                self.state.own[at].set = true;
+            }
+        }
     }
 
     /// Takes the keys down into each sostenuto pedal that `number` pushed down, and lets go of
@@ -680,10 +751,12 @@ impl Selector {
         }
     }
 
+    /// Starts and stops the regions of controller `number`, on `channel`, or, where it is no
+    /// channel's, each on the lowest the region admits.
     fn triggers<W: World, O: Orders>(
         &mut self,
         bank: &Bank,
-        channel: MidiChannel,
+        channel: Option<MidiChannel>,
         number: SourceNumber,
         changed: bool,
         value: f64,
@@ -715,6 +788,7 @@ impl Selector {
                 self.counts[n] % length + 1 == u32::from(region.conditions.sequence_position);
             self.counts[n] = self.counts[n].wrapping_add(1);
             let key = bank.keycenter(index);
+            let channel = channel.unwrap_or_else(|| lowest_channel(region));
             if self.holds(bank, region, index, channel, key, random, world) {
                 let draws = Draws::new(&mut self.random);
                 self.matched.0.push((i, draws));
@@ -730,7 +804,7 @@ impl Selector {
             let strike = Strike {
                 region: index,
                 note: Note {
-                    channel,
+                    channel: channel.unwrap_or_else(|| lowest_channel(region)),
                     key: NoteNumber::new(bank.keycenter(index)).unwrap_or(NoteNumber::MIN),
                     velocity: U7::MAX,
                 },
@@ -879,6 +953,12 @@ impl Selector {
         }
         out.start(strike);
     }
+}
+
+/// The channel a region's `on_loccN` plays on when the controller is the instrument's and no
+/// channel's: the lowest its `lochan` and `hichan` admit.
+fn lowest_channel(region: &Region) -> MidiChannel {
+    MidiChannel::from_one_based(*region.conditions.channels.start()).unwrap_or(MidiChannel::MIN)
 }
 
 /// Whether `value`, 0 to 1, is down for `pedal`, whose threshold is of 127.

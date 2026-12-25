@@ -3,6 +3,7 @@
 
 mod amplitude;
 mod banks;
+mod controllers;
 mod decode;
 mod filter;
 mod flac;
@@ -317,6 +318,15 @@ impl Rig {
             f64::from(value) / 127.0;
         self.call(|s, bank, world, out| {
             s.controller(bank, channel, SourceNumber::new(number), world, out);
+        })
+    }
+
+    /// Sets one of the instrument's own controllers.
+    fn set(&mut self, number: u16, value: f64) -> Vec<Order> {
+        self.call(|s, bank, world, out| {
+            let value = Normalized::new(value).unwrap();
+            s.set_instrument_controller(bank, SourceNumber::new(number), value, world, out)
+                .unwrap();
         })
     }
 
