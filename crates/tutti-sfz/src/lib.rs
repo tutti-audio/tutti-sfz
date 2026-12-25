@@ -32,6 +32,8 @@
 //!   its own) is carried by no MIDI message. It is one value for the whole instrument, set by
 //!   [`Selector::set_instrument_controller`], and does there what a controller does (as sfizz's
 //!   `sfizz_automate_hdcc`). A region it starts plays on the lowest channel the region admits.
+//!   A value the caller had set already goes back into a reset selector, or one made for a new
+//!   instrument, by [`Selector::restore_instrument_controller`], which is no message.
 //! - Of the numbers above 127 (`extensions/midi_ccs`), 128 to 137 follow the channel and the
 //!   notes and are computed. 138 and 139 the page gives no source, so they are the instrument's
 //!   own. 140 to 155 are ARIA's sources, whose values are the engine's: none is computed yet,

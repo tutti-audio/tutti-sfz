@@ -1,7 +1,7 @@
 //! The instrument's own controllers: those above 137 that its text names and ARIA does not
 //! define (`extensions/midi_ccs`), which the caller sets.
 
-use tutti_sfz::{ControllerError, Selector};
+use tutti_sfz::ControllerError;
 
 use crate::*;
 
@@ -128,36 +128,64 @@ fn a_value_set_is_a_condition_of_a_note() {
     }
 }
 
-/// A selector for a new instrument takes what the caller had set, for the controllers both have,
-/// and nothing else; a reset puts each back to what its file sets.
+/// A value given back is read by conditions and by a region that starts later, and is no
+/// message: it starts and stops nothing, a set of it again is no change, and the round robin of
+/// `on_loccN` is where it was.
 #[test]
-fn set_values_are_carried_and_reset() {
-    let mut old =
-        Rig::new("<control> set_cc300=0 set_cc301=0 set_cc303=0 <region> sample=*silence");
-    old.set(300, 1.0);
-    old.set(303, 1.0);
-    let mut new = Rig::new(
-        "<control> set_cc301=127 set_cc302=127
-         <region> sample=*silence key=60 locc300=127
-         <region> sample=*silence key=60 locc301=127
-         <region> sample=*silence key=60 locc302=127
-         <region> sample=*silence on_locc300=127",
+fn a_value_restored_is_no_message() {
+    let mut rig = Rig::new(
+        "<region> sample=*silence on_locc300=64 on_hicc300=127 seq_length=2 seq_position=1
+         <region> sample=*silence key=60 locc300=64",
     );
-    new.call(|selector, _, _, _| selector.carry_controllers(&old.selector));
-    assert_eq!(starts(&new.on(60)), [0, 1, 2]);
-    new.off(60);
-    // What was carried counts as set: the next selector takes it too.
-    let mut next = Selector::new(&new.bank, 1);
-    next.carry_controllers(&new.selector);
-    new.selector = next;
-    assert_eq!(starts(&new.on(60)), [0, 1, 2]);
-    new.off(60);
-    new.selector.reset();
-    assert_eq!(starts(&new.on(60)), [1, 2]);
-    // Nor is a value a reset put back carried.
-    old.selector.reset();
-    new.set(300, 1.0);
-    new.call(|selector, _, _, _| selector.carry_controllers(&old.selector));
-    new.off(60);
-    assert_eq!(starts(&new.on(60)), [0, 1, 2]);
+    let number = SourceNumber::new(300);
+    let restore = |rig: &mut Rig, value| {
+        rig.selector
+            .restore_instrument_controller(&rig.bank, number, value)
+    };
+    assert_eq!(restore(&mut rig, Normalized::MAX), Ok(()));
+    assert_eq!(starts(&rig.on(60)), [1]);
+    rig.off(60);
+    assert_eq!(rig.set(300, 1.0), [], "the value it has");
+    // Below the range and back into it: the first of the two turns.
+    assert_eq!(rig.set(300, 0.0), []);
+    assert_eq!(strikes(&rig.set(300, 1.0)).len(), 1);
+}
+
+/// A selector for a new instrument is given what the caller had set, where it has the
+/// controller, and a reset puts each back to what its file sets.
+#[test]
+fn a_value_is_restored_to_a_new_selector_and_reset() {
+    let mut rig = Rig::new(
+        "<control> set_cc301=127
+         <region> sample=*silence key=60 locc300=127
+         <region> sample=*silence key=60 locc301=127",
+    );
+    for (number, value) in [(300, Normalized::MAX), (301, Normalized::MIN)] {
+        let number = SourceNumber::new(number);
+        let restored = rig
+            .selector
+            .restore_instrument_controller(&rig.bank, number, value);
+        assert_eq!(restored, Ok(()));
+    }
+    assert_eq!(starts(&rig.on(60)), [0]);
+    rig.off(60);
+    rig.selector.reset();
+    assert_eq!(starts(&rig.on(60)), [1]);
+
+    let unknown = SourceNumber::new(302);
+    assert_eq!(
+        rig.selector
+            .restore_instrument_controller(&rig.bank, unknown, Normalized::MAX),
+        Err(ControllerError::Unknown(unknown))
+    );
+    let other = Rig::new("<control> set_cc300=1 <region> sample=*silence");
+    assert_eq!(
+        rig.selector.restore_instrument_controller(
+            &other.bank,
+            SourceNumber::new(300),
+            Normalized::MAX
+        ),
+        Err(ControllerError::OtherBank)
+    );
+    assert_eq!(rig.selector.refused(), tutti_units::Losses::refused(1));
 }

@@ -74,8 +74,6 @@ pub(crate) struct Own {
     pub(crate) value: f64,
     /// What `set_ccN` sets, 0 where it does not.
     pub(crate) initial: f64,
-    /// Whether the caller set it: the value is the file's otherwise.
-    pub(crate) set: bool,
 }
 
 /// Source 137 before the first note-on, which turns it to 0.
@@ -92,7 +90,6 @@ impl InstrumentState {
                     number,
                     value: initial,
                     initial,
-                    set: false,
                 }
             })
             .collect();

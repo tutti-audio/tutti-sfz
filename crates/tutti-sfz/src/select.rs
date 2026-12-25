@@ -115,7 +115,8 @@ pub struct Strike {
     pub(crate) bank: BankId,
 }
 
-/// Why [`Selector::set_instrument_controller`] did nothing.
+/// Why [`Selector::set_instrument_controller`] or
+/// [`Selector::restore_instrument_controller`] did nothing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum ControllerError {
@@ -323,7 +324,6 @@ impl Selector {
     pub fn reset(&mut self) {
         for own in &mut self.state.own {
             own.value = own.initial;
-            own.set = false;
         }
         let state = &mut self.state;
         state.note_on_velocity = 0.0;
@@ -631,6 +631,37 @@ impl Selector {
         world: &W,
         out: &mut O,
     ) -> Result<(), ControllerError> {
+        let value = value.get();
+        let changed = self.give(bank, number, value)?;
+        self.triggers(bank, None, number, changed, value, world, out);
+        Ok(())
+    }
+
+    /// Gives one of the instrument's own controllers a value that is no message: no region
+    /// starts or stops and no round robin moves. Voices and conditions read it from then on, and
+    /// setting the same value again starts nothing. It is for a value the caller had set already,
+    /// on a selector that has not got it: one made for the same instrument or for a new one, or
+    /// one [`reset`](Self::reset) has just put back.
+    ///
+    /// # Errors
+    ///
+    /// As [`set_instrument_controller`](Self::set_instrument_controller).
+    pub fn restore_instrument_controller(
+        &mut self,
+        bank: &Bank,
+        number: SourceNumber,
+        value: Normalized,
+    ) -> Result<(), ControllerError> {
+        self.give(bank, number, value.get()).map(|_| ())
+    }
+
+    /// Writes an own controller's value, saying whether it is another than it had.
+    fn give(
+        &mut self,
+        bank: &Bank,
+        number: SourceNumber,
+        value: f64,
+    ) -> Result<bool, ControllerError> {
         if !self.is_for(bank) {
             return Err(ControllerError::OtherBank);
         }
@@ -639,24 +670,9 @@ impl Selector {
             .own_at(number)
             .ok_or(ControllerError::Unknown(number))?;
         let own = &mut self.state.own[at];
-        let before = own.value;
-        let value = value.get();
+        let changed = own.value != value;
         own.value = value;
-        own.set = true;
-        self.triggers(bank, None, number, before != value, value, world, out);
-        Ok(())
-    }
-
-    /// Takes from `other` the values its caller set of the instrument's own controllers, for
-    /// those both instruments have: a selector made for a new file starts with what the app had
-    /// set, and the file's values for the rest. No region starts or stops.
-    pub fn carry_controllers(&mut self, other: &Selector) {
-        for own in other.state.own.iter().filter(|own| own.set) {
-            if let Some(at) = self.state.own_at(own.number) {
-                self.state.own[at].value = own.value;
-                self.state.own[at].set = true;
-            }
-        }
+        Ok(changed)
     }
 
     /// Takes the keys down into each sostenuto pedal that `number` pushed down, and lets go of
