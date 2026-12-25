@@ -41,20 +41,20 @@ fn a_voice_given_another_bank_ends_and_counts_it() {
         let silent = own.render(&mut voice, 64);
         assert!(silent.iter().all(|&x| x == 0.0), "{silent:?}");
         assert!(voice.is_ended());
-        assert_eq!(voice.refused(), Losses::refused(1));
+        assert_eq!(voice.losses(), Losses::refused(1));
         assert_no_alloc(|| voice.release(&other.bank));
-        assert_eq!(voice.refused(), Losses::refused(1));
+        assert_eq!(voice.losses(), Losses::refused(1));
         own.bank = mine;
 
         let (_, mut voice) = sounding();
         assert_no_alloc(|| voice.release(&other.bank));
         assert!(voice.is_ended());
-        assert_eq!(voice.refused(), Losses::refused(1));
+        assert_eq!(voice.losses(), Losses::refused(1));
 
         let (_, mut voice) = sounding();
         assert_no_alloc(|| voice.turn_off(&other.bank));
         assert!(voice.is_ended());
-        assert_eq!(voice.refused(), Losses::refused(1));
+        assert_eq!(voice.losses(), Losses::refused(1));
     }
 }
 
@@ -72,7 +72,7 @@ fn a_strike_of_another_bank_starts_nothing() {
         };
         assert_no_alloc(|| voice.start(&other.bank, strike, &inputs));
         assert!(voice.is_ended());
-        assert_eq!(voice.refused(), Losses::refused(1));
+        assert_eq!(voice.losses(), Losses::refused(1));
         assert_no_alloc(|| voice.start(&own.bank, strike, &inputs));
         assert!(!voice.is_ended());
     }
@@ -84,7 +84,7 @@ fn a_clone_is_the_same_bank() {
     let (mut own, mut voice) = sounding();
     own.bank = own.bank.clone();
     assert!(own.render(&mut voice, 64).iter().any(|&x| x != 0.0));
-    assert_eq!(voice.refused(), Losses::ZERO);
+    assert_eq!(voice.losses(), Losses::ZERO);
 }
 
 /// A message that comes to a selector with another bank asks nothing, changes nothing and is
@@ -122,7 +122,7 @@ fn a_selector_given_another_bank_asks_nothing() {
             );
         });
         assert_eq!(out.0, []);
-        assert_eq!(selector.refused(), Losses::refused(3));
+        assert_eq!(selector.losses(), Losses::refused(3));
         assert_eq!(strikes(&own.on(61)).len(), 1);
     }
 }

@@ -833,7 +833,7 @@ fn a_voice_of_f64_reads_the_same() {
                 sinc: &tables,
             };
             let mut voice = Voice::<f64>::new(VoiceSettings {
-                rate: SampleRate::new(f64::from(crate::RATE)).unwrap(),
+                sample_rate: SampleRate::new(f64::from(crate::RATE)).unwrap(),
             });
             voice.start(&rig.bank, crate::strikes(&on)[0], &inputs);
             let mut left = [0.0_f64; 200];

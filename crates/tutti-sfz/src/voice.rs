@@ -47,7 +47,7 @@ const FAST_OFF: (f64, i8, f64) = (0.006, 10, -10.3616);
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct VoiceSettings {
     /// The rate of the frames it renders.
-    pub rate: SampleRate,
+    pub sample_rate: SampleRate,
 }
 
 /// What the device adds to the pitch of a voice, in the two parts a file treats unlike each
@@ -251,7 +251,7 @@ impl Off {
 /// starting, replacing or dropping a voice frees none of them. A voice that sounds is one of the
 /// bank it was started from. A call with another bank, or a [`start`](Self::start) of a strike
 /// that is not of the bank given, ends the voice at once, with nothing more added to any output,
-/// and is counted ([`refused`](Self::refused)). A caller that swaps banks keeps the old one for
+/// and is counted ([`losses`](Self::losses)). A caller that swaps banks keeps the old one for
 /// its voices until they end, and drops it off the audio thread.
 #[derive(Debug)]
 pub struct Voice<F: Float> {
@@ -268,14 +268,14 @@ impl<F: Float + SamplePoint<F>> Voice<F> {
         Self {
             settings,
             playing: None,
-            generators: Generators::new(settings.rate),
+            generators: Generators::new(settings.sample_rate),
             refused: 0,
         }
     }
 
-    /// The calls refused for coming with a bank that is not the voice's, since it was made: each
+    /// Returns the calls refused for coming with a bank that is not the voice's, since it was made: each
     /// ended what the voice was asked to sound.
-    pub fn refused(&self) -> Losses {
+    pub fn losses(&self) -> Losses {
         Losses::refused(self.refused)
     }
 
@@ -328,7 +328,7 @@ impl<F: Float + SamplePoint<F>> Voice<F> {
             strike,
             inputs,
             &mut self.generators,
-            self.settings.rate,
+            self.settings.sample_rate,
         );
     }
 
@@ -336,7 +336,7 @@ impl<F: Float + SamplePoint<F>> Voice<F> {
     /// (`loop_mode=one_shot`, `count`, a release trigger) goes on. One still in its delay ends
     /// (`opcodes/delay`).
     pub fn release(&mut self, bank: &Bank) {
-        let rate = self.settings.rate;
+        let rate = self.settings.sample_rate;
         if !self.is_of(bank) {
             return;
         }
@@ -355,7 +355,7 @@ impl<F: Float + SamplePoint<F>> Voice<F> {
     /// by `off_curve` and `off_shape`; `fast`, the default, fades it as `time` does at the
     /// defaults, over 6 ms. A voice still in its delay ends.
     pub fn turn_off(&mut self, bank: &Bank) {
-        let rate = self.settings.rate;
+        let rate = self.settings.sample_rate;
         if !self.is_of(bank) {
             return;
         }
@@ -408,7 +408,7 @@ impl<F: Float + SamplePoint<F>> Voice<F> {
         while at < frames {
             if playing.stop == Some(0) {
                 playing.stop = None;
-                if playing.turn_off(bank, &mut self.generators, self.settings.rate) {
+                if playing.turn_off(bank, &mut self.generators, self.settings.sample_rate) {
                     self.playing = None;
                     return;
                 }
@@ -429,7 +429,7 @@ impl<F: Float + SamplePoint<F>> Voice<F> {
                     inputs,
                     &mut self.generators,
                     tuning,
-                    self.settings.rate,
+                    self.settings.sample_rate,
                 );
             }
             let n = (PERIOD - into)
@@ -442,7 +442,7 @@ impl<F: Float + SamplePoint<F>> Voice<F> {
                 region,
                 inputs.sinc,
                 &mut self.generators,
-                self.settings.rate,
+                self.settings.sample_rate,
                 into,
                 &mut left[..n],
                 &mut right[..n],
