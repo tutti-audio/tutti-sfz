@@ -16,7 +16,9 @@ use tutti_sfz_file::{
     LoopType, NoiseFilter, OffMode, OffsetMode, PlayDirection, Region, RegionIndex, Source,
     SourceNumber,
 };
-use tutti_units::{Bipolar, Cents, Db, Hz, Losses, Normalized, Real, SampleRate, Samples, Seconds};
+use tutti_units::{
+    Amplitude, Bipolar, Cents, Db, Hz, Losses, Normalized, Real, SampleRate, Samples, Seconds,
+};
 
 use crate::amplitude::{self, Placement};
 use crate::tone::{Cycle, Hiss, Waves};
@@ -166,6 +168,10 @@ struct Playing<F: Real> {
     /// The amplitude matrix at the end of the last period and of this one.
     from: [f64; 4],
     to: [f64; 4],
+    /// The gain of [`Voice::level`] without the envelopes and fades, at those two points.
+    loudness: (f64, f64),
+    /// [`Voice::level`].
+    level: f64,
     /// The smoothed sources: of the region's modulations that ask, then of CC 7 and CC 10.
     smoothed: [f64; SMOOTHED],
     volume_cc: f64,
@@ -273,6 +279,15 @@ impl<F: Float + SamplePoint<F>> Voice<F> {
     /// Whether nothing more sounds.
     pub fn is_ended(&self) -> bool {
         self.playing.is_none()
+    }
+
+    /// The gain of the last frame it rendered: that of its velocity, volume, amplitude and
+    /// crossfades, times its amplitude envelope and any fade. Pan, width, position, the filters
+    /// and the level of the sample itself are not in it. Zero before the first frame after a
+    /// [`start`](Self::start), through a delay that begins the note, and once ended. What
+    /// [`SoundingVoice::level`](crate::SoundingVoice::level) takes.
+    pub fn level(&self) -> Amplitude {
+        Amplitude::clamped(self.playing.as_ref().map_or(0.0, |p| p.level))
     }
 
     /// The region that sounds, if one does.
@@ -822,6 +837,8 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
             gain: struck_gain(bank, region, inputs.instrument, channel, &strike),
             from: [0.0; 4],
             to: [0.0; 4],
+            loudness: (0.0, 0.0),
+            level: 0.0,
             smoothed: [0.0; SMOOTHED],
             volume_cc: 0.0,
             pan_cc: 0.0,
@@ -1315,6 +1332,12 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
             },
         )
         .map(|x| x * gain);
+        let loudness = if self.primed {
+            self.loudness.1
+        } else {
+            gain.abs()
+        };
+        self.loudness = (loudness, gain.abs());
         self.from = if self.primed { self.to } else { matrix };
         self.to = matrix;
         self.primed = true;
@@ -1462,6 +1485,7 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
             let (a, b) = (*l, *r);
             *l = at(0) * a + at(1) * b;
             *r = at(2) * a + at(3) * b;
+            self.level = level * (self.loudness.0 + (self.loudness.1 - self.loudness.0) * way);
         }
         let turned_off = self.off.is_some_and(|off| off.done >= off.frames);
         if let Some(flex) = flex {

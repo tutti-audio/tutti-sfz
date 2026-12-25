@@ -788,3 +788,36 @@ fn a_voice_turned_off_fades() {
         assert!(voice.is_ended(), "{text}");
     }
 }
+
+/// The level is the gain on the last frame: `volume`, `amplitude`, `ampeg_sustain` and the fade
+/// of `off_by`, not `pan`.
+#[test]
+fn level_is_the_gain_of_the_last_frame() {
+    let text = "<region> sample=x.wav volume=-6 amplitude=50 ampeg_sustain=25 pan=50 \
+                off_mode=time off_time=0.01 off_curve=-1";
+    let (rig, mut voice) = flat(text, 100);
+    let level = |voice: &Voice<f32>| voice.level().get();
+    let near = |got: f64, want: f64| {
+        assert!((got - want).abs() < 1e-6, "{got}, expected {want}");
+    };
+    let full = db(-6.0) * 0.5 * 0.25;
+    near(level(&voice), 0.0);
+    rig.render(&mut voice, 100);
+    near(level(&voice), full);
+    // A linear fade of 480 frames: 120 of them done leaves three quarters.
+    assert_no_alloc(|| voice.turn_off(&rig.bank));
+    rig.render(&mut voice, 120);
+    near(level(&voice), full * 0.75);
+    rig.render(&mut voice, 400);
+    assert!(voice.is_ended());
+    near(level(&voice), 0.0);
+}
+
+#[test]
+fn level_is_zero_through_a_delay() {
+    let (rig, mut voice) = flat("<region> sample=x.wav delay=0.01", 100);
+    rig.render(&mut voice, 400);
+    assert_eq!(voice.level().get(), 0.0);
+    rig.render(&mut voice, 400);
+    assert_eq!(voice.level().get(), 1.0);
+}
