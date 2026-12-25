@@ -9,6 +9,7 @@ mod effects;
 mod filter;
 mod flac;
 mod generators;
+mod loader;
 mod modulation;
 mod parts;
 mod playback;

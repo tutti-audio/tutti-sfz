@@ -1,6 +1,7 @@
 //! What an SFZ instrument sounds: selection and a voice, with no graph.
 //!
-//! A [`Bank`] holds an instrument's regions and its decoded samples. A [`Selector`] takes the
+//! A [`Bank`] holds an instrument's regions and its decoded samples; a [`BankLoader`] makes one a
+//! file at a time, for a host that shows progress or gives up midway. A [`Selector`] takes the
 //! note and controller messages and says, through [`Orders`], which regions start, which are
 //! released and which are turned off. A [`Voice`] renders one region that was started. The crate
 //! does no input or output, starts no thread, and is `no_std` with `alloc`; a selection and a
@@ -264,7 +265,9 @@ mod sinc;
 mod tone;
 mod voice;
 
-pub use bank::{Bank, BankError, InitialController, Origin, SampleSource, SkipReason, Skipped};
+pub use bank::{
+    Bank, BankError, BankLoader, InitialController, Origin, SampleSource, SkipReason, Skipped,
+};
 pub use filter::MAX_BANDS;
 pub use inputs::{ChannelInputs, InstrumentState, Transport, World};
 pub use modulation::{MAX_FLEX_ENVELOPES, MAX_FLEX_POINTS, MAX_LFOS};
