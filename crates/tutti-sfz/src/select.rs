@@ -130,7 +130,7 @@ pub enum ControllerError {
     #[error("controller {} is not one of the instrument's own", .0.get())]
     Unknown(SourceNumber),
     /// The bank is not the one the selector was made for; the call is counted
-    /// ([`Selector::refused`]).
+    /// ([`Selector::losses`]).
     #[error("the selector was made for another bank")]
     OtherBank,
 }
