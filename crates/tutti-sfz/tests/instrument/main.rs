@@ -348,7 +348,7 @@ impl Rig {
     /// A voice of the first strike in `orders`.
     fn voice(&mut self, orders: &[Order]) -> Voice<f32> {
         let mut voice = Voice::new(VoiceSettings {
-            rate: SampleRate::new(f64::from(RATE)).unwrap(),
+            sample_rate: SampleRate::new(f64::from(RATE)).unwrap(),
         });
         let inputs = Inputs {
             instrument: self.selector.state(),

@@ -227,7 +227,7 @@ impl Clone for Matched {
 ///
 /// It allocates only in [`new`](Self::new), and every method takes the bank it was made for: a
 /// message that comes with another bank changes nothing, asks nothing and is counted
-/// ([`refused`](Self::refused)).
+/// ([`losses`](Self::losses)).
 #[derive(Debug, Clone)]
 pub struct Selector {
     /// The bank it was made for.
@@ -346,9 +346,9 @@ impl Selector {
         self.overflows
     }
 
-    /// The messages refused for coming with a bank this selector was not made for, since it was
+    /// Returns the messages refused for coming with a bank this selector was not made for, since it was
     /// made; [`reset`](Self::reset) keeps the count.
-    pub fn refused(&self) -> Losses {
+    pub fn losses(&self) -> Losses {
         Losses::refused(self.refused)
     }
 

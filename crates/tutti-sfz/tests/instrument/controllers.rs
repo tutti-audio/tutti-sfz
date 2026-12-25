@@ -84,7 +84,7 @@ fn a_number_that_is_not_the_instruments_is_refused() {
         ),
         Err(ControllerError::OtherBank)
     );
-    assert_eq!(rig.selector.refused(), tutti_units::Losses::refused(1));
+    assert_eq!(rig.selector.losses(), tutti_units::Losses::refused(1));
 }
 
 /// A change into the range of `on_loccN` starts the region, once, on the lowest channel it
@@ -194,5 +194,5 @@ fn a_value_is_restored_to_a_new_selector_and_reset() {
         ),
         Err(ControllerError::OtherBank)
     );
-    assert_eq!(rig.selector.refused(), tutti_units::Losses::refused(1));
+    assert_eq!(rig.selector.losses(), tutti_units::Losses::refused(1));
 }
