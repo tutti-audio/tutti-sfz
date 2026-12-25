@@ -2,9 +2,9 @@
 
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_sfz_file::{
-    Amount, Bus, Combine, CurveIndex, DepthSource, EffectKind, End, EnvelopeId, FilterSlot,
-    FilterType, FrequencyDepth, Generator, Keycenter, LegatoPriority, LfoField, LoopMode, OffMode,
-    PolyphonyScope, Region, SampleRef, Source, SourceNumber, Text, TriggerKind,
+    Amount, Bus, Combine, CurveIndex, DepthSource, EffectKind, EffectParameter, End, EnvelopeId,
+    FilterSlot, FilterType, FrequencyDepth, Generator, Keycenter, LegatoPriority, LfoField,
+    LoopMode, OffMode, PolyphonyScope, Region, SampleRef, Source, SourceNumber, Text, TriggerKind,
 };
 use tutti_units::{Bpm, Cents, Hz, Samples, Seconds, Semitones};
 
@@ -499,4 +499,74 @@ fn an_lfo_smoothing_is_in_milliseconds() {
         Amount::Lfo(_, LfoField::Smooth(s)) if s == Seconds::new(0.04)
     ));
     assert_eq!(moved.step, Some(0.008));
+}
+
+/// [`EffectParameter::setting`] and [`EffectParameter::unit`] agree for every parameter a type
+/// has a setting of: a text's value is that many units.
+///
+/// Spec: sfz-synth/header/effect#onccN
+#[test]
+fn every_setting_is_its_value_in_the_parameters_unit() {
+    use EffectParameter as P;
+    let cases = [
+        (P::AutoPanDepth, "apan", "apan_depth", 50.0),
+        (P::AutoPanDry, "apan", "apan_dry", 50.0),
+        (P::AutoPanRate, "apan", "apan_freq", 50.0),
+        (P::AutoPanPhase, "apan", "apan_phase", 50.0),
+        (P::AutoPanWet, "apan", "apan_wet", 50.0),
+        (P::BitReduction, "lofi", "bitred", 50.0),
+        (P::Decimation, "lofi", "decim", 50.0),
+        (P::DelayCutoff, "delay", "delay_cutoff", 50.0),
+        (P::DelayDampHigh, "delay", "delay_damphi", 50.0),
+        (P::DelayDampLow, "delay", "delay_damplo", 50.0),
+        (P::DelayDry, "delay", "delay_dry", 50.0),
+        (P::DelayFeedback, "delay", "delay_feedback", 50.0),
+        (P::DelayInput, "delay", "delay_input", 50.0),
+        (P::DelayLfoRate, "delay", "delay_lfofreq", 50.0),
+        (P::DelayModDepth, "delay", "delay_moddepth", 50.0),
+        (P::DelayLevelCenter, "delay", "delay_levelc", 50.0),
+        (P::DelayLevelLeft, "delay", "delay_levell", 50.0),
+        (P::DelayLevelRight, "delay", "delay_levelr", 50.0),
+        (P::DelayPanCenter, "delay", "delay_panc", 50.0),
+        (P::DelayPanLeft, "delay", "delay_panl", 50.0),
+        (P::DelayPanRight, "delay", "delay_panr", 50.0),
+        (P::DelayResonance, "delay", "delay_resonance", 50.0),
+        (P::DelaySpread, "delay", "delay_spread", 50.0),
+        (P::DelayTimeCenter, "delay", "delay_timec", 50.0),
+        (P::DelayTimeLeft, "delay", "delay_timel", 50.0),
+        (P::DelayTimeRight, "delay", "delay_timer", 50.0),
+        (P::DelayWet, "delay", "delay_wet", 50.0),
+        (P::DistortionDepth, "disto", "disto_depth", 50.0),
+        (P::DistortionDry, "disto", "disto_dry", 50.0),
+        (P::DistortionTone, "disto", "disto_tone", 50.0),
+        (P::DistortionWet, "disto", "disto_wet", 50.0),
+        (P::BandWidth, "eq", "eq_bw", 2.0),
+        (P::BandFrequency, "eq", "eq_freq", 50.0),
+        (P::BandGain, "eq", "eq_gain", 12.0),
+        (P::FilterCutoff, "filter", "filter_cutoff", 50.0),
+        (P::FilterResonance, "filter", "filter_resonance", 12.0),
+        (P::PhaserDepth, "phaser", "phaser_depth", 50.0),
+        (P::PhaserFeedback, "phaser", "phaser_feedback", 50.0),
+        (P::PhaserRate, "phaser", "phaser_freq", 50.0),
+        (P::PhaserWet, "phaser", "phaser_wet", 50.0),
+        (P::ReverbDamp, "fverb", "reverb_damp", 50.0),
+        (P::ReverbDry, "fverb", "reverb_dry", 50.0),
+        (P::ReverbInput, "fverb", "reverb_input", 50.0),
+        (P::ReverbPredelay, "fverb", "reverb_predelay", 50.0),
+        (P::ReverbSize, "fverb", "reverb_size", 50.0),
+        (P::ReverbTone, "fverb", "reverb_tone", 50.0),
+        (P::ReverbWet, "fverb", "reverb_wet", 50.0),
+        (P::StaticLevel, "static", "static_level", 50.0),
+        (P::ConvolutionDry, "tdfir", "tdfir_dry", 50.0),
+        (P::ConvolutionWet, "tdfir", "tdfir_wet", 50.0),
+    ];
+    for (parameter, kind, opcode, value) in cases {
+        let sfz = read(&format!("<effect> type={kind} {opcode}={value}"));
+        let setting = parameter.setting(&sfz.effects()[0].kind);
+        let wanted = value * parameter.unit();
+        assert!(
+            setting.is_some_and(|setting| (setting - wanted).abs() < 1e-12),
+            "{opcode}: {setting:?} for {wanted}"
+        );
+    }
 }
