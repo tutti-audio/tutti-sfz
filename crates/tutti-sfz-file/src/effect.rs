@@ -207,6 +207,115 @@ impl EffectParameter {
             _ => return None,
         })
     }
+
+    /// This parameter as the text states it in `kind`, in the unit of the setting's field: a
+    /// percentage 0 to 1, a time in seconds, a frequency in hertz, any other number as it is.
+    /// `None` where the text states none, where `kind` has no such parameter and where no
+    /// field holds it (`delay_syncl` and its kin, `phaser_phase`, `strings_wet`, `gate`,
+    /// `bypass`).
+    #[must_use]
+    pub fn setting(self, kind: &EffectKind) -> Option<f64> {
+        use EffectKind as K;
+        let part = |x: Option<Normalized>| x.map(Normalized::get);
+        let hertz = |x: Option<Hz>| x.map(Hz::get);
+        let seconds = |x: Option<Seconds>| x.map(Seconds::get);
+        match (self, kind) {
+            (Self::AutoPanDepth, K::AutoPan(p)) => part(p.depth),
+            (Self::AutoPanDry, K::AutoPan(p)) => part(p.dry),
+            (Self::AutoPanRate, K::AutoPan(p)) => hertz(p.rate),
+            (Self::AutoPanPhase, K::AutoPan(p)) => p.phase,
+            (Self::AutoPanWet, K::AutoPan(p)) => part(p.wet),
+            (Self::BitReduction, K::LoFi(p)) => p.bit_reduction,
+            (Self::Decimation, K::LoFi(p)) => p.decimation,
+            (Self::DelayCutoff, K::Delay(p)) => hertz(p.cutoff),
+            (Self::DelayDampHigh, K::Delay(p)) => part(p.damp_high),
+            (Self::DelayDampLow, K::Delay(p)) => part(p.damp_low),
+            (Self::DelayDry, K::Delay(p)) => part(p.dry),
+            (Self::DelayFeedback, K::Delay(p)) => part(p.feedback),
+            (Self::DelayInput, K::Delay(p)) => part(p.input),
+            (Self::DelayLfoRate, K::Delay(p)) => hertz(p.lfo_rate),
+            (Self::DelayModDepth, K::Delay(p)) => part(p.mod_depth),
+            (Self::DelayLevelCenter, K::Delay(p)) => part(p.center.level),
+            (Self::DelayLevelLeft, K::Delay(p)) => part(p.left.level),
+            (Self::DelayLevelRight, K::Delay(p)) => part(p.right.level),
+            (Self::DelayPanCenter, K::Delay(p)) => part(p.center.pan),
+            (Self::DelayPanLeft, K::Delay(p)) => part(p.left.pan),
+            (Self::DelayPanRight, K::Delay(p)) => part(p.right.pan),
+            (Self::DelayResonance, K::Delay(p)) => p.resonance,
+            (Self::DelaySpread, K::Delay(p)) => part(p.spread),
+            (Self::DelayTimeCenter, K::Delay(p)) => seconds(p.center.time),
+            (Self::DelayTimeLeft, K::Delay(p)) => seconds(p.left.time),
+            (Self::DelayTimeRight, K::Delay(p)) => seconds(p.right.time),
+            (Self::DelayWet, K::Delay(p)) => part(p.wet),
+            (Self::DistortionDepth, K::Distortion(p)) => part(p.depth),
+            (Self::DistortionDry, K::Distortion(p)) => part(p.dry),
+            (Self::DistortionTone, K::Distortion(p)) => part(p.tone),
+            (Self::DistortionWet, K::Distortion(p)) => part(p.wet),
+            (Self::BandWidth, K::Equalizer(band)) => Some(band.bandwidth.get()),
+            (Self::BandFrequency, K::Equalizer(band)) => Some(band.frequency.get()),
+            (Self::BandGain, K::Equalizer(band)) => Some(band.gain.get()),
+            (Self::FilterCutoff, K::Filter(f)) => hertz(f.cutoff),
+            (Self::FilterResonance, K::Filter(f)) => Some(f.resonance.get()),
+            (Self::PhaserDepth, K::Phaser(p)) => part(p.depth),
+            (Self::PhaserFeedback, K::Phaser(p)) => part(p.feedback),
+            (Self::PhaserRate, K::Phaser(p)) => hertz(p.rate),
+            (Self::PhaserWet, K::Phaser(p)) => part(p.wet),
+            (Self::ReverbDamp, K::Reverb(p)) => part(p.damp),
+            (Self::ReverbDry, K::Reverb(p)) => part(p.dry),
+            (Self::ReverbInput, K::Reverb(p)) => part(p.input),
+            (Self::ReverbPredelay, K::Reverb(p)) => seconds(p.predelay),
+            (Self::ReverbSize, K::Reverb(p)) => part(p.size),
+            (Self::ReverbTone, K::Reverb(p)) => part(p.tone),
+            (Self::ReverbWet, K::Reverb(p)) => part(p.wet),
+            (Self::StaticLevel, K::Static(p)) => part(p.level),
+            (Self::ConvolutionDry, K::Convolution(p)) => part(p.dry),
+            (Self::ConvolutionWet, K::Convolution(p)) => part(p.wet),
+            _ => None,
+        }
+    }
+
+    /// What one of the opcode's units is in the unit of [`setting`](Self::setting), for the
+    /// depth of a `*_onccN` and its `*_stepccN`: a hundredth for a percentage, else 1.
+    #[must_use]
+    pub fn unit(self) -> f64 {
+        match self {
+            Self::AutoPanDepth
+            | Self::AutoPanDry
+            | Self::AutoPanWet
+            | Self::DelayDampHigh
+            | Self::DelayDampLow
+            | Self::DelayDry
+            | Self::DelayFeedback
+            | Self::DelayInput
+            | Self::DelayModDepth
+            | Self::DelayLevelCenter
+            | Self::DelayLevelLeft
+            | Self::DelayLevelRight
+            | Self::DelayPanCenter
+            | Self::DelayPanLeft
+            | Self::DelayPanRight
+            | Self::DelaySpread
+            | Self::DelayWet
+            | Self::DistortionDepth
+            | Self::DistortionDry
+            | Self::DistortionTone
+            | Self::DistortionWet
+            | Self::PhaserDepth
+            | Self::PhaserFeedback
+            | Self::PhaserWet
+            | Self::ReverbDamp
+            | Self::ReverbDry
+            | Self::ReverbInput
+            | Self::ReverbSize
+            | Self::ReverbTone
+            | Self::ReverbWet
+            | Self::StaticLevel
+            | Self::ConvolutionDry
+            | Self::ConvolutionWet
+            | Self::StringsWet => 0.01,
+            _ => 1.0,
+        }
+    }
 }
 
 /// `apan`.

@@ -9,16 +9,16 @@ use crate::bank::Bank;
 use crate::moves::part;
 
 impl Bank {
-    /// The value of `parameter` of `effect` where the text's own setting is `base` and
-    /// `controller` reads each controller that moves it: `base`, plus for each
+    /// The value of `parameter` of `effect` where `controller` reads each controller that
+    /// moves it: the setting the text states
+    /// ([`EffectParameter::setting`](tutti_sfz_file::EffectParameter::setting)), plus for each
     /// `*_onccN` of the parameter its depth times the controller's value through its
     /// `*_curveccN`, cut toward zero to whole steps of `*_stepccN`. It is the arithmetic of a
     /// region's modulations, with the bank's `<curve>`s.
     ///
-    /// `base`, the depths and the answer are in the unit the opcode is written in, a percentage
-    /// being 0 to 100 (`delay_wet`), where
-    /// [`EffectKind`](tutti_sfz_file::EffectKind)'s settings have it as 0 to 1. The specification
-    /// gives no default for a setting the text does not state, so the base is then the caller's.
+    /// The answer is in the unit of the setting's field, a percentage being 0 to 1, and can
+    /// pass it either way. The specification gives no default for a setting the text does not
+    /// state: `unstated` is it then, in the same unit, and is not read otherwise.
     ///
     /// A controller's value is 0 to 1, or -1 to 1 for the pitch wheel (128). Smoothing is the
     /// caller's: each modulation of [`Effect::modulations`] states the time of its
@@ -28,9 +28,10 @@ impl Bank {
         &self,
         effect: &Effect,
         parameter: EffectParameter,
-        base: f64,
+        unstated: f64,
         controller: impl Fn(SourceNumber) -> Bipolar,
     ) -> f64 {
+        let base = parameter.setting(&effect.kind).unwrap_or(unstated);
         let parts = effect.modulations.iter().filter_map(|route| {
             let Amount::Effect(of, depth) = route.amount else {
                 return None;
@@ -40,7 +41,9 @@ impl Bank {
             };
             (of == parameter).then(|| {
                 let value = controller(number).get();
-                (route.combine, part(self, route, depth, value))
+                // The depth and the step are cut in the opcode's unit, where they are written.
+                let moved = part(self, route, depth, value);
+                (route.combine, moved * parameter.unit())
             })
         });
         amplitude::combined(base, parts)
