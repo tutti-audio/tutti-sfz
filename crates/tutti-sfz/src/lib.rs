@@ -54,7 +54,8 @@
 //!   loops the whole region. `offset_mode` is about `offset` and its controllers, and
 //!   `offset_random` stays in frames.
 //! - Cents add: keytracking, `transpose`, the four tunes, `pitch_veltrack` over velocity/127,
-//!   the random draw, controllers, the wheel and the device's tuning.
+//!   the random draw, controllers, the wheel and the device's tuning ([`Tuning`], whose key
+//!   part goes through `pitch_keytrack`).
 //! - `sample_quality=1` is linear, 2 and the default cubic Hermite, 3 to 10 windowed sincs of
 //!   growing width ([`SincTables`]).
 //! - A loop crossfade is a raised cosine of equal gain, `(1 - cos(pi x)) / 2` coming in,
@@ -258,4 +259,4 @@ pub use polyphony::SoundingVoice;
 pub use select::{ControllerError, Draws, Note, NoteRecord, Orders, Selector, Strike};
 pub use sinc::SincTables;
 pub use tutti_dsp_sample::BandLimitError;
-pub use voice::{Inputs, Voice, VoiceOutputs, VoiceSettings};
+pub use voice::{Inputs, Tuning, Voice, VoiceOutputs, VoiceSettings};

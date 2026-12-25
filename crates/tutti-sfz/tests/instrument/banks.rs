@@ -112,7 +112,14 @@ fn a_selector_given_another_bank_asks_nothing() {
                 &mut out,
             );
             let number = SourceNumber::new(64);
-            selector.controller(&other.bank, note.channel, number, world, &mut out);
+            selector.controller(
+                &other.bank,
+                note.channel,
+                [note.channel],
+                number,
+                world,
+                &mut out,
+            );
         });
         assert_eq!(out.0, []);
         assert_eq!(selector.refused(), Losses::refused(3));

@@ -2,6 +2,7 @@
 //! the fade that turns it off. The sample is a constant, so a frame is the gain that was applied.
 
 use std::f64::consts::{FRAC_1_SQRT_2, PI};
+use tutti_sfz::Tuning;
 
 use assert_no_alloc::assert_no_alloc;
 use tutti_sfz::Voice;
@@ -38,7 +39,7 @@ fn struck(text: &str, velocity: u8, controllers: &[(u16, u8)]) -> (Rig, Voice<f3
 
 /// The next `frames` of the first output, left and right.
 fn stereo(rig: &Rig, voice: &mut Voice<f32>, frames: usize) -> (Vec<f32>, Vec<f32>) {
-    let mut planes = rig.render_all(voice, frames, 0.0).0;
+    let mut planes = rig.render_all(voice, frames, Tuning::default()).0;
     planes.truncate(2);
     let right = planes.pop().unwrap_or_default();
     (planes.pop().unwrap_or_default(), right)

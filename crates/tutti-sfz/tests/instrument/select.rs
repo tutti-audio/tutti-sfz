@@ -1,7 +1,9 @@
 //! Which regions a message starts.
 
 use crate::{Order, Rig, releases, starts, strikes};
+use tutti_midi1::MidiChannel;
 use tutti_sfz::Transport;
+use tutti_sfz_file::SourceNumber;
 use tutti_units::{Beat, Bpm, Db};
 
 const NONE: [usize; 0] = [];
@@ -403,4 +405,81 @@ fn the_last_switch_key_is_read() {
     }
     rig.selector.reset();
     assert_eq!(rig.selector.last_switch(), None);
+}
+
+/// A message of an MPE Manager Channel reaches the channels of its zone: the pedal of each
+/// lets go of what waited there, and the `on_loccN` region starts once, on the channel the
+/// message came on.
+#[test]
+fn a_message_that_reaches_a_zone_moves_each_pedal_and_triggers_once() {
+    let mut rig = Rig::new(
+        "<region> sample=*silence lokey=0 hikey=127
+         <region> sample=*silence hikey=0 lokey=0 on_locc64=0 on_hicc64=63
+         <region> sample=*silence lokey=0 hikey=127 trigger=release",
+    );
+    let zone = [0, 1, 2].map(|c| MidiChannel::new(c).unwrap());
+    let pedal = |rig: &mut Rig, value: u8| {
+        for member in zone {
+            rig.world.channels[usize::from(member.get())].controllers[64] =
+                f64::from(value) / 127.0;
+        }
+        rig.call(|s, bank, world, out| {
+            s.controller(bank, zone[0], zone, SourceNumber::new(64), world, out);
+        })
+    };
+    assert_eq!(pedal(&mut rig, 127), []);
+    let mut struck = Vec::new();
+    for member in &zone[1..] {
+        rig.channel = *member;
+        let on = rig.on(60);
+        struck.push(strikes(&on)[0]);
+        assert!(
+            releases(&rig.off(60)).is_empty(),
+            "the pedal keeps the note"
+        );
+    }
+    let up = pedal(&mut rig, 0);
+    assert_eq!(
+        up.iter()
+            .filter_map(|o| match o {
+                Order::Release(record, _) => Some(*record),
+                _ => None,
+            })
+            .collect::<Vec<_>>(),
+        struck.iter().map(|s| s.record).collect::<Vec<_>>()
+    );
+    let triggered: Vec<_> = strikes(&up)
+        .iter()
+        .map(|s| (usize::from(s.region), s.note.channel.get()))
+        .collect();
+    assert_eq!(triggered, [(2, 1), (2, 2), (1, 0)]);
+}
+
+/// `lochan` and `hichan` are asked of the channel a message came on, for `on_loccN` and for
+/// `stop_loccN`, whatever it reaches.
+#[test]
+fn a_controllers_regions_are_asked_of_the_messages_channel() {
+    let mut rig = Rig::new(
+        "<region> sample=*silence hikey=0 lokey=0 lochan=2 hichan=2 on_locc20=64 on_hicc20=127
+         <region> sample=*silence hikey=0 lokey=0 lochan=2 hichan=2 stop_locc21=64 stop_hicc21=127",
+    );
+    // Channel 0 manages a zone with channel 1, whose own messages reach itself alone.
+    let send = |rig: &mut Rig, from: u8, number: u16| {
+        let reached = (from..2).map(|c| MidiChannel::new(c).unwrap());
+        for member in reached.clone() {
+            rig.world.channels[usize::from(member.get())].controllers[usize::from(number)] = 1.0;
+        }
+        rig.call(|s, bank, world, out| {
+            let from = MidiChannel::new(from).unwrap();
+            s.controller(bank, from, reached, SourceNumber::new(number), world, out);
+        })
+    };
+    assert_eq!(send(&mut rig, 0, 20), []);
+    assert_eq!(send(&mut rig, 0, 21), []);
+    for number in [20, 21] {
+        rig.channel = MidiChannel::new(1).unwrap();
+        assert_eq!(rig.cc(number, 0), []);
+    }
+    assert_eq!(starts(&send(&mut rig, 1, 20)).len(), 1);
+    assert_eq!(send(&mut rig, 1, 21), [Order::Stop(1)]);
 }

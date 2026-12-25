@@ -5,6 +5,7 @@
 //! `64 k + 63`, and the pitch of period `k` is that of all its frames.
 
 use core::f64::consts::PI;
+use tutti_sfz::Tuning;
 
 use tutti_dsp_oscillator::{Lfo, LfoWave, SubWave};
 use tutti_sfz::{MAX_FLEX_ENVELOPES, MAX_FLEX_POINTS, MAX_LFOS};
@@ -51,7 +52,7 @@ fn play(opcodes: &str, controllers: &[(u16, u8)]) -> (Rig, Voice<f32>) {
 
 fn sound(opcodes: &str, controllers: &[(u16, u8)], frames: usize) -> Vec<Vec<f32>> {
     let (rig, mut voice) = play(opcodes, controllers);
-    let mut planes = rig.render_all(&mut voice, frames, 0.0).0;
+    let mut planes = rig.render_all(&mut voice, frames, Tuning::default()).0;
     planes.truncate(2);
     planes
 }
@@ -916,9 +917,9 @@ fn a_depth_moves_smoothed_and_in_steps() {
         // A controller moved mid-note reaches the depth slowly.
         let sounds = |opcodes: &str| {
             let (mut rig, mut voice) = play(&format!("sample={sample} {base} {opcodes}"), &[]);
-            let mut out = rig.render_all(&mut voice, 64, 0.0).0;
+            let mut out = rig.render_all(&mut voice, 64, Tuning::default()).0;
             rig.cc(1, 127);
-            let after = rig.render_all(&mut voice, 1984, 0.0).0;
+            let after = rig.render_all(&mut voice, 1984, Tuning::default()).0;
             for (plane, after) in out.iter_mut().zip(after) {
                 plane.extend(after);
             }

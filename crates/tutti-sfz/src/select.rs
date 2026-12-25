@@ -570,15 +570,23 @@ impl Selector {
         }
     }
 
-    /// A controller of `channel` changed; `world` already has its new value. It moves the pedals,
-    /// starts the `on_loccN` regions and stops the `stop_loccN` ones. One of the instrument's
-    /// own controllers is no channel's: it is set by
+    /// A controller's message on `channel`, which reaches the channels `reached`: `channel`
+    /// alone, or, from the Manager Channel of an MPE zone, every channel of the zone. `world`
+    /// already has the new value on each of them.
+    ///
+    /// The pedals of each channel reached move, and what waited for them there ends, with its
+    /// `trigger=release` regions on the channel the note was struck on. The `on_loccN` and
+    /// `stop_loccN` regions are asked once, of `channel`, so one message starts a region once:
+    /// their `lochan` and `hichan` are of `channel`.
+    ///
+    /// One of the instrument's own controllers is no channel's: it is set by
     /// [`set_instrument_controller`](Self::set_instrument_controller), and here it changes
     /// nothing.
     pub fn controller<W: World, O: Orders>(
         &mut self,
         bank: &Bank,
         channel: MidiChannel,
+        reached: impl IntoIterator<Item = MidiChannel>,
         number: SourceNumber,
         world: &W,
         out: &mut O,
@@ -590,24 +598,22 @@ impl Selector {
         let value = self
             .state
             .source(bank, world.channel(channel), number, channel, 0);
-        let mut before = None;
-        if let Ok(at) = self.seen.binary_search_by_key(&number, |s| s.number) {
-            before = Some(self.seen[at].values[c]);
+        // The controllers a pedal or a trigger reads; the value each channel had of one.
+        let at = self.seen.binary_search_by_key(&number, |s| s.number).ok();
+        let changed = at.is_none_or(|at| self.seen[at].values[c] != value);
+        if let Some(at) = at {
+            for reached in reached {
+                let r = usize::from(reached.get() & 15);
+                let now = self
+                    .state
+                    .source(bank, world.channel(reached), number, reached, 0);
+                let before = core::mem::replace(&mut self.seen[at].values[r], now);
+                self.sostenuto(bank, r, number, before, now);
+                self.release_waiting(bank, reached, world, out);
+            }
             self.seen[at].values[c] = value;
         }
-        if let Some(before) = before {
-            self.sostenuto(bank, c, number, before, value);
-            self.release_waiting(bank, channel, world, out);
-        }
-        self.triggers(
-            bank,
-            Some(channel),
-            number,
-            before != Some(value),
-            value,
-            world,
-            out,
-        );
+        self.triggers(bank, Some(channel), number, changed, value, world, out);
     }
 
     /// Sets one of the instrument's own controllers
@@ -791,7 +797,9 @@ impl Selector {
             let Some((index, region)) = bank.at(i) else {
                 continue;
             };
-            if within(&region.trigger.stop) {
+            // The instrument's own controller is no channel's, so no `lochan` is asked of it.
+            let heard = channel.is_none_or(|c| region.conditions.channels.contains(&(c.get() + 1)));
+            if heard && within(&region.trigger.stop) {
                 out.stop(index);
             }
             // A message that repeats the value starts nothing (as sfizz).

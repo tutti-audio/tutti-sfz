@@ -23,12 +23,13 @@ use tutti_dsp_synthesis::{TableSize, Wavetable};
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::{MidiChannel, U7};
+use tutti_sfz::Tuning;
 use tutti_sfz::{
     Bank, ChannelInputs, Inputs, Note, NoteRecord, Orders, SampleSource, Selector, SincTables,
     Strike, Transport, Voice, VoiceOutputs, VoiceSettings, World,
 };
 use tutti_sfz_file::{Limits, NoIncludes, RegionIndex, Sfz, SourceNumber, Text};
-use tutti_units::{Bipolar, Cents, Normalized, SampleRate, Seconds};
+use tutti_units::{Bipolar, Normalized, SampleRate, Seconds};
 
 #[global_allocator]
 static ALLOCATOR: AllocDisabler = AllocDisabler;
@@ -318,7 +319,14 @@ impl Rig {
         self.world.channels[usize::from(channel.get())].controllers[usize::from(number)] =
             f64::from(value) / 127.0;
         self.call(|s, bank, world, out| {
-            s.controller(bank, channel, SourceNumber::new(number), world, out);
+            s.controller(
+                bank,
+                channel,
+                [channel],
+                SourceNumber::new(number),
+                world,
+                out,
+            );
         })
     }
 
@@ -351,7 +359,7 @@ impl Rig {
     }
 
     /// The next `frames` of the first output's left and right planes and of each send's left.
-    fn render_all(&self, voice: &mut Voice<f32>, frames: usize, cents: f64) -> Rendered {
+    fn render_all(&self, voice: &mut Voice<f32>, frames: usize, tuning: Tuning) -> Rendered {
         let mut planes = vec![vec![0.0_f32; frames]; 12];
         {
             let [a, b, c, d, e, f, g, h, i, j, k, l] = &mut planes[..] else {
@@ -367,13 +375,15 @@ impl Rig {
                 world: &self.world,
                 sinc: &self.sinc,
             };
-            assert_no_alloc(|| voice.render(&self.bank, &inputs, Cents::new(cents), out));
+            assert_no_alloc(|| voice.render(&self.bank, &inputs, tuning, out));
         }
         Rendered(planes)
     }
 
     fn render(&self, voice: &mut Voice<f32>, frames: usize) -> Vec<f32> {
-        self.render_all(voice, frames, 0.0).0.swap_remove(0)
+        self.render_all(voice, frames, Tuning::default())
+            .0
+            .swap_remove(0)
     }
 }
 

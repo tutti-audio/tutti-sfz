@@ -4,6 +4,7 @@
 use core::f64::consts::TAU;
 use std::borrow::Cow;
 use std::sync::{Arc, Weak};
+use tutti_sfz::Tuning;
 
 use assert_no_alloc::assert_no_alloc;
 use tutti_buffers::AudioBuf;
@@ -29,7 +30,7 @@ fn sides(opcodes: &str, key: u8, controllers: &[(u16, u8)], frames: usize) -> [V
     }
     let on = rig.on(key);
     let mut voice = rig.voice(&on);
-    let mut planes = rig.render_all(&mut voice, frames, 0.0).0;
+    let mut planes = rig.render_all(&mut voice, frames, Tuning::default()).0;
     planes.truncate(2);
     planes.try_into().unwrap()
 }
@@ -391,7 +392,7 @@ fn table_sides(opcodes: &str, key: u8, frames: usize) -> [Vec<f32>; 2] {
     let mut rig = Rig::flat(&format!("<region> sample=t.wav {opcodes}"), cycle());
     let on = rig.on(key);
     let mut voice = rig.voice(&on);
-    let mut planes = rig.render_all(&mut voice, frames, 0.0).0;
+    let mut planes = rig.render_all(&mut voice, frames, Tuning::default()).0;
     planes.truncate(2);
     planes.try_into().unwrap()
 }
@@ -515,7 +516,10 @@ fn is_a_wave(file: Vec<u8>, opcodes: &str) -> bool {
     let mut rig = Rig::flat(&text, Disk(vec![("t.wav".into(), file)]));
     let on = rig.on(69);
     let mut voice = rig.voice(&on);
-    let left = rig.render_all(&mut voice, 2048, 0.0).0.swap_remove(0);
+    let left = rig
+        .render_all(&mut voice, 2048, Tuning::default())
+        .0
+        .swap_remove(0);
     if left[100..].iter().all(|&x| x == 0.0) {
         return false;
     }

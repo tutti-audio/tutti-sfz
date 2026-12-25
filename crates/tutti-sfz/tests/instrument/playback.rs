@@ -5,6 +5,7 @@ use tutti_buffers::{Planes, PlanesMut};
 use tutti_dsp_interpolation::{Modulation, Offset, WindowedSinc};
 use tutti_dsp_sample::{BandLimit, Interpolation, ReadRate, SampleLayout, SampleReader};
 use tutti_dsp_window::CosineWindow;
+use tutti_sfz::Tuning;
 use tutti_sfz::{Inputs, SincTables, SkipReason, Transport, Voice, VoiceOutputs, VoiceSettings};
 use tutti_units::{Beat, Bpm, Cents, SampleRate, Samples};
 
@@ -78,7 +79,7 @@ fn channels_keep_their_sides() {
     let mut rig = Rig::flat("<region> sample=x.wav", disk);
     let on = rig.on(60);
     let mut voice = rig.voice(&on);
-    let got = rig.render_all(&mut voice, 100, 0.0);
+    let got = rig.render_all(&mut voice, 100, Tuning::default());
     assert_eq!(got.0[0], left);
     assert_eq!(got.0[1], right);
 }
@@ -456,6 +457,10 @@ fn the_wheel_bends_by_its_range() {
         let on = rig.on(60);
         let mut voice = rig.voice(&on);
         rig.here().wheel = wheel;
+        let device = Tuning {
+            bend: Cents::new(device),
+            ..Tuning::default()
+        };
         let got = rig.render_all(&mut voice, 101, device).0.swap_remove(0);
         let got = 1200.0 * f64::from((got[100] - got[0]) * 10.0).log2();
         assert!(
@@ -606,7 +611,7 @@ fn output_and_sends_take_the_signal() {
     );
     let on = rig.on(60);
     let mut voice = rig.voice(&on);
-    let got = rig.render_all(&mut voice, 8, 0.0).0;
+    let got = rig.render_all(&mut voice, 8, Tuning::default()).0;
     assert_eq!(got[0], [0.0; 8], "not the first output");
     close(&got[2], from(100.0, 1.0));
     for (plane, level) in [(4, 0.5), (6, 0.25), (8, 1.0), (10, 0.0)] {
@@ -624,7 +629,7 @@ fn an_output_past_the_last_wraps_round() {
         let mut rig = over_ramp(&format!("<region> sample=x.wav offset=100 output={output}"));
         let on = rig.on(60);
         let mut voice = rig.voice(&on);
-        let got = rig.render_all(&mut voice, 8, 0.0).0;
+        let got = rig.render_all(&mut voice, 8, Tuning::default()).0;
         close(&got[sounding], from(100.0, 1.0));
         assert_eq!(got[silent], [0.0; 8], "output={output}");
     }
@@ -839,7 +844,7 @@ fn a_voice_of_f64_reads_the_same() {
                 voice.render(
                     &rig.bank,
                     &inputs,
-                    Cents::new(0.0),
+                    Tuning::default(),
                     VoiceOutputs {
                         outputs: &mut outputs,
                         sends,
@@ -877,4 +882,33 @@ fn files_are_found_by_their_path_or_listed() {
         .collect();
     assert_eq!(skipped, [(1, SkipReason::Missing)]);
     assert_eq!(bank.len(), 3);
+}
+
+/// The device's retune of the key goes through `pitch_keytrack`, a bend does not, and the
+/// file's `tune` is added to both: by hand, `retune * keytrack / 100 + bend + tune` cents. The
+/// format says nothing of a device's tuning; `sfizz` retunes the key's number before
+/// `(key - pitch_keycenter) * pitch_keytrack`.
+#[test]
+fn a_retuned_key_goes_through_keytracking() {
+    let is = |opcodes: &str, key: f64, bend: f64, cents: f64| {
+        let mut rig = over_ramp(&format!("<region> sample=x.wav {opcodes}"));
+        let on = rig.on(60);
+        let mut voice = rig.voice(&on);
+        let tuning = Tuning {
+            key: Cents::new(key),
+            bend: Cents::new(bend),
+        };
+        let got = rig.render_all(&mut voice, 101, tuning).0.swap_remove(0);
+        let got = 1200.0 * f64::from((got[100] - got[0]) * 10.0).log2();
+        assert!(
+            (got - cents).abs() < 0.05,
+            "{opcodes} {key} {bend}: {got}, expected {cents}"
+        );
+    };
+    is("", 200.0, 0.0, 200.0);
+    is("pitch_keytrack=50", 200.0, 0.0, 100.0);
+    is("pitch_keytrack=0", 200.0, 0.0, 0.0);
+    is("pitch_keytrack=0", 200.0, 30.0, 30.0);
+    is("pitch_keytrack=-100", 200.0, 0.0, -200.0);
+    is("tune=10", 200.0, 30.0, 240.0);
 }

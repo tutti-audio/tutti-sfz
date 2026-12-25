@@ -50,6 +50,23 @@ pub struct VoiceSettings {
     pub rate: SampleRate,
 }
 
+/// What the device adds to the pitch of a voice, in the two parts a file treats unlike each
+/// other.
+///
+/// The format says nothing of a device's tuning. As `sfizz`, which retunes a key's number
+/// before it takes it from `pitch_keycenter`, a retuned key is still a key:
+/// [`key`](Self::key) goes through `pitch_keytrack`, so a region at 0 does not move and one at
+/// 50 moves half as far, while the file's `tune` and `transpose` are added to it as ever.
+/// [`bend`](Self::bend) is added as it is.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Tuning {
+    /// How far the pitch of the voice's key is from that key: MIDI Tuning, or a note's own
+    /// pitch.
+    pub key: Cents,
+    /// What bends the note: a per-note or an MPE pitch bend, Channel and Master Tuning.
+    pub bend: Cents,
+}
+
 /// What a voice reads that is not its strike.
 #[derive(Debug)]
 pub struct Inputs<'a, W, F> {
@@ -350,15 +367,15 @@ impl<F: Float + SamplePoint<F>> Voice<F> {
         }
     }
 
-    /// Adds the voice's next frames to `out`. `tuning` is what the device adds to the pitch
-    /// (MIDI Tuning, a per-note bend), never the pitch wheel, which the voice reads itself.
+    /// Adds the voice's next frames to `out`. `tuning` is what the device adds to the pitch,
+    /// never the pitch wheel, which the voice reads itself.
     ///
     /// The output does not depend on how the frames are cut into calls.
     pub fn render<W: World>(
         &mut self,
         bank: &Bank,
         inputs: &Inputs<'_, W, F>,
-        tuning: Cents,
+        tuning: Tuning,
         out: VoiceOutputs<'_, '_, F>,
     ) {
         if !self.is_of(bank) {
@@ -864,7 +881,7 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
         region: &Region,
         inputs: &Inputs<'_, W, F>,
         generators: &mut Generators<F>,
-        tuning: Cents,
+        tuning: Tuning,
         rate: SampleRate,
     ) {
         let channel = inputs.world.channel(self.strike.note.channel);
@@ -919,7 +936,7 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
         region: &Region,
         inputs: &Inputs<'_, W, F>,
         generators: &mut Generators<F>,
-        tuning: Cents,
+        tuning: Tuning,
         rate: SampleRate,
     ) {
         let channel = inputs.world.channel(self.strike.note.channel);
@@ -1097,8 +1114,10 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
             Amount::Pitch(c) => Some(c.get()),
             _ => None,
         });
-        self.rate = <f64 as Real>::exp2((self.pitch + self.bend + pitch + tuning.get()) / 1200.0)
-            * self.step;
+        // `pitch_keytrack` is the cents of a semitone of key, the retuned key's too.
+        let retuned = tuning.key.get() / 100.0 * region.pitch.keytrack.get();
+        let cents = self.pitch + self.bend + pitch + retuned + tuning.bend.get();
+        self.rate = <f64 as Real>::exp2(cents / 1200.0) * self.step;
         if let Some(waves) = &mut self.waves {
             let oscillator = &region.oscillator;
             let key = f64::from(bank.keycenter(strike.region));

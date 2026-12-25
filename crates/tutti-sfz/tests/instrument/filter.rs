@@ -2,6 +2,7 @@
 //! bilinear transform, and bit for bit against the tutti-dsp pieces they are built from.
 
 use core::f64::consts::PI;
+use tutti_sfz::Tuning;
 
 use tutti_dsp_section::{
     Section, Svf, SvfCoefficients, SvfState, TptFirstOrder, TptFirstOrderState,
@@ -560,7 +561,7 @@ fn sides_are_filtered_apart_and_a_cutoff_is_kept_in_range() {
     let mut rig = Rig::flat("<region> sample=s.wav cutoff=1000", disk());
     let on = rig.on(60);
     let mut voice = rig.voice(&on);
-    let mut planes = rig.render_all(&mut voice, 256, 0.0).0;
+    let mut planes = rig.render_all(&mut voice, 256, Tuning::default()).0;
     assert_eq!(planes.swap_remove(1), vec![0.0; 256]);
     assert_eq!(planes.swap_remove(0), impulse("cutoff=1000")[..256]);
     let top = impulse(&format!("cutoff={}", 0.499 * f64::from(RATE)));
