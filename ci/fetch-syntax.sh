@@ -7,5 +7,5 @@ set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 revision=$(cat "$here/sfz-revision")
-curl --fail --silent --show-error --location --output "$1" \
+curl --fail --silent --show-error --location --retry 5 --retry-delay 5 --output "$1" \
   "https://raw.githubusercontent.com/sfz/sfz.github.io/$revision/data/sfz/syntax.yml"
