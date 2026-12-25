@@ -274,6 +274,13 @@ impl Selector {
         &self.state
     }
 
+    /// The switch key pressed last, of those in the range of a region's `sw_lokey` and
+    /// `sw_hikey`: what `sw_last` compares (`opcodes/sw_last`). None before the first, when each
+    /// region reads its own `sw_default`.
+    pub fn last_switch(&self) -> Option<NoteNumber> {
+        self.last_switch.and_then(NoteNumber::new)
+    }
+
     /// How many released keys found no place to wait for their pedal and ended at once; a count
     /// that only grows. 256 can wait.
     pub fn overflows(&self) -> u64 {

@@ -383,3 +383,24 @@ fn a_clone_allocates_nothing_on_its_first_note() {
     rig.selector = rig.selector.clone();
     assert_eq!(starts(&rig.on(60)), [0, 1]);
 }
+
+/// Spec: sfz-synth/opcode/sw_last, sfz-synth/opcode/sw_lokey, sfz-synth/opcode/sw_hikey
+#[test]
+fn the_last_switch_key_is_read() {
+    let mut rig = Rig::new(
+        "<global> sample=*silence sw_lokey=24 sw_hikey=26 sw_default=24
+         <region> key=60 sw_last=24 <region> key=60 sw_last=26",
+    );
+    assert_eq!(rig.selector.last_switch(), None, "a default is no press");
+    for (pressed, want) in [(26, 26), (60, 26), (24, 24), (27, 24)] {
+        rig.on(pressed);
+        rig.off(pressed);
+        assert_eq!(
+            rig.selector.last_switch(),
+            Some(crate::key(want)),
+            "{pressed}"
+        );
+    }
+    rig.selector.reset();
+    assert_eq!(rig.selector.last_switch(), None);
+}
