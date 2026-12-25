@@ -10,8 +10,8 @@ use tutti_dsp_synthesis::Wavetable;
 
 use tutti_buffers::{AnyAudioBuf, I24, PlanesBuf, Sample as _};
 use tutti_sfz_file::{
-    Control, ControllerRange, CurveIndex, DepthSource, Generator, Modulation, PolyphonyLimit,
-    Region, RegionIndex, SampleRef, Sfz, Source, SourceNumber, Text, TriggerKind,
+    Control, CurveIndex, DepthSource, Generator, Modulation, PolyphonyLimit, Region, RegionIndex,
+    SampleRef, Sfz, Source, SourceNumber, Text, TriggerKind,
 };
 use tutti_units::{Normalized, SampleRate};
 
@@ -392,8 +392,8 @@ impl Bank {
             id: BankId::next().ok_or(BankError::TooManyBanks)?,
             initial: initial_controllers(sfz.control()),
             own: instrument_controllers(sfz),
-            names_volume: names(sfz, 7),
-            names_pan: names(sfz, 10),
+            names_volume: names(sfz, &sounds, 7),
+            names_pan: names(sfz, &sounds, 10),
             control: sfz.control().clone(),
             polyphony: sfz.polyphony_limits().to_vec(),
             regions,
@@ -566,28 +566,53 @@ impl Bank {
     }
 }
 
-/// Whether any region of `sfz` reads controller `number`: a modulation or its depth, a condition,
-/// a crossfade, a trigger or a reversal (as sfizz's used controllers).
-fn names(sfz: &Sfz, number: u16) -> bool {
+/// Hands `read` each controller `region` reads: of a modulation or its depth, a `varNN`, a
+/// condition, a crossfade, a trigger or a reversal. A pedal's controller is not among them (as
+/// sfizz's used controllers, which keep the pedals' apart).
+fn controllers_read(region: &Region, mut read: impl FnMut(SourceNumber)) {
+    modulated(&region.modulations, &mut read);
+    let conditions = [
+        &region.conditions.controllers,
+        &region.trigger.on,
+        &region.trigger.stop,
+        &region.playback.reverse_when,
+    ];
+    for range in conditions.into_iter().flatten() {
+        read(range.number);
+    }
+    for source in region.variables.iter().flat_map(|v| &v.sources) {
+        read(source.number);
+    }
+    for fade in &region.amplifier.crossfades.controllers {
+        read(fade.number);
+    }
+}
+
+/// Hands `read` each controller of `routes`, their sources and what moves their depths.
+fn modulated(routes: &[Modulation], read: &mut impl FnMut(SourceNumber)) {
+    for route in routes {
+        if let Source::Controller(n) = route.source {
+            read(n);
+        }
+        for by in &route.depth {
+            if let DepthSource::Controller(n) = by.source {
+                read(n);
+            }
+        }
+    }
+}
+
+/// Whether a region of `sfz` that can sound reads controller `number`, which then has no default
+/// mapping (as sfizz, which drops the regions with no sample before it looks).
+fn names(sfz: &Sfz, sounds: &[Sound], number: u16) -> bool {
     let number = SourceNumber::new(number);
-    sfz.regions().iter().any(|region| {
-        let among = |ranges: &[ControllerRange]| ranges.iter().any(|r| r.number == number);
-        region.modulations.iter().any(|m| {
-            m.source == Source::Controller(number)
-                || m.depth
-                    .iter()
-                    .any(|d| d.source == DepthSource::Controller(number))
-        }) || among(&region.conditions.controllers)
-            || among(&region.trigger.on)
-            || among(&region.trigger.stop)
-            || among(&region.playback.reverse_when)
-            || region
-                .amplifier
-                .crossfades
-                .controllers
-                .iter()
-                .any(|f| f.number == number)
-    })
+    let mut named = false;
+    for (region, &sound) in sfz.regions().iter().zip(sounds) {
+        if sound != Sound::Nothing {
+            controllers_read(region, |n| named |= n == number);
+        }
+    }
+    named
 }
 
 /// Whether no MIDI message, note or engine gives controller `number` its value: above 137 and
@@ -607,46 +632,11 @@ fn instrument_controllers(sfz: &Sfz) -> Vec<SourceNumber> {
             .filter_map(|&n| u16::try_from(n).ok())
             .map(SourceNumber::new),
     );
-    fn modulated(routes: &[Modulation], numbers: &mut Vec<SourceNumber>) {
-        for route in routes {
-            if let Source::Controller(n) = route.source {
-                numbers.push(n);
-            }
-            for by in &route.depth {
-                if let DepthSource::Controller(n) = by.source {
-                    numbers.push(n);
-                }
-            }
-        }
-    }
     for effect in sfz.effects() {
-        modulated(&effect.modulations, &mut numbers);
+        modulated(&effect.modulations, &mut |n| numbers.push(n));
     }
     for region in sfz.regions() {
-        modulated(&region.modulations, &mut numbers);
-        for range in [
-            &region.conditions.controllers,
-            &region.trigger.on,
-            &region.trigger.stop,
-            &region.playback.reverse_when,
-        ] {
-            numbers.extend(range.iter().map(|r| r.number));
-        }
-        numbers.extend(
-            region
-                .variables
-                .iter()
-                .flat_map(|v| &v.sources)
-                .map(|s| s.number),
-        );
-        numbers.extend(
-            region
-                .amplifier
-                .crossfades
-                .controllers
-                .iter()
-                .map(|f| f.number),
-        );
+        controllers_read(region, |n| numbers.push(n));
     }
     numbers.retain(|&n| is_instruments_own(n));
     numbers.sort_unstable();

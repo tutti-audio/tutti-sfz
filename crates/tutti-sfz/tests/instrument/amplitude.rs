@@ -649,6 +649,27 @@ fn volume_and_pan_controllers_apply_until_the_file_reads_them() {
     let text = "<region> sample=x.wav pan_law=balance amp_veltrack=0";
     sides(text, 100, &[(10, 32)], 0.5, 0.5 * (1.0 + pan));
     sides(&format!("{text} pan_oncc10=0"), 100, &[(10, 32)], 0.5, 0.5);
+    // A `varNN` reads it too.
+    gain(
+        "amp_veltrack=0 var01_oncc7=100 var01_pitch=0",
+        100,
+        &[(7, 64)],
+        1.0,
+    );
+    sides(
+        &format!("{text} var01_oncc10=100 var01_pitch=0"),
+        100,
+        &[(10, 32)],
+        0.5,
+        0.5,
+    );
+    // A region with no sample to sound reads nothing.
+    gain(
+        "amp_veltrack=0 <region> sample=none.wav amplitude_oncc7=100",
+        100,
+        &[(7, 64)],
+        seven,
+    );
 }
 
 /// `phase=invert` turns the sample over.

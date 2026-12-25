@@ -78,7 +78,7 @@
 //!   percentages multiply.
 //! - `amp_veltrack` `t` of a velocity curve `c` is `1 - t (1 - c)`, and `|t| (1 - c)` below 0.
 //! - CC 7 multiplies the gain by its square and CC 10 pans over -1 to 1, each unless a region
-//!   reads that controller, and each with a smoothing of 10: sfizz's number, in the site's unit.
+//!   that can sound reads that controller, in a `varNN` too, and each with a smoothing of 10: sfizz's number, in the site's unit.
 //! - `smoothccN` is in milliseconds (`modulations/smoothccN`), read as the time constant of a
 //!   one-pole, for gain, place and the filters; `stepccN` cuts a contribution toward zero to whole steps.
 //! - `pan_law` is `mma` where unstated: `cos` and `sin`, 3 dB down at the center. A stereo
