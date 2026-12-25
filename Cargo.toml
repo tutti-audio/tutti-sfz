@@ -37,20 +37,20 @@ debug_assert_with_mut_call = "warn"
 # The units.
 tutti-units = { git = "https://github.com/tutti-audio/tutti-units", rev = "b8a91a715eb2b8f7491e8df2fe2258bce0f1aec7", version = "0.1.0", default-features = false }
 # `U7` and `NoteNumber`.
-tutti-midi1 = { git = "https://github.com/tutti-audio/tutti-midi-spec", rev = "8dc4ca56cf2a3cf0eb01525b4e8015188e2725d4", version = "0.1.0", default-features = false }
+tutti-midi1 = { git = "https://github.com/tutti-audio/tutti-midi-spec", rev = "2a02680c4e8f39b0642592b11e33cf666defa8c3", version = "0.1.0", default-features = false }
 # `tutti-sfz`: the sample planes a bank holds and a voice reads.
 tutti-buffers = { git = "https://github.com/tutti-audio/tutti-buffers", rev = "d6d91bb366c08d412afe55b67bb1b9d3f72d899d", version = "0.1.0", default-features = false }
 # `tutti-sfz`: the voice's parts.
-tutti-dsp-noise = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "de1de460e32bfb25f0401c4f932b2c9c663f1430", version = "0.1.0" }
-tutti-dsp-nonlinear = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "de1de460e32bfb25f0401c4f932b2c9c663f1430", version = "0.1.0" }
-tutti-dsp-oscillator = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "de1de460e32bfb25f0401c4f932b2c9c663f1430", version = "0.1.0" }
-tutti-dsp-quantization = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "de1de460e32bfb25f0401c4f932b2c9c663f1430", version = "0.1.0" }
-tutti-dsp-section = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "de1de460e32bfb25f0401c4f932b2c9c663f1430", version = "0.1.0" }
-tutti-dsp-sample = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "de1de460e32bfb25f0401c4f932b2c9c663f1430", version = "0.1.0" }
-tutti-dsp-interpolation = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "de1de460e32bfb25f0401c4f932b2c9c663f1430", version = "0.1.0" }
-tutti-dsp-spatial = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "de1de460e32bfb25f0401c4f932b2c9c663f1430", version = "0.1.0" }
-tutti-dsp-synthesis = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "de1de460e32bfb25f0401c4f932b2c9c663f1430", version = "0.1.0" }
-tutti-dsp-window = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "de1de460e32bfb25f0401c4f932b2c9c663f1430", version = "0.1.0" }
+tutti-dsp-noise = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "d5798380c5413e3ba99fe451002091af04afdef9", version = "0.1.0" }
+tutti-dsp-nonlinear = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "d5798380c5413e3ba99fe451002091af04afdef9", version = "0.1.0" }
+tutti-dsp-oscillator = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "d5798380c5413e3ba99fe451002091af04afdef9", version = "0.1.0" }
+tutti-dsp-quantization = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "d5798380c5413e3ba99fe451002091af04afdef9", version = "0.1.0" }
+tutti-dsp-section = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "d5798380c5413e3ba99fe451002091af04afdef9", version = "0.1.0" }
+tutti-dsp-sample = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "d5798380c5413e3ba99fe451002091af04afdef9", version = "0.1.0" }
+tutti-dsp-interpolation = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "d5798380c5413e3ba99fe451002091af04afdef9", version = "0.1.0" }
+tutti-dsp-spatial = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "d5798380c5413e3ba99fe451002091af04afdef9", version = "0.1.0" }
+tutti-dsp-synthesis = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "d5798380c5413e3ba99fe451002091af04afdef9", version = "0.1.0" }
+tutti-dsp-window = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "d5798380c5413e3ba99fe451002091af04afdef9", version = "0.1.0" }
 # `tutti-sfz`: the sample decoders, each behind its `decode-*` feature.
 tutti-wav = { git = "https://github.com/tutti-audio/tutti-audio-formats", rev = "73bfbf997013c0e69008ae692468bc2a91a03800", version = "0.1.0", default-features = false }
 tutti-aiff = { git = "https://github.com/tutti-audio/tutti-audio-formats", rev = "73bfbf997013c0e69008ae692468bc2a91a03800", version = "0.1.0", default-features = false }
