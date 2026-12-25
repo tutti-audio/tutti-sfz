@@ -52,11 +52,11 @@ tutti-dsp-spatial = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "6
 tutti-dsp-synthesis = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "626356ce0209eb01f5d4990bffe869b0281b09df", version = "0.1.0" }
 tutti-dsp-window = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "626356ce0209eb01f5d4990bffe869b0281b09df", version = "0.1.0" }
 # `tutti-sfz`: the sample decoders, each behind its `decode-*` feature.
-tutti-wav = { git = "https://github.com/tutti-audio/tutti-audio-formats", rev = "a09b574a7babe9682e11702bbfa747950b6e12ce", version = "0.1.0", default-features = false }
-tutti-aiff = { git = "https://github.com/tutti-audio/tutti-audio-formats", rev = "a09b574a7babe9682e11702bbfa747950b6e12ce", version = "0.1.0", default-features = false }
-tutti-flac = { git = "https://github.com/tutti-audio/tutti-audio-formats", rev = "a09b574a7babe9682e11702bbfa747950b6e12ce", version = "0.1.0", default-features = false }
-tutti-vorbis = { git = "https://github.com/tutti-audio/tutti-audio-formats", rev = "a09b574a7babe9682e11702bbfa747950b6e12ce", version = "0.1.0", default-features = false }
-tutti-mp3 = { git = "https://github.com/tutti-audio/tutti-audio-formats", rev = "a09b574a7babe9682e11702bbfa747950b6e12ce", version = "0.1.0", default-features = false }
+tutti-wav = { git = "https://github.com/tutti-audio/tutti-audio-formats", rev = "43f544a616d4d66e77a98f5a16332822bdb601af", version = "0.1.0", default-features = false }
+tutti-aiff = { git = "https://github.com/tutti-audio/tutti-audio-formats", rev = "43f544a616d4d66e77a98f5a16332822bdb601af", version = "0.1.0", default-features = false }
+tutti-flac = { git = "https://github.com/tutti-audio/tutti-audio-formats", rev = "43f544a616d4d66e77a98f5a16332822bdb601af", version = "0.1.0", default-features = false }
+tutti-vorbis = { git = "https://github.com/tutti-audio/tutti-audio-formats", rev = "43f544a616d4d66e77a98f5a16332822bdb601af", version = "0.1.0", default-features = false }
+tutti-mp3 = { git = "https://github.com/tutti-audio/tutti-audio-formats", rev = "43f544a616d4d66e77a98f5a16332822bdb601af", version = "0.1.0", default-features = false }
 assert_no_alloc = "1.1.2"
 # `no_std`: the `Error` derive of the error types, with core's `Error`.
 thiserror = { version = "2", default-features = false }
