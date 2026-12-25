@@ -983,31 +983,31 @@ fn plain(audio: AnyAudioBuf) -> Result<Sample, SkipReason> {
         // A FLAC file of 4 to 8 bits (RFC 9639 §9.1.4) or an AIFF file of up to 8.
         AnyAudioBuf::I8(a) => (
             Frames::I16(PlanesBuf::from_planes(a.as_planes()).map(|s| s.convert_to())),
-            a.spec().rate,
+            a.spec().sample_rate,
         ),
         AnyAudioBuf::U8(a) => (
             Frames::I16(PlanesBuf::from_planes(a.as_planes()).map(|s| s.convert_to())),
-            a.spec().rate,
+            a.spec().sample_rate,
         ),
         AnyAudioBuf::I16(a) => (
             Frames::I16(PlanesBuf::from_planes(a.as_planes())),
-            a.spec().rate,
+            a.spec().sample_rate,
         ),
         AnyAudioBuf::I24(a) => (
             Frames::I24(PlanesBuf::from_planes(a.as_planes())),
-            a.spec().rate,
+            a.spec().sample_rate,
         ),
         AnyAudioBuf::I32(a) => (
             Frames::I32(PlanesBuf::from_planes(a.as_planes())),
-            a.spec().rate,
+            a.spec().sample_rate,
         ),
         AnyAudioBuf::F32(a) => (
             Frames::F32(PlanesBuf::from_planes(a.as_planes())),
-            a.spec().rate,
+            a.spec().sample_rate,
         ),
         AnyAudioBuf::F64(a) => (
             Frames::F32(PlanesBuf::from_planes(a.as_planes()).map(|s| s.convert_to())),
-            a.spec().rate,
+            a.spec().sample_rate,
         ),
         _ => return Err(SkipReason::Decode),
     };

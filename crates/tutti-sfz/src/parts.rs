@@ -76,7 +76,9 @@ fn follow(decoder: &mut impl Parts, first: SignalSpec) -> Result<bool, SkipReaso
         return Ok(false);
     }
     let spec = decoder.spec();
-    if spec.rate != first.rate || spec.channels.channels() != first.channels.channels() {
+    if spec.sample_rate != first.sample_rate
+        || spec.channels.channels() != first.channels.channels()
+    {
         return Err(SkipReason::PartFormat);
     }
     Ok(true)
