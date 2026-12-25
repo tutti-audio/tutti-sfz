@@ -1,9 +1,10 @@
 //! An instrument's regions and its decoded samples.
 
 use alloc::borrow::Cow;
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
+use core::ops::ControlFlow;
 use core::sync::atomic::{AtomicUsize, Ordering};
 use tutti_dsp_oscillator::OscillatorWave;
 use tutti_dsp_synthesis::Wavetable;
@@ -101,7 +102,7 @@ pub enum BankError {
 pub(crate) struct BankId(usize);
 
 impl BankId {
-    /// The next number, `None` once each has been given. Only [`Bank::new`] asks.
+    /// The next number, `None` once each has been given. Only a load that finishes asks.
     fn next() -> Option<Self> {
         static NEXT: AtomicUsize = AtomicUsize::new(0);
         NEXT.try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
@@ -194,7 +195,7 @@ pub(crate) struct FileLoop {
 #[derive(Debug, Clone)]
 pub(crate) struct Sample {
     pub(crate) frames: Frames,
-    pub(crate) rate: SampleRate,
+    pub(crate) sample_rate: SampleRate,
     /// The root key the file states.
     pub(crate) root: Option<u8>,
     /// The first loop the file states.
@@ -252,160 +253,24 @@ pub struct Bank {
 }
 
 impl Bank {
-    /// The bank of `sfz`, with each sample file it names asked of `samples` once and decoded once.
+    /// Loads the bank of `sfz`, with each sample file it names asked of `samples` once and
+    /// decoded once.
     ///
     /// A region with no file that can be had and decoded is listed in
     /// [`skipped`](Self::skipped) and takes no part: no message starts it. The rest of the
     /// instrument loads.
+    ///
+    /// This does the whole load in one call. To show progress, or to give up midway, use a
+    /// [`BankLoader`], which makes the same bank a file at a time.
     ///
     /// # Errors
     ///
     /// [`BankError::TooManyRegions`] past `u32::MAX` regions, and [`BankError::TooManyBanks`]
     /// once a program has made as many banks as a `usize` counts.
     pub fn new<S: SampleSource>(sfz: &Sfz, samples: &mut S) -> Result<Self, BankError> {
-        let count = sfz.regions().len();
-        if u32::try_from(count).is_err() {
-            return Err(BankError::TooManyRegions(count));
-        }
-        let regions: Vec<(RegionIndex, Region)> = sfz
-            .indexed_regions()
-            .map(|(index, region)| (index, region.clone()))
-            .collect();
-        let mut curves = BTreeMap::new();
-        for n in 0..=254 {
-            if let Some(curve) = CurveIndex::new(n).and_then(|i| sfz.curve(i)) {
-                curves.insert(n, curve.clone());
-            }
-        }
-
-        let mut decoded = Vec::new();
-        let mut had: BTreeMap<(bool, &Text), Result<usize, SkipReason>> = BTreeMap::new();
-        // The table of each file read as one, by the file's number.
-        let mut tables = Vec::new();
-        let mut table_of: BTreeMap<usize, Option<usize>> = BTreeMap::new();
-        let mut sounds = Vec::with_capacity(count);
-        let mut skipped = Vec::new();
-        for (index, region) in sfz.indexed_regions() {
-            let found = match &region.source {
-                SampleRef::File(path) => Some(*had.entry((false, path)).or_insert_with(|| {
-                    let bytes = samples.sample(path).map_err(|_| SkipReason::Missing)?;
-                    decode(&bytes).map(|sample| {
-                        decoded.push(sample);
-                        decoded.len() - 1
-                    })
-                })),
-                SampleRef::Embedded(name) => Some(*had.entry((true, name)).or_insert_with(|| {
-                    let bytes = sfz.embedded(name.as_bytes()).ok_or(SkipReason::Missing)?;
-                    decode(bytes).map(|sample| {
-                        decoded.push(sample);
-                        decoded.len() - 1
-                    })
-                })),
-                SampleRef::Generator(_) => None,
-                SampleRef::None => Some(Err(SkipReason::Missing)),
-                _ => Some(Err(SkipReason::Generator)),
-            };
-            sounds.push(match found {
-                None => match region.source {
-                    SampleRef::Generator(Generator::Sine) => Sound::Wave(OscillatorWave::Sine),
-                    SampleRef::Generator(Generator::Saw) => Sound::Wave(OscillatorWave::Saw),
-                    SampleRef::Generator(Generator::Square) => Sound::Wave(OscillatorWave::Square),
-                    SampleRef::Generator(Generator::Triangle) => {
-                        Sound::Wave(OscillatorWave::Triangle)
-                    }
-                    SampleRef::Generator(Generator::Noise) => Sound::Noise,
-                    _ => Sound::Silence,
-                },
-                Some(Ok(sample))
-                    if region
-                        .oscillator
-                        .enabled
-                        .unwrap_or(decoded[sample].wavetable) =>
-                {
-                    let table = *table_of.entry(sample).or_insert_with(|| {
-                        let (SampleRef::File(path) | SampleRef::Embedded(path)) = &region.source
-                        else {
-                            return None;
-                        };
-                        let cycle = decoded[sample].frames.first_channel();
-                        samples.wavetable(path, &cycle).map(|table| {
-                            tables.push(table);
-                            tables.len() - 1
-                        })
-                    });
-                    match table {
-                        Some(table) => Sound::Table { sample, table },
-                        None => {
-                            skipped.push(Skipped {
-                                region: index,
-                                reason: SkipReason::Wavetable,
-                            });
-                            Sound::Nothing
-                        }
-                    }
-                }
-                Some(Ok(sample)) => Sound::Sample(sample),
-                Some(Err(reason)) => {
-                    skipped.push(Skipped {
-                        region: index,
-                        reason,
-                    });
-                    Sound::Nothing
-                }
-            });
-        }
-
-        let mut by_key: Vec<Vec<u32>> = (0..128).map(|_| Vec::new()).collect();
-        let mut by_controller = Vec::new();
-        let mut switch_keys = [false; 128];
-        for (i, (_, region)) in regions.iter().enumerate() {
-            // A region that cannot sound takes no part (as sfizz, which drops it).
-            if sounds[i] == Sound::Nothing {
-                continue;
-            }
-            let i = i as u32;
-            if !region.trigger.on.is_empty() || !region.trigger.stop.is_empty() {
-                by_controller.push(i);
-            }
-            // `on_loccN` takes the place of the note trigger (`opcodes/on_loccN`).
-            if region.trigger.on.is_empty()
-                && let Some(keys) = &region.keys
-            {
-                for k in keys.start().get()..=keys.end().get() {
-                    by_key[usize::from(k)].push(i);
-                }
-            }
-            let switches = &region.conditions.switches;
-            if let (Some(low), Some(high)) = (switches.low, switches.high) {
-                for k in low.get()..=high.get() {
-                    switch_keys[usize::from(k)] = true;
-                }
-            }
-            if let Some(last) = &switches.last {
-                for k in last.start().get()..=last.end().get() {
-                    switch_keys[usize::from(k)] = true;
-                }
-            }
-        }
-
-        Ok(Self {
-            id: BankId::next().ok_or(BankError::TooManyBanks)?,
-            initial: initial_controllers(sfz.control()),
-            own: instrument_controllers(sfz),
-            names_volume: names(sfz, &sounds, 7),
-            names_pan: names(sfz, &sounds, 10),
-            control: sfz.control().clone(),
-            polyphony: sfz.polyphony_limits().to_vec(),
-            regions,
-            curves,
-            sounds,
-            samples: decoded,
-            tables,
-            skipped,
-            by_key,
-            by_controller,
-            switch_keys,
-        })
+        let mut loading = Loading::default();
+        while loading.step(sfz, samples)?.is_continue() {}
+        loading.finish(sfz)
     }
 
     /// The number of regions.
@@ -563,6 +428,401 @@ impl Bank {
                     TriggerKind::Release | TriggerKind::ReleaseKey
                 )
         })
+    }
+}
+
+/// A load under way, over an instrument and a sample source that its owner passes to each step:
+/// what [`Bank::new`] and [`BankLoader`] both run.
+#[derive(Default)]
+struct Loading {
+    decoded: Vec<Sample>,
+    /// What came of each file asked for, and of each `<sample>`, by name.
+    files: BTreeMap<Text, Result<usize, SkipReason>>,
+    embedded: BTreeMap<Text, Result<usize, SkipReason>>,
+    /// The table of each file read as one, by the file's number.
+    tables: Vec<Arc<Wavetable<f32>>>,
+    table_of: BTreeMap<usize, Option<usize>>,
+    /// The number of every region, had once: a step goes on at a region without walking to it.
+    indices: Vec<RegionIndex>,
+    /// What each region reads, for the regions done so far.
+    sounds: Vec<Sound>,
+    skipped: Vec<Skipped>,
+}
+
+impl Loading {
+    fn files_read(&self) -> usize {
+        self.files.len() + self.embedded.len()
+    }
+
+    /// Whether [`region`](Self::region) would read a file or ask for a table for `region`.
+    fn asks(&self, region: &Region) -> bool {
+        let had = match &region.source {
+            SampleRef::File(path) => self.files.get(path),
+            SampleRef::Embedded(name) => self.embedded.get(name),
+            _ => return false,
+        };
+        match had {
+            None => true,
+            Some(Err(_)) => false,
+            Some(&Ok(sample)) => {
+                self.is_wave(region, sample) && !self.table_of.contains_key(&sample)
+            }
+        }
+    }
+
+    /// Whether `region` plays the decoded `sample` as one cycle of a wave.
+    fn is_wave(&self, region: &Region, sample: usize) -> bool {
+        region
+            .oscillator
+            .enabled
+            .unwrap_or(self.decoded[sample].wavetable)
+    }
+
+    /// Takes the regions in order, up to the second one that asks the sample source for something.
+    /// [`ControlFlow::Break`] says every region is done.
+    fn step<S: SampleSource>(
+        &mut self,
+        sfz: &Sfz,
+        samples: &mut S,
+    ) -> Result<ControlFlow<()>, BankError> {
+        let count = sfz.regions().len();
+        if u32::try_from(count).is_err() {
+            return Err(BankError::TooManyRegions(count));
+        }
+        if self.indices.is_empty() {
+            self.indices = sfz.indexed_regions().map(|(index, _)| index).collect();
+        }
+        let mut asked = false;
+        while let Some(region) = sfz.regions().get(self.sounds.len()) {
+            if self.asks(region) {
+                if asked {
+                    return Ok(ControlFlow::Continue(()));
+                }
+                asked = true;
+            }
+            self.region(sfz, samples, self.indices[self.sounds.len()], region);
+        }
+        Ok(ControlFlow::Break(()))
+    }
+
+    /// Finds what the region numbered `index` reads, reading its file if none has.
+    fn region<S: SampleSource>(
+        &mut self,
+        sfz: &Sfz,
+        samples: &mut S,
+        index: RegionIndex,
+        region: &Region,
+    ) {
+        let decoded = &mut self.decoded;
+        let mut keep = |bytes: &[u8]| {
+            decode(bytes).map(|sample| {
+                decoded.push(sample);
+                decoded.len() - 1
+            })
+        };
+        let found = match &region.source {
+            SampleRef::File(path) => Some(match self.files.get(path) {
+                Some(&had) => had,
+                None => {
+                    let had = samples
+                        .sample(path)
+                        .map_err(|_| SkipReason::Missing)
+                        .and_then(|bytes| keep(&bytes));
+                    self.files.insert(path.clone(), had);
+                    had
+                }
+            }),
+            SampleRef::Embedded(name) => Some(match self.embedded.get(name) {
+                Some(&had) => had,
+                None => {
+                    let had = sfz
+                        .embedded(name.as_bytes())
+                        .ok_or(SkipReason::Missing)
+                        .and_then(&mut keep);
+                    self.embedded.insert(name.clone(), had);
+                    had
+                }
+            }),
+            SampleRef::Generator(_) => None,
+            SampleRef::None => Some(Err(SkipReason::Missing)),
+            _ => Some(Err(SkipReason::Generator)),
+        };
+        let sound = match found {
+            None => match region.source {
+                SampleRef::Generator(Generator::Sine) => Sound::Wave(OscillatorWave::Sine),
+                SampleRef::Generator(Generator::Saw) => Sound::Wave(OscillatorWave::Saw),
+                SampleRef::Generator(Generator::Square) => Sound::Wave(OscillatorWave::Square),
+                SampleRef::Generator(Generator::Triangle) => Sound::Wave(OscillatorWave::Triangle),
+                SampleRef::Generator(Generator::Noise) => Sound::Noise,
+                _ => Sound::Silence,
+            },
+            Some(Ok(sample)) if self.is_wave(region, sample) => {
+                let table = *self.table_of.entry(sample).or_insert_with(|| {
+                    let (SampleRef::File(path) | SampleRef::Embedded(path)) = &region.source else {
+                        return None;
+                    };
+                    let cycle = self.decoded[sample].frames.first_channel();
+                    samples.wavetable(path, &cycle).map(|table| {
+                        self.tables.push(table);
+                        self.tables.len() - 1
+                    })
+                });
+                match table {
+                    Some(table) => Sound::Table { sample, table },
+                    None => {
+                        self.skipped.push(Skipped {
+                            region: index,
+                            reason: SkipReason::Wavetable,
+                        });
+                        Sound::Nothing
+                    }
+                }
+            }
+            Some(Ok(sample)) => Sound::Sample(sample),
+            Some(Err(reason)) => {
+                self.skipped.push(Skipped {
+                    region: index,
+                    reason,
+                });
+                Sound::Nothing
+            }
+        };
+        self.sounds.push(sound);
+    }
+
+    /// The bank of the regions done, which are all of them once a step has answered
+    /// [`ControlFlow::Break`].
+    fn finish(self, sfz: &Sfz) -> Result<Bank, BankError> {
+        let sounds = self.sounds;
+        let regions: Vec<(RegionIndex, Region)> = sfz
+            .indexed_regions()
+            .map(|(index, region)| (index, region.clone()))
+            .collect();
+        let mut curves = BTreeMap::new();
+        for n in 0..=254 {
+            if let Some(curve) = CurveIndex::new(n).and_then(|i| sfz.curve(i)) {
+                curves.insert(n, curve.clone());
+            }
+        }
+
+        let mut by_key: Vec<Vec<u32>> = (0..128).map(|_| Vec::new()).collect();
+        let mut by_controller = Vec::new();
+        let mut switch_keys = [false; 128];
+        for (i, (_, region)) in regions.iter().enumerate() {
+            // A region that cannot sound takes no part (as sfizz, which drops it).
+            if sounds[i] == Sound::Nothing {
+                continue;
+            }
+            let i = i as u32;
+            if !region.trigger.on.is_empty() || !region.trigger.stop.is_empty() {
+                by_controller.push(i);
+            }
+            // `on_loccN` takes the place of the note trigger (`opcodes/on_loccN`).
+            if region.trigger.on.is_empty()
+                && let Some(keys) = &region.keys
+            {
+                for k in keys.start().get()..=keys.end().get() {
+                    by_key[usize::from(k)].push(i);
+                }
+            }
+            let switches = &region.conditions.switches;
+            if let (Some(low), Some(high)) = (switches.low, switches.high) {
+                for k in low.get()..=high.get() {
+                    switch_keys[usize::from(k)] = true;
+                }
+            }
+            if let Some(last) = &switches.last {
+                for k in last.start().get()..=last.end().get() {
+                    switch_keys[usize::from(k)] = true;
+                }
+            }
+        }
+
+        Ok(Bank {
+            id: BankId::next().ok_or(BankError::TooManyBanks)?,
+            initial: initial_controllers(sfz.control()),
+            own: instrument_controllers(sfz),
+            names_volume: names(sfz, &sounds, 7),
+            names_pan: names(sfz, &sounds, 10),
+            control: sfz.control().clone(),
+            polyphony: sfz.polyphony_limits().to_vec(),
+            regions,
+            curves,
+            sounds,
+            samples: self.decoded,
+            tables: self.tables,
+            skipped: self.skipped,
+            by_key,
+            by_controller,
+            switch_keys,
+        })
+    }
+}
+
+/// A [`Bank`] being loaded a sample file at a time: a value that does nothing until the app runs
+/// it. It makes the bank [`Bank::new`] makes, asking the [`SampleSource`] the same things in the
+/// same order.
+///
+/// [`run`](Self::run) does all of it. To show progress, or to give up, call
+/// [`step`](Self::step) instead, read [`files_read`](Self::files_read) against
+/// [`files`](Self::files), and drop the loader to stop. Once a step has answered
+/// [`ControlFlow::Break`], `run` gives the bank at once, and
+/// [`into_parts`](Self::into_parts) gives it with the instrument and the sample source. Lend the
+/// source (a type of yours that borrows it) to keep it through a drop.
+///
+/// It starts no thread and blocks only in the sample source. It allocates, so it does not belong
+/// on the audio thread.
+///
+/// ```
+/// use std::borrow::Cow;
+/// use tutti_sfz::{BankLoader, SampleSource};
+/// use tutti_sfz_file::{Limits, NoIncludes, Text};
+///
+/// /// A source with no file: each region that names one is skipped.
+/// struct Empty;
+///
+/// impl SampleSource for Empty {
+///     type Error = std::fmt::Error;
+///
+///     fn sample(&mut self, _: &Text) -> Result<Cow<'_, [u8]>, Self::Error> {
+///         Err(std::fmt::Error)
+///     }
+/// }
+///
+/// let text = b"<region> sample=low.wav <region> sample=high.wav";
+/// let sfz = tutti_sfz_file::parse(text, &mut NoIncludes, &Limits::default())?;
+/// let mut loader = BankLoader::new(sfz, Empty);
+/// assert_eq!(loader.files(), 2);
+/// while loader.step()?.is_continue() {
+///     println!("{} of {}", loader.files_read(), loader.files());
+/// }
+/// let bank = loader.run()?;
+/// assert_eq!(bank.skipped().len(), 2);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+pub struct BankLoader<S: SampleSource> {
+    sfz: Sfz,
+    samples: S,
+    /// `None` once the load has finished or failed.
+    loading: Option<Loading>,
+    bank: Option<Bank>,
+    failed: Option<BankError>,
+    files: usize,
+    files_read: usize,
+}
+
+impl<S: SampleSource> BankLoader<S> {
+    /// Creates a loader of the bank of `sfz`, its sample files had from `samples`. Nothing is
+    /// read yet.
+    #[must_use]
+    pub fn new(sfz: Sfz, samples: S) -> Self {
+        let mut files = BTreeSet::new();
+        let mut embedded = BTreeSet::new();
+        for region in sfz.regions() {
+            match &region.source {
+                SampleRef::File(path) => {
+                    files.insert(path);
+                }
+                SampleRef::Embedded(name) => {
+                    embedded.insert(name);
+                }
+                _ => {}
+            }
+        }
+        let files = files.len() + embedded.len();
+        Self {
+            sfz,
+            samples,
+            loading: Some(Loading::default()),
+            bank: None,
+            failed: None,
+            files,
+            files_read: 0,
+        }
+    }
+
+    /// Returns the number of sample files the instrument names, each `<sample>` it plays among
+    /// them: a file that several regions name counts once.
+    #[must_use]
+    pub const fn files(&self) -> usize {
+        self.files
+    }
+
+    /// Returns how many of the [`files`](Self::files) have been read. A file that could not be
+    /// had or decoded counts too.
+    #[must_use]
+    pub const fn files_read(&self) -> usize {
+        self.files_read
+    }
+
+    /// Does one bounded part of the load: reads and decodes at most one sample file or
+    /// `<sample>`, and asks for at most one [wavetable](SampleSource::wavetable).
+    /// [`ControlFlow::Break`] says the bank is loaded, and every later call says the same. The step
+    /// that asks for the last file or table also finishes the bank, so a table can be left to make
+    /// when every file is read.
+    ///
+    /// # Errors
+    ///
+    /// [`BankError`], as [`Bank::new`] gives it; every later call gives the same error. A file
+    /// that cannot be had or decoded is no error: its regions are [skipped](Bank::skipped).
+    pub fn step(&mut self) -> Result<ControlFlow<()>, BankError> {
+        if let Some(error) = &self.failed {
+            return Err(error.clone());
+        }
+        let Some(loading) = &mut self.loading else {
+            return Ok(ControlFlow::Break(()));
+        };
+        let step = loading.step(&self.sfz, &mut self.samples);
+        self.files_read = loading.files_read();
+        let done = match step {
+            Ok(ControlFlow::Continue(())) => return Ok(ControlFlow::Continue(())),
+            Ok(ControlFlow::Break(())) => core::mem::take(loading).finish(&self.sfz),
+            Err(error) => Err(error),
+        };
+        self.loading = None;
+        match done {
+            Ok(bank) => {
+                self.bank = Some(bank);
+                Ok(ControlFlow::Break(()))
+            }
+            Err(error) => {
+                self.failed = Some(error.clone());
+                Err(error)
+            }
+        }
+    }
+
+    /// Loads all that is left and returns the bank.
+    ///
+    /// # Errors
+    ///
+    /// [`BankError`], as [`step`](Self::step) gives it.
+    pub fn run(mut self) -> Result<Bank, BankError> {
+        loop {
+            if self.step()?.is_break()
+                && let Some(bank) = self.bank.take()
+            {
+                return Ok(bank);
+            }
+        }
+    }
+
+    /// Returns the bank, `None` unless a step has answered [`ControlFlow::Break`], with the
+    /// instrument and the sample source.
+    #[must_use]
+    pub fn into_parts(self) -> (Option<Bank>, Sfz, S) {
+        (self.bank, self.sfz, self.samples)
+    }
+}
+
+impl<S: SampleSource> core::fmt::Debug for BankLoader<S> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("BankLoader")
+            .field("files", &self.files)
+            .field("files_read", &self.files_read)
+            .field("loaded", &self.bank.is_some())
+            .field("failed", &self.failed)
+            .finish_non_exhaustive()
     }
 }
 
@@ -753,7 +1013,7 @@ fn plain(audio: AnyAudioBuf) -> Result<Sample, SkipReason> {
     };
     Ok(Sample {
         frames,
-        rate,
+        sample_rate: rate,
         root: None,
         looped: None,
         wavetable: false,

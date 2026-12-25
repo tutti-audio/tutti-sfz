@@ -842,7 +842,7 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
             age: 0,
             end,
             pitch: cents,
-            step: sample.map_or(1.0, |s| s.rate.get() / rate.get()),
+            step: sample.map_or(1.0, |s| s.sample_rate.get() / rate.get()),
             bend: 0.0,
             bent: false,
             rate: 1.0,
@@ -1742,7 +1742,7 @@ fn layout(
             }
         };
         // `loop_crossfade`, no longer than the loop or than the frames that lead into it.
-        let rate = sample.rate.get();
+        let rate = sample.sample_rate.get();
         let fade = <f64 as Real>::floor(playback.loop_crossfade.get() * rate + 0.5) as usize;
         let lead = if kind == ReadType::Backward {
             length - end
