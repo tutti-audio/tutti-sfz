@@ -609,7 +609,7 @@ fn decode(file: &[u8]) -> Result<Sample, SkipReason> {
         | [b'B', b'W', b'6', b'4', ..] => decode_wav(file),
         [b'F', b'O', b'R', b'M', ..] => decode_aiff(file),
         [b'f', b'L', b'a', b'C', ..] => decode_flac(file),
-        [b'O', b'g', b'g', b'S', ..] => decode_vorbis(file),
+        [b'O', b'g', b'g', b'S', ..] => decode_ogg(file),
         [b'I', b'D', b'3', ..] | [0xFF, 0xE0..=0xFF, ..] => decode_mp3(file),
         _ => Err(SkipReason::UnknownFormat),
     }?;
@@ -620,6 +620,23 @@ fn decode(file: &[u8]) -> Result<Sample, SkipReason> {
         return Err(SkipReason::Length);
     }
     Ok(sample)
+}
+
+/// An Ogg file, by the codec the first packet of its first page names (RFC 3533 §6): the FLAC
+/// mapping (RFC 9639 §10.1) or a Vorbis identification header (Vorbis I §4.2.1).
+fn decode_ogg(file: &[u8]) -> Result<Sample, SkipReason> {
+    // A page header is 27 bytes, the last of them the length of the table that follows it.
+    let packet = file
+        .get(26)
+        .and_then(|&segments| file.get(27 + usize::from(segments)..))
+        .unwrap_or_default();
+    if packet.starts_with(b"\x7FFLAC") {
+        decode_flac(file)
+    } else if packet.starts_with(b"\x01vorbis") {
+        decode_vorbis(file)
+    } else {
+        Err(SkipReason::UnknownFormat)
+    }
 }
 
 /// A decoded file with no root key or loop of its own.
