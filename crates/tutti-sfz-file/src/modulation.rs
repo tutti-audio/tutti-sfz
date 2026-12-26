@@ -174,7 +174,7 @@ pub enum EnvelopeField {
     Hold(Seconds),
     /// The time of the fall to the sustain level.
     Decay(Seconds),
-    /// The level while the key is down.
+    /// The level the envelope rests at until the key is released.
     Sustain(Bipolar),
     /// The time of the fall after the key comes up.
     Release(Seconds),
@@ -397,7 +397,7 @@ pub struct Envelope {
     pub hold: Seconds,
     /// The time of the decay (`_decay`).
     pub decay: Seconds,
-    /// The level while the key is down (`_sustain`).
+    /// The level the envelope rests at until the key is released (`_sustain`).
     pub sustain: Normalized,
     /// The time of the release (`_release`).
     pub release: Seconds,

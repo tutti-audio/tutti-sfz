@@ -408,8 +408,8 @@ pub struct Pedal {
     pub threshold: f64,
     /// Whether the region follows the pedal at all (`sustain_sw` or `sostenuto_sw`).
     ///
-    /// The page `opcodes/sustain_sw` says it "turns the sustain switch on or off", and sfizz reads
-    /// it so.
+    /// By the page `opcodes/sustain_sw` it enables or disables the pedal for the region, and sfizz
+    /// reads it so.
     pub enabled: bool,
 }
 

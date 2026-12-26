@@ -492,8 +492,8 @@ impl Off {
 ///   all-pass twice, so it passes at 6 dB above the input, as in sfizz.
 /// - `pink` falls 3 dB an octave from 20 Hz whatever its cutoff. sfizz's takes no cutoff either.
 /// - `comb` passes the sound unfiltered, because nothing defines it. René Ceballos, who wrote SFZ
-///   2, said of its opcodes that there was no official documentation "as the spec isn't totally
-///   finished" (Cakewalk forum, 2005-11-24). Their test suite (`sfz/tests`, "08 - filters", tests
+///   2, wrote that its opcodes had no official documentation because the specification was not
+///   complete (Cakewalk forum, 2005-11-24). Their test suite (`sfz/tests`, "08 - filters", tests
 ///   60 and 98) uses `comb` and defines no response for it, and sfizz has none.
 /// - The cutoff moves in cents by key, velocity, random draws, controllers, pressures and `fileg`.
 ///   A depth in hertz (`fil_mode=hz`) is added after. The result is kept between 1 Hz and just
@@ -501,9 +501,9 @@ impl Off {
 /// - `eqN_bw` gives `Q = 1 / (2 sinh(ln 2 / 2 bw w / sin w))`, with `w` the band's frequency in
 ///   radians a frame, for shelves too. A depth of `eqN_freq` is in hertz unless `eqN_mode=cents`,
 ///   as in sfizz.
-/// - `eqN_dynamic` is read as the other `_dynamic` opcodes are. The envelope pages say that at 1
-///   they are "recalculated when a MIDI CC message modulating those envelopes is received" and at
-///   0 "calculated only at the start". At 0, the default, a band's controllers are read at the
+/// - `eqN_dynamic` is read as the other `_dynamic` opcodes are. By the envelope pages, at 1 a
+///   controller that modulates an envelope recomputes it as it moves, and at 0 the envelope is
+///   computed as it starts and left so. At 0, the default, a band's controllers are read at the
 ///   note-on and kept. Its envelopes and LFOs move it either way.
 /// - A voice runs [`MAX_BANDS`] bands, the lowest numbers first
 ///   ([`Bank::bands_left_out`](crate::Bank::bands_left_out)).
@@ -2215,7 +2215,7 @@ pub(crate) fn loops(mode: LoopMode) -> bool {
 }
 
 /// Whether the region plays to its end whatever the key does: `loop_mode=one_shot`, `count`,
-/// and a release trigger (`opcodes/trigger`: "as if loop_mode was set to one_shot").
+/// and a release trigger, which plays as a `one_shot` region does (`opcodes/trigger`).
 pub(crate) fn one_shot(region: &Region) -> bool {
     region.playback.loop_mode == Some(LoopMode::OneShot)
         || region.playback.count.is_some_and(|n| n > 0)

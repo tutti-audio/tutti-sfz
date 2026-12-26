@@ -82,7 +82,7 @@ sfz/opcode/label_keyN | reader | | sfizz, metadata | covered | reads and types `
 sfz/opcode/label_outputN | reader | | Calfbox, metadata | covered | reads and types `label_outputN` |
 sfz/opcode/set_ccN | reader | | SFZ v2, voice | covered | reads and types `set_ccN` |
 sfz/directive/include | reader | | ARIA, voice | covered | reads and types `#include` |
-sfz/opcode/hint_any | reader | | ARIA, metadata | na-other-side | reads and types `hint_*` | `opcodes/hint_`: ignored by any other SFZ parser
+sfz/opcode/hint_any | reader | | ARIA, metadata | na-other-side | reads and types `hint_*` | `opcodes/hint_`: ARIA's own, which other players pass over
 sfz/opcode/any_mod | reader | | ARIA, voice | covered | reads and types `*_mod` |
 sfz/value/any_mod/add | reader | | ARIA, voice | covered | reads and types `*_mod=add` |
 sfz/value/any_mod/mult | reader | | ARIA, voice | covered | reads and types `*_mod=mult` |

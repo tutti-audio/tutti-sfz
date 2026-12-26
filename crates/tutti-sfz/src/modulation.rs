@@ -29,7 +29,7 @@ pub const MAX_LFOS: usize = 16;
 /// The steps of a step sequencer (`lfoN_steps`) that are read.
 pub(crate) const MAX_STEPS: usize = 128;
 
-/// The sub-waves an LFO mixes (`opcodes/lfoN_wave`: "Up to 8 waveforms can be used in one LFO").
+/// The sub-waves an LFO mixes: eight is the most one LFO has (`opcodes/lfoN_wave`).
 const MAX_WAVES: usize = 8;
 
 /// The frames of a period, at most.
@@ -55,8 +55,8 @@ impl Bend {
     }
 }
 
-/// Point 0, where the instrument does not state one: at once, at no level (`opcodes/egN_points`:
-/// "the envelope starts at point number 0").
+/// Point 0, where the instrument does not state one: at once, at no level. The envelope begins at
+/// it (`opcodes/egN_points`).
 const fn silent_point() -> EnvelopePoint<Bend> {
     EnvelopePoint {
         time: Seconds::new(0.0),
@@ -105,7 +105,8 @@ impl Points {
             point.level = Bipolar::clamped(point.level.get() + level);
         }
         let find = |number: u32| numbers.iter().position(|&n| n == number);
-        // `egN_sustain` is point 0 where it is not set (as sfizz, "default to 0 in ARIA").
+        // `egN_sustain` is point 0 where it is not set, as in sfizz, whose source gives that as
+        // ARIA's default.
         let sustain = find(settings.and_then(|s| s.sustain).unwrap_or(0));
         let loop_count = settings.and_then(|s| s.loop_count);
         let repeat = settings
@@ -216,7 +217,8 @@ fn wave(number: i64, seed: u64) -> LfoWave {
     }
 }
 
-/// One sub-wave of `number`: the pulses run from 0 to 1, not -1 to 1 (as sfizz, "0 in ARIA").
+/// One sub-wave of `number`: the pulses run from 0 to 1, not -1 to 1, as in sfizz, which takes
+/// that from ARIA.
 fn sub_wave(number: i64, seed: u64, ratio: f64, offset: f64, scale: f64) -> SubWave {
     let shape = wave(number, seed);
     let ratio =
