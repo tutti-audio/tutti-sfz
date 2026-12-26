@@ -6,7 +6,9 @@ use tutti_dsp_interpolation::{Modulation, Offset, WindowedSinc};
 use tutti_dsp_sample::{BandLimit, Interpolation, ReadRate, SampleLayout, SampleReader};
 use tutti_dsp_window::CosineWindow;
 use tutti_sfz::Tuning;
-use tutti_sfz::{Inputs, SincTables, SkipReason, Transport, Voice, VoiceOutputs, VoiceSettings};
+use tutti_sfz::{
+    Inputs, SincTables, SkipReason, Transport, Voice, VoiceOutputs, VoiceSettings, Window,
+};
 use tutti_units::{Beat, Bpm, Cents, SampleRate, Samples};
 
 /// A rig of `text` with `x.wav`, a ramp of 1000 frames.
@@ -831,6 +833,7 @@ fn a_voice_of_f64_reads_the_same() {
                 instrument: rig.selector.state(),
                 world: &rig.world,
                 sinc: &tables,
+                window: &Window::new(),
             };
             let mut voice = Voice::<f64>::new(VoiceSettings {
                 sample_rate: SampleRate::new(f64::from(crate::RATE)).unwrap(),

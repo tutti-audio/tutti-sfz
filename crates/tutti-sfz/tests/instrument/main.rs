@@ -29,7 +29,7 @@ use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_sfz::{
     Bank, ChannelInputs, Inputs, Note, NoteRecord, Orders, SampleSource, Selector, SincTables,
-    Strike, Transport, Voice, VoiceOutputs, VoiceSettings, World,
+    Strike, Transport, Voice, VoiceOutputs, VoiceSettings, Window, World,
 };
 use tutti_sfz::{SliceReader, Tuning};
 use tutti_sfz_file::{Limits, NoIncludes, RegionIndex, Sfz, SourceNumber, Text};
@@ -260,7 +260,11 @@ impl Rig {
     }
 
     fn with(text: &str, mut disk: Disk) -> Self {
-        let bank = Bank::new(&parse(text), &mut disk).unwrap();
+        Self::of(Bank::new(&parse(text), &mut disk).unwrap())
+    }
+
+    /// A rig over a bank already loaded.
+    fn of(bank: Bank) -> Self {
         let mut channel = Channel {
             controllers: [0.0; 128],
             wheel: 0.0,
@@ -359,6 +363,7 @@ impl Rig {
             instrument: self.selector.state(),
             world: &self.world,
             sinc: &self.sinc,
+            window: &Window::new(),
         };
         let strike = strikes(orders)[0];
         assert_no_alloc(|| voice.start(&self.bank, strike, &inputs));
@@ -381,6 +386,7 @@ impl Rig {
                 instrument: self.selector.state(),
                 world: &self.world,
                 sinc: &self.sinc,
+                window: &Window::new(),
             };
             assert_no_alloc(|| voice.render(&self.bank, &inputs, tuning, out));
         }

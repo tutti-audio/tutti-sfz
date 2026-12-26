@@ -10,6 +10,7 @@ use tutti_dsp_synthesis::Wavetable;
 
 use tutti_audio_file::io::{Read, Seek};
 use tutti_buffers::{AnyAudioBuf, PlanesBuf, Sample as _};
+use tutti_dsp_paging::SampleId;
 use tutti_sfz_file::{
     Control, CurveIndex, DepthSource, Generator, Modulation, PolyphonyLimit, Region, RegionIndex,
     SampleRef, Sfz, Source, SourceNumber, Text,
@@ -136,6 +137,15 @@ pub enum BankError {
 pub(crate) struct BankId(usize);
 
 impl BankId {
+    /// The sample numbered `sample` of the bank, as a window and a planner of pages name it.
+    pub(crate) fn sample(self, sample: usize) -> SampleId {
+        SampleId {
+            instrument: self.0 as u64,
+            // A bank has no more samples than regions, far below 2^32.
+            sample: u32::try_from(sample).unwrap_or(u32::MAX),
+        }
+    }
+
     /// The next number, `None` once each has been given. Only a load that finishes asks.
     fn next() -> Option<Self> {
         static NEXT: AtomicUsize = AtomicUsize::new(0);
@@ -312,6 +322,13 @@ impl Bank {
         self.regions
             .get(usize::from(index))
             .map(|(_, region)| region)
+    }
+
+    /// Returns the number that tells this bank from every other, which its samples are named by
+    /// in a [`SampleId`].
+    #[must_use]
+    pub fn instrument(&self) -> u64 {
+        self.id.0 as u64
     }
 
     pub(crate) fn id(&self) -> BankId {

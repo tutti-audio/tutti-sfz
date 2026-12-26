@@ -8,7 +8,7 @@ use tutti_sfz::Tuning;
 use assert_no_alloc::assert_no_alloc;
 use tutti_buffers::AudioBuf;
 use tutti_dsp_synthesis::{TableSize, Wavetable};
-use tutti_sfz::{Bank, Inputs, SampleSource, Selector, SkipReason, SliceReader, Transport};
+use tutti_sfz::{Bank, Inputs, SampleSource, Selector, SkipReason, SliceReader, Transport, Window};
 use tutti_sfz_file::Text;
 use tutti_units::{Beat, Bpm, SampleRate};
 
@@ -680,6 +680,7 @@ fn a_voice_frees_no_table() {
         instrument: next.selector.state(),
         world: &next.world,
         sinc: &next.sinc,
+        window: &Window::new(),
     };
     assert_no_alloc(|| voice.start(&next.bank, strike, &inputs));
     close(&next.render(&mut voice, 256), |n| sine(440.0, n));

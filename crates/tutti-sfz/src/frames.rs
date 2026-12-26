@@ -25,7 +25,7 @@ use core::ops::Range;
     )
 ))]
 use tutti_buffers::SampleFormat;
-use tutti_buffers::{ChannelCount, I24, PlanesBuf, Sample};
+use tutti_buffers::{ChannelCount, I24, Planes, PlanesBuf, Sample};
 use tutti_dsp_sample::FrameAccess;
 use tutti_units::Samples;
 
@@ -80,6 +80,15 @@ impl<S: Sample> Stored<S> {
                 .into_iter()
                 .map(|(start, planes)| Span { start, planes })
                 .collect(),
+        }
+    }
+
+    /// The planes of all the file, where all of it is here.
+    #[inline]
+    pub(crate) fn all(&self) -> Option<Planes<'_, S>> {
+        match self.spans.as_slice() {
+            [span] if span.planes.frames().get() == self.length => Some(span.planes.as_planes()),
+            _ => None,
         }
     }
 

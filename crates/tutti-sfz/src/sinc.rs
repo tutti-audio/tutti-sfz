@@ -2,11 +2,15 @@
 
 use tutti_buffers::Float;
 use tutti_dsp_interpolation::WindowedSinc;
-use tutti_dsp_sample::{BandLimit, BandLimitError, Interpolation, ReadRate};
+use tutti_dsp_sample::{
+    BandLimit, BandLimitError, Interpolation, ReadRate, SampleReader, TouchedSpans,
+};
 use tutti_dsp_window::CosineWindow;
+use tutti_units::{Real, Samples};
 
 use crate::bank::{Bank, Sound};
 use crate::frames::Frames;
+use crate::voice::Playhead;
 
 /// The zero crossings each side of the kernel of qualities 3 to 10: the page asks for windows
 /// that grow, and these are half of sfizz's 8 to 72 points.
@@ -93,6 +97,41 @@ impl<F: Float> SincTables<F> {
             }
         }
         Ok(tables)
+    }
+
+    /// Returns the frames of its file that the voice at `head`, of `bank`, reads in its next
+    /// `ahead` output frames, and, where `reverse_loccN` can turn it, those it would read turned
+    /// now, over half as many. The first are wanted before the second. `None` where `head` is not
+    /// of `bank`.
+    ///
+    /// It asks nothing of the audio thread and allocates nothing: [`Voice::playhead`] states
+    /// `head`, and whoever loads pages asks this. A release, and a change of pitch past the rate
+    /// `head` states, are not known before they happen: ask again after each block.
+    ///
+    /// [`Voice::playhead`]: crate::Voice::playhead
+    #[must_use]
+    pub fn upcoming(
+        &self,
+        bank: &Bank,
+        head: &Playhead,
+        ahead: Samples,
+    ) -> Option<(TouchedSpans, Option<TouchedSpans>)> {
+        if head.sample.instrument != bank.instrument() {
+            return None;
+        }
+        let region = bank.region(head.region)?;
+        let mut reader = SampleReader::from_state(head.reader)?;
+        let interpolation = self.wide(region.playback.quality);
+        let moved = |frames: usize| {
+            Samples::new(<f64 as Real>::ceil(frames as f64 * head.rate.get()) as usize)
+        };
+        let spans = reader.upcoming(moved(ahead.get()), interpolation, head.rate);
+        let turns = !region.playback.reverse_when.is_empty() && reader.reverse().is_ok();
+        let turned = turns.then(|| {
+            let ahead = moved(ahead.get() / 2);
+            reader.upcoming(ahead, interpolation, head.rate)
+        });
+        Some((spans, turned))
     }
 
     pub(crate) fn wide(&self, quality: Option<u8>) -> Interpolation<'_, F> {

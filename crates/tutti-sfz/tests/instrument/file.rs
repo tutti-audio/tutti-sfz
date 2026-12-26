@@ -14,17 +14,17 @@ use tutti_sfz::{SampleFile, SampleFileError, SkipReason, SliceReader};
 use tutti_units::{SampleRate, Samples};
 
 /// Frames of a test file: a few pages of any format.
-const FRAMES: usize = 100_000;
+pub(crate) const FRAMES: usize = 100_000;
 
 /// The spans read, in this order: the last pages first, so that the decoder goes back.
 const SPANS: [Range<usize>; 3] = [90_000..FRAMES, 0..10, 40_000..40_001];
 
 /// A value that says which frame of which channel it is, in the low 8 bits of a sample and up.
-fn pattern(channel: usize, frame: usize) -> i32 {
+pub(crate) fn pattern(channel: usize, frame: usize) -> i32 {
     ((frame * 7 + channel * 3) % 8_388_593) as i32 - 4_000_000
 }
 
-fn audio<S: Sample>(channels: usize, value: impl Fn(i32) -> S) -> AudioBuf<S> {
+pub(crate) fn audio<S: Sample>(channels: usize, value: impl Fn(i32) -> S) -> AudioBuf<S> {
     let interleaved: Vec<S> = (0..FRAMES)
         .flat_map(|frame| (0..channels).map(move |channel| (channel, frame)))
         .map(|(channel, frame)| value(pattern(channel, frame)))
@@ -116,7 +116,7 @@ fn kept<S: Sample, K: Sample>(audio: &AudioBuf<S>) -> Vec<K> {
         .collect()
 }
 
-fn i24(v: i32) -> I24 {
+pub(crate) fn i24(v: i32) -> I24 {
     I24::new(v).unwrap()
 }
 
@@ -162,7 +162,13 @@ fn spans_of_a_pcm_file_are_those_of_the_whole() {
 }
 
 /// A WAV file of `data` in the compression `tag`, mono, with blocks of `block` bytes.
-fn compressed(tag: u16, bits: u16, block: u16, per_block: Option<u16>, data: &[u8]) -> Vec<u8> {
+pub(crate) fn compressed(
+    tag: u16,
+    bits: u16,
+    block: u16,
+    per_block: Option<u16>,
+    data: &[u8],
+) -> Vec<u8> {
     let mut fmt = Vec::new();
     fmt.extend_from_slice(&tag.to_le_bytes());
     fmt.extend_from_slice(&1_u16.to_le_bytes());

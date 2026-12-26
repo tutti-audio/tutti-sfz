@@ -21,7 +21,6 @@ std = [
     "tutti-flac?/std",
     "tutti-vorbis?/std",
     "tutti-mp3?/std",
-    "dep:tutti-dsp-paging",
 ]
 # `Serialize` and `Deserialize` of the settings an app saves.
 serde = ["dep:serde", "tutti-units/serde"]
@@ -44,7 +43,7 @@ tutti-dsp-interpolation = { workspace = true }
 tutti-dsp-noise = { workspace = true }
 tutti-dsp-nonlinear = { workspace = true }
 tutti-dsp-oscillator = { workspace = true }
-tutti-dsp-paging = { workspace = true, optional = true }
+tutti-dsp-paging = { workspace = true }
 tutti-dsp-quantization = { workspace = true }
 tutti-dsp-sample = { workspace = true }
 tutti-dsp-section = { workspace = true }
@@ -62,7 +61,6 @@ tutti-wav = { workspace = true, optional = true }
 [dev-dependencies]
 assert_no_alloc = { workspace = true }
 tutti-aiff = { workspace = true }
-tutti-dsp-paging = { workspace = true }
 # The encoder of the MP3 test files.
 tutti-mp3 = { workspace = true, features = ["std"] }
 # The round trip of the `serde` feature's tests.

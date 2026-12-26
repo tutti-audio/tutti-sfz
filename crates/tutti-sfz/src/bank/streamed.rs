@@ -249,13 +249,6 @@ impl<S: SampleSource> BankLoader<S> {
 }
 
 impl Bank {
-    /// Returns the number that tells this bank from every other, which its samples are named by
-    /// in a [`SampleId`].
-    #[must_use]
-    pub fn instrument(&self) -> u64 {
-        self.id.0 as u64
-    }
-
     /// Returns how the bank is streamed, `None` for one that was loaded whole.
     #[must_use]
     pub fn stream_settings(&self) -> Option<StreamSettings> {

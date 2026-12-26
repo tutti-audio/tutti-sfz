@@ -1,13 +1,13 @@
 //! One region sounding one note.
 
-use tutti_buffers::{Float, PlanesMut};
+use tutti_buffers::{ChannelCount, Float, PlanesMut};
 use tutti_dsp_interpolation::{Curvature, Exponent, Law, Modulation, Offset};
 use tutti_dsp_noise::{Noise, NoiseColour};
 use tutti_dsp_nonlinear::rectify;
 use tutti_dsp_quantization::BitCrusherControls;
 use tutti_dsp_sample::{
     Crossfade, Direction, FrameAccess, Interpolation, Loop, LoopMode as ReadLoop,
-    LoopType as ReadType, ReadRate, SampleLayout, SamplePoint, SampleReader,
+    LoopType as ReadType, ReadRate, ReaderState, SampleLayout, SamplePoint, SampleReader,
 };
 use tutti_dsp_synthesis::{Envelope, EnvelopeDesign, EnvelopeStage};
 use tutti_sfz_file::{
@@ -25,14 +25,16 @@ use crate::tone::{Cycle, Hiss, Waves};
 
 use crate::bank::{Bank, FileLoop, Sample, Sound};
 use crate::filter::{Chain, Controls, Design, MAX_BANDS};
-use crate::frames::Frames;
+use crate::frames::{Frames, Stored};
 use crate::inputs::{ChannelInputs, InstrumentState, World};
+use crate::late::Late;
 use crate::modulation::{self, Generators, MAX_LFOS, MAX_STEPS, Oscillator, Points, Shape};
 use crate::moves::{
     Moved, Moves, SMOOTHED, Values, Which, depth_source, flex_moves, part, slots, source,
 };
 use crate::select::Strike;
 use crate::sinc::SincTables;
+use tutti_dsp_paging::{PageSample, SampleId, Window};
 
 /// The frames between two looks at the controls, counted from the start of the sample.
 const PERIOD: usize = 64;
@@ -78,6 +80,24 @@ pub struct Inputs<'a, W, F> {
     /// The sinc tables of the bank ([`SincTables::new`]). A region whose table is not among them
     /// reads cubic.
     pub sinc: &'a SincTables<F>,
+    /// The pages of the voice's sample that are not in memory with the bank, where it is
+    /// streamed. A frame in neither is late: the voice slides to silence over 64 frames and
+    /// fades back in over 64 once it is there, and [`Voice::missing`] counts the frames in
+    /// between. A bank that was loaded whole reads none of it: an empty [`Window::new`] does.
+    pub window: &'a Window,
+}
+
+/// Where a voice reads its sample, for whoever loads the pages it reads next.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Playhead {
+    /// The sample.
+    pub sample: SampleId,
+    /// The region that sounds.
+    pub region: RegionIndex,
+    /// The reader, as plain data.
+    pub reader: ReaderState,
+    /// The highest rate it reads at now, in frames of the file for one of the output.
+    pub rate: ReadRate,
 }
 
 /// The stereo planes a voice adds to. As many frames are rendered as the shortest it writes has.
@@ -153,6 +173,7 @@ struct Playing<F: Real> {
     strike: Strike,
     sound: Sound,
     reader: Option<SampleReader>,
+    late: Late<F>,
     /// Silent frames left before the sample starts.
     delay: u64,
     /// Frames since the sample started.
@@ -261,6 +282,8 @@ pub struct Voice<F: Float> {
     generators: Generators<F>,
     /// The calls that came with another bank.
     refused: u64,
+    /// The frames that were late.
+    missing: usize,
 }
 
 impl<F: Float + SamplePoint<F>> Voice<F> {
@@ -271,6 +294,7 @@ impl<F: Float + SamplePoint<F>> Voice<F> {
             playing: None,
             generators: Generators::new(settings.sample_rate),
             refused: 0,
+            missing: 0,
         }
     }
 
@@ -278,6 +302,29 @@ impl<F: Float + SamplePoint<F>> Voice<F> {
     /// ended what the voice was asked to sound.
     pub fn losses(&self) -> Losses {
         Losses::refused(self.refused)
+    }
+
+    /// Returns the frames it has given, since it was made, in place of frames of a sample that
+    /// were not in memory: those of a slide to silence, and silence.
+    pub fn missing(&self) -> Samples {
+        Samples::new(self.missing)
+    }
+
+    /// Returns where the voice reads its sample, as it stands after the last frame it rendered,
+    /// which is when to state it: the rate is that of that frame. `None` where no sample sounds,
+    /// and before the first frame from the sample, which what is in memory with the bank covers.
+    pub fn playhead(&self) -> Option<Playhead> {
+        let playing = self.playing.as_ref().filter(|playing| playing.age > 0)?;
+        let (Sound::Sample(number), Some(reader)) = (playing.sound, &playing.reader) else {
+            return None;
+        };
+        let tuned = playing.tuned.map_or(1.0, |tuned| tuned.ratio.max(1.0));
+        Some(Playhead {
+            sample: playing.strike.bank.sample(number),
+            region: playing.strike.region,
+            reader: reader.state(),
+            rate: ReadRate::clamped(playing.rate * tuned),
+        })
     }
 
     /// Whether what sounds is of `bank`. Where it is not, the voice ends and the call is counted.
@@ -441,8 +488,9 @@ impl<F: Float + SamplePoint<F>> Voice<F> {
             let ended = playing.frames(
                 bank,
                 region,
-                inputs.sinc,
+                inputs,
                 &mut self.generators,
+                &mut self.missing,
                 self.settings.sample_rate,
                 into,
                 &mut left[..n],
@@ -475,18 +523,44 @@ impl<F: Float + SamplePoint<F>> Voice<F> {
     }
 }
 
-/// Reads `left.len()` frames, at most [`PERIOD`], of a sample of one or two channels. A frame
-/// the sample has not is silence.
-fn read<F: Float, A: FrameAccess + ?Sized>(
+/// Reads `left.len()` frames, at most [`PERIOD`], of what the bank keeps of the sample `id`: of
+/// its planes where it has all of it, and else through `window`, marking in `missing` the frames
+/// that read one in neither. A frame the sample has not is silence.
+fn read_kept<F: Float, S: PageSample + SamplePoint<F>>(
     reader: &mut SampleReader,
-    sample: &A,
+    kept: &Stored<S>,
+    (window, id): (&Window, SampleId),
     interpolation: Interpolation<'_, F>,
     rate: ReadRate,
     left: &mut [F],
     right: &mut [F],
-) where
-    A::Sample: SamplePoint<F>,
-{
+    missing: &mut [bool],
+) {
+    // The sample has the length and width of the reader's, so neither read is refused. They give
+    // the same output; `read` over planes is the faster.
+    let channels = kept.channels();
+    match kept.all() {
+        Some(planes) => read(channels, left, right, |modulation, out| {
+            let _ = reader.read(planes, interpolation, rate, modulation, out);
+        }),
+        None => {
+            let view = window.view(id, kept);
+            read(channels, left, right, |modulation, out| {
+                let _ = reader.read_from(&view, interpolation, rate, modulation, out, missing);
+            });
+        }
+    }
+}
+
+/// Fills `left` and `right`, at most [`PERIOD`] frames, from the block of one or two channels
+/// that `with` reads.
+#[inline]
+fn read<F: Float>(
+    channels: ChannelCount,
+    left: &mut [F],
+    right: &mut [F],
+    with: impl FnOnce(Modulation<'_, F>, &mut PlanesMut<'_, F>),
+) {
     let n = left.len();
     let still = [F::ZERO; PERIOD];
     let modulation = Modulation {
@@ -494,23 +568,14 @@ fn read<F: Float, A: FrameAccess + ?Sized>(
         frames: &still[..n],
     };
     let mut block = [F::ZERO; 2 * PERIOD];
-    let mut missing = [false; PERIOD];
-    let stereo = sample.channels().count() == 2;
+    let stereo = channels.count() == 2;
     let out = if stereo {
-        PlanesMut::new(&mut block[..2 * n], sample.channels()).ok()
+        PlanesMut::new(&mut block[..2 * n], channels).ok()
     } else {
         Some(PlanesMut::mono(&mut block[..n]))
     };
-    // The sample has the length and width of the reader's, so the read is not refused.
     if let Some(mut out) = out {
-        let _ = reader.read_from(
-            sample,
-            interpolation,
-            rate,
-            modulation,
-            &mut out,
-            &mut missing[..n],
-        );
+        with(modulation, &mut out);
     }
     left.copy_from_slice(&block[..n]);
     let second = if stereo { n } else { 0 };
@@ -847,6 +912,7 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
             strike,
             sound,
             reader,
+            late: Late::default(),
             delay,
             age: 0,
             end,
@@ -1376,12 +1442,13 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
     }
 
     /// Fills the next frames, gain and envelope applied, and says whether the voice has ended.
-    fn frames(
+    fn frames<W>(
         &mut self,
         bank: &Bank,
         region: &Region,
-        sinc: &SincTables<F>,
+        inputs: &Inputs<'_, W, F>,
         generators: &mut Generators<F>,
+        lost: &mut usize,
         rate: SampleRate,
         into: usize,
         left: &mut [F],
@@ -1394,7 +1461,12 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
             Sound::Sample(number) => bank.sample(number),
             _ => None,
         };
-        if let (Some(reader), Some(sample)) = (&mut self.reader, sample) {
+        if let (Some(reader), Some(sample), Sound::Sample(number)) =
+            (&mut self.reader, sample, self.sound)
+        {
+            let (sinc, window) = (inputs.sinc, inputs.window);
+            let id = self.strike.bank.sample(number);
+            let mut missing = [false; PERIOD];
             let interpolation = sinc.wide(region.playback.quality);
             let single = sinc.single(region.playback.quality);
             let fadeout = region.playback.sample_fadeout.get() * rate.get();
@@ -1421,14 +1493,25 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
                 }
                 let (l, r) = (&mut left[done..done + m], &mut right[done..done + m]);
                 match &sample.frames {
-                    Frames::I16(p) => read::<F, _>(reader, p, interpolation, speed, l, r),
-                    Frames::I24(p) => read::<F, _>(reader, p, interpolation, speed, l, r),
-                    Frames::I32(p) => read::<F, _>(reader, p, interpolation, speed, l, r),
+                    Frames::I16(p) => {
+                        let m = &mut missing[..m];
+                        read_kept::<F, _>(reader, p, (window, id), interpolation, speed, l, r, m);
+                    }
+                    Frames::I24(p) => {
+                        let m = &mut missing[..m];
+                        read_kept::<F, _>(reader, p, (window, id), interpolation, speed, l, r, m);
+                    }
+                    Frames::I32(p) => {
+                        let m = &mut missing[..m];
+                        read_kept::<F, _>(reader, p, (window, id), interpolation, speed, l, r, m);
+                    }
                     Frames::F32(p) => {
                         // 32-bit data is read as 32-bit and widened, which is exact.
                         let mut a = [0.0_f32; PERIOD];
                         let mut b = [0.0_f32; PERIOD];
-                        read::<f32, _>(reader, p, single, speed, &mut a[..m], &mut b[..m]);
+                        let (a_m, b_m) = (&mut a[..m], &mut b[..m]);
+                        let m = &mut missing[..m];
+                        read_kept::<f32, _>(reader, p, (window, id), single, speed, a_m, b_m, m);
                         for (out, x) in l.iter_mut().zip(a) {
                             *out = F::from_design(f64::from(x));
                         }
@@ -1437,9 +1520,12 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
                         }
                     }
                 }
+                let (l, r) = (&mut left[done..done + m], &mut right[done..done + m]);
+                *lost += self.late.apply(l, r, &missing[..m]);
                 done += m;
             }
-            ended = reader.is_ended();
+            // A sample that ends during a slide ends after it.
+            ended = reader.is_ended() && !self.late.is_sliding();
         } else if let Some(waves) = &mut self.waves {
             let table = match self.sound {
                 Sound::Table { table, .. } => bank.table(table),

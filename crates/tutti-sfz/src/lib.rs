@@ -24,6 +24,13 @@
 //! pitch past what the text states, a device's tuning or a wider bend range set by MIDI, gets
 //! through the head sooner.
 //!
+//! A voice reads the frames in memory and those in its [`Window`], a fixed set of page slots of its
+//! own. Whoever loads pages asks, after each block, where the voice is (`Voice::playhead`), what
+//! it reads next (`SincTables::upcoming`) and which pages those are (a `WindowPlanner` of
+//! `tutti-dsp-paging`, over `Bank::paged_sample` and `Bank::open_sample`), and hands the pages
+//! over between blocks. A frame that is not there in time is late: the voice slides to silence,
+//! keeps its time, fades back in, and counts it (`Voice::missing`).
+//!
 //! # Saving settings
 //!
 //! The `serde` feature, off by default, gives `Serialize` and `Deserialize` to
@@ -284,6 +291,7 @@ mod file;
 mod filter;
 mod frames;
 mod inputs;
+mod late;
 mod modulation;
 mod moves;
 #[cfg(any(
@@ -344,5 +352,6 @@ pub use select::{ControllerError, Draws, Note, NoteRecord, Orders, Selector, Str
 pub use sinc::SincTables;
 pub use stream::{Lead, LeadError, StreamSettings};
 pub use tutti_audio_file::{SliceReader, io};
-pub use tutti_dsp_sample::BandLimitError;
-pub use voice::{Inputs, Tuning, Voice, VoiceOutputs, VoiceSettings};
+pub use tutti_dsp_paging::{PagedSample, SampleId, Window};
+pub use tutti_dsp_sample::{BandLimitError, ReadRate, ReaderState, TouchedSpans};
+pub use voice::{Inputs, Playhead, Tuning, Voice, VoiceOutputs, VoiceSettings};

@@ -3,7 +3,7 @@
 
 use assert_no_alloc::assert_no_alloc;
 use tutti_midi1::U7;
-use tutti_sfz::{Inputs, Note, SoundingVoice, Voice};
+use tutti_sfz::{Inputs, Note, SoundingVoice, Voice, Window};
 use tutti_sfz_file::SourceNumber;
 use tutti_units::{Amplitude, Losses};
 
@@ -69,6 +69,7 @@ fn a_strike_of_another_bank_starts_nothing() {
             instrument: own.selector.state(),
             world: &own.world,
             sinc: &own.sinc,
+            window: &Window::new(),
         };
         assert_no_alloc(|| voice.start(&other.bank, strike, &inputs));
         assert!(voice.is_ended());
