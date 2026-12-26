@@ -116,10 +116,16 @@ impl Bank {
         let Some(new) = self.region(region) else {
             return false;
         };
-        for limit in self.polyphony_limits() {
-            if !covers(limit.scope, region, new) {
-                continue;
-            }
+        let covering = || {
+            self.polyphony_limits()
+                .iter()
+                .filter(|limit| covers(limit.scope, region, new))
+        };
+        // Refused before any voice is asked to give way.
+        if covering().any(|limit| limit.voices == Some(0) || limit.note_voices == Some(0)) {
+            return false;
+        }
+        for limit in covering() {
             if let Some(priority) = limit.legato
                 && !self.admit_legato(limit, priority, key, sounding)
             {
@@ -129,9 +135,6 @@ impl Bank {
                 self.admit_note(limit, most, new, key, velocity, sounding);
             }
             if let Some(most) = limit.voices {
-                if most == 0 {
-                    return false;
-                }
                 self.admit_count(limit, most, sounding);
             }
         }

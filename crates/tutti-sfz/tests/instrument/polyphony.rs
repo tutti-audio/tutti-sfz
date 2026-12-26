@@ -129,3 +129,27 @@ fn legato_priorities_choose_one_voice() {
     p.play(0, 60, 1);
     assert_eq!(p.play(0, 59, 1), Some(vec![0]));
 }
+
+/// A limit of no voices admits none, and asks no sounding one to give way.
+///
+/// Spec: sfz-synth/opcode/note_polyphony, sfz-synth/opcode/polyphony
+#[test]
+fn a_limit_of_zero_admits_nothing() {
+    for limit in ["note_polyphony=0", "polyphony=0"] {
+        let mut p = Playing::new(&format!("<region> sample=*silence group=1 {limit}"));
+        assert_eq!(p.play(0, 60, 100), None, "{limit}");
+    }
+    // A voice already there, started before the limit applied, is left sounding.
+    let mut p = Playing::new("<region> sample=*silence group=1 note_polyphony=0");
+    p.voices.push(SoundingVoice {
+        region: p.regions[0],
+        key: crate::key(60),
+        velocity: U7::new(1).unwrap(),
+        released: false,
+        level: Amplitude::new(1.0).unwrap(),
+        age_order: 0,
+        gives_way: false,
+    });
+    assert_eq!(p.play(0, 60, 100), None);
+    assert!(!p.voices[0].gives_way);
+}
