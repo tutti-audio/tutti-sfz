@@ -31,6 +31,8 @@ impl SourceNumber {
     }
 
     /// Returns the number.
+    ///
+    /// See [`SourceNumber::new`](Self::new) for an example.
     pub const fn get(self) -> u16 {
         self.0
     }
@@ -58,6 +60,8 @@ impl CurveIndex {
     }
 
     /// Returns the number.
+    ///
+    /// See [`CurveIndex::new`](Self::new) for an example.
     pub const fn get(self) -> u8 {
         self.0
     }
