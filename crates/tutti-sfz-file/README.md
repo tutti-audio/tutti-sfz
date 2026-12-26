@@ -22,16 +22,18 @@ Three lines of SFZ: two keys, each with its own recording, sharing a release of 
 ```rust
 use tutti_sfz_file::{Limits, NoIncludes, SampleRef};
 
-let text = b"<group> ampeg_release=0.3
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let text = b"<group> ampeg_release=0.3
 <region> sample=C4.wav key=c4
 <region> sample=D4.wav key=d4";
-let sfz = tutti_sfz_file::parse(text, &mut NoIncludes, &Limits::default())?;
+    let sfz = tutti_sfz_file::parse(text, &mut NoIncludes, &Limits::default())?;
 
-assert_eq!(sfz.regions().len(), 2);
-assert_eq!(sfz.regions()[0].source, SampleRef::File("C4.wav".into()));
-assert_eq!(sfz.regions()[1].envelopes.amplitude.release.get(), 0.3);
-assert!(sfz.ignored().is_empty());
-# Ok::<(), tutti_sfz_file::ParseError<tutti_sfz_file::IncludeRefused>>(())
+    assert_eq!(sfz.regions().len(), 2);
+    assert_eq!(sfz.regions()[0].source, SampleRef::File("C4.wav".into()));
+    assert_eq!(sfz.regions()[1].envelopes.amplitude.release.get(), 0.3);
+    assert!(sfz.ignored().is_empty());
+    Ok(())
+}
 ```
 
 The [documentation of the crate](https://github.com/tutti-audio/tutti-sfz/blob/main/crates/tutti-sfz-file/src/lib.rs) says where each opcode ends up. Build it with `cargo doc --open -p tutti-sfz-file`.

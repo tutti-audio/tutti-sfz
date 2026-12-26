@@ -17,6 +17,10 @@
 //! You read the text with the `tutti-sfz-file` crate, and play it with this one. The crate opens no
 //! device and starts no thread, so it fits in a plug-in, a game or an offline renderer.
 //!
+//! In a program built on the tutti audio graph, use the ready-made node of
+//! [`tutti-nodes-sfz`](https://github.com/tutti-audio/tutti-nodes/tree/main/crates/tutti-nodes-sfz):
+//! it keeps the channels and the voices for you.
+//!
 //! # Quick start
 //!
 //! Read the three lines, press a key and play one second of the note:
