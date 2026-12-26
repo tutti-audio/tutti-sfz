@@ -904,3 +904,14 @@ fn a_note_sounds_from_its_first_frame_with_nothing_fed() {
         assert_eq!(over[1].voice.missing(), Samples::ZERO, "{quality}");
     }
 }
+
+/// A recording read before the load was made a streamed one is whole, and listed as such.
+#[test]
+fn a_file_read_before_streaming_is_listed_whole() {
+    let files = Files::with([("a.wav", counting(LENGTH)), ("b.wav", counting(LENGTH))]);
+    let mut loader = BankLoader::new(parse("<region> sample=a.wav <region> sample=b.wav"), files);
+    assert!(loader.step().unwrap().is_continue());
+    let bank = loader.streamed(settings()).run().unwrap();
+    let whole: Vec<&[u8]> = bank.whole().iter().map(|w| w.path.as_bytes()).collect();
+    assert_eq!(whole, [b"a.wav"]);
+}

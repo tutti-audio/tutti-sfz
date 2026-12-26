@@ -802,6 +802,21 @@ impl Loading {
         Ok(ControlFlow::Break(()))
     }
 
+    /// Lists every recording read so far as whole, for a load made a streamed one after it.
+    #[cfg(feature = "std")]
+    fn list_read_whole(&mut self) {
+        let files = self.files.iter().filter(|(_, had)| had.is_ok());
+        let embedded = self.embedded.iter().filter(|(_, had)| had.is_ok());
+        let listed = files
+            .map(|(path, _)| (path, streamed::WholeReason::ReadFirst))
+            .chain(embedded.map(|(name, _)| (name, streamed::WholeReason::Embedded)));
+        self.whole
+            .extend(listed.map(|(path, reason)| streamed::Whole {
+                path: path.clone(),
+                reason,
+            }));
+    }
+
     /// Keeps the sample of the file at `path`, and returns its number.
     fn file<S: SampleSource>(
         &mut self,

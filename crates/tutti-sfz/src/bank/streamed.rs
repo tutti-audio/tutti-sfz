@@ -13,7 +13,7 @@ use tutti_dsp_paging::{AnyPage, PagedSample, SampleId, StreamSettings};
 use tutti_sfz_file::{Region, SampleRef, Sfz, Text};
 use tutti_units::{SampleRate, Samples};
 
-use super::{Bank, BankLoader, Loading, Sample, SampleSource, SkipReason};
+use super::{Bank, BankLoader, Sample, SampleSource, SkipReason};
 use crate::file::SampleFile;
 use crate::file_error::SampleFileError;
 use crate::resident;
@@ -38,6 +38,8 @@ pub enum WholeReason {
     /// The file is not read a span at a time: it has several parts, or its bytes do not bear out
     /// the length it states.
     NotPaged,
+    /// It was read before [`streamed`](crate::BankLoader::streamed) was called.
+    ReadFirst,
 }
 
 /// A recording of a streamed bank that is whole in memory, and why.
@@ -228,7 +230,8 @@ impl<S: SampleSource> BankLoader<S> {
     /// bank keeps a clone of your source, and [`into_parts`](Self::into_parts) still gives yours
     /// back. Wrap a costly one in an [`Arc`].
     ///
-    /// Call it before the first [`step`](Self::step): a file read earlier stays whole. A recording
+    /// Call it before the first [`step`](Self::step): a file read earlier stays whole, and
+    /// [`Bank::whole`] lists it. A recording
     /// that cannot be read in pieces, or that would save nothing, is also kept whole
     /// ([`Bank::whole`]).
     ///
@@ -347,8 +350,11 @@ impl<S: SampleSource> BankLoader<S> {
             settings,
             source: Arc::new(Source(self.samples.clone())),
         };
-        if let Some(Loading { streaming, .. }) = &mut self.loading {
-            *streaming = Some(StreamLoad::new(&self.sfz, stream));
+        if let Some(loading) = &mut self.loading {
+            if loading.streaming.is_none() {
+                loading.list_read_whole();
+            }
+            loading.streaming = Some(StreamLoad::new(&self.sfz, stream));
         }
         self
     }
