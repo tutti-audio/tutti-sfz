@@ -26,10 +26,10 @@
 //! Read the three lines, press a key and play one second of the note:
 //!
 //! ```
-//! use tutti_midi1::control_change::ControllerNumber;
-//! use tutti_midi1::{MidiChannel, U7};
+//! use tutti_sfz::tutti_midi1::control_change::ControllerNumber;
+//! use tutti_sfz::tutti_midi1::{MidiChannel, U7};
+//! use tutti_sfz::tutti_units::{Bipolar, Normalized, Seconds};
 //! use tutti_sfz::{ChannelInputs, NoteRecord, Transport, World};
-//! use tutti_units::{Bipolar, Normalized, Seconds};
 //!
 //! // What the caller keeps for each MIDI channel. Here every channel is the same.
 //! struct Channel {
@@ -70,8 +70,8 @@
 //!     }
 //! }
 //!
+//! use tutti_sfz::tutti_sfz_file::Text;
 //! use tutti_sfz::{SampleSource, SliceReader};
-//! use tutti_sfz_file::Text;
 //!
 //! // The instruments here play tones the crate makes, so there is no file to open.
 //! struct NoFiles;
@@ -84,8 +84,8 @@
 //!     }
 //! }
 //!
+//! use tutti_sfz::tutti_sfz_file::RegionIndex;
 //! use tutti_sfz::{Orders, Strike};
-//! use tutti_sfz_file::RegionIndex;
 //!
 //! // What the selector asks for. This caller has one voice, so it keeps the last start.
 //! #[derive(Default)]
@@ -100,18 +100,18 @@
 //!     fn choke(&mut self, _: i32) {}
 //! }
 //!
-//! use tutti_midi1::channel_voice::NoteNumber;
+//! use tutti_sfz::tutti_midi1::channel_voice::NoteNumber;
+//! use tutti_sfz::tutti_sfz_file::{Limits, NoIncludes};
+//! use tutti_sfz::tutti_units::SampleRate;
 //! use tutti_sfz::{Bank, Inputs, Note, Selector, SincTables, Tuning, Voice, VoiceOutputs};
 //! use tutti_sfz::{VoiceSettings, Window};
-//! use tutti_sfz_file::{Limits, NoIncludes};
-//! use tutti_units::SampleRate;
 //!
 //! fn main() -> Result<(), Box<dyn std::error::Error>> {
 //!     // Three lines of SFZ: a low and a high half of the keyboard, each a sine tone.
 //!     let text = b"<group> ampeg_release=0.3
 //! <region> sample=*sine lokey=0 hikey=59 volume=-6
 //! <region> sample=*sine lokey=60 hikey=127";
-//!     let sfz = tutti_sfz_file::parse(text, &mut NoIncludes, &Limits::default())?;
+//!     let sfz = tutti_sfz::tutti_sfz_file::parse(text, &mut NoIncludes, &Limits::default())?;
 //!     // A bank holds the regions and their decoded recordings.
 //!     let bank = Bank::new(&sfz, &mut NoFiles)?;
 //!
@@ -237,6 +237,9 @@
 //! - `decode-vorbis`: Ogg Vorbis files.
 //! - `decode-mp3`: MP3 files.
 //!
+//! The other crates whose types appear here are re-exported, such as [`tutti_units`], so your
+//! `Cargo.toml` does not have to list them.
+//!
 //! The crate is `no_std` (with `alloc`) and has no `unsafe` code.
 
 #![no_std]
@@ -301,6 +304,31 @@ pub use tutti_audio_file::{SliceReader, io};
 pub use tutti_dsp_paging::{Lead, LeadError, PagedSample, SampleId, StreamSettings, Window};
 pub use tutti_dsp_sample::{BandLimitError, ReadRate, ReaderState, TouchedSpans};
 pub use voice::{Inputs, Playhead, Tuning, Voice, VoiceOutputs, VoiceSettings};
+
+/// The reading and seeking traits, [`io`], that a sample source implements,
+/// re-exported.
+pub use tutti_audio_file;
+
+/// The channel counts, sample formats and float types this crate takes and returns, re-exported.
+pub use tutti_buffers;
+
+/// The pages and windows that playing from disk uses, re-exported.
+pub use tutti_dsp_paging;
+
+/// The read positions and playback rates of a voice, re-exported.
+pub use tutti_dsp_sample;
+
+/// The wavetables of a bank's generated tones, re-exported.
+pub use tutti_dsp_synthesis;
+
+/// The MIDI channels, key numbers and controller numbers this crate takes, re-exported.
+pub use tutti_midi1;
+
+/// The crate that reads an SFZ text into the instrument a [`Bank`] is made from, re-exported.
+pub use tutti_sfz_file;
+
+/// The units this crate's settings and methods take and return, re-exported.
+pub use tutti_units;
 
 // The README's examples are compiled as tests.
 #[cfg(doctest)]

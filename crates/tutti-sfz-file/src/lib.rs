@@ -108,6 +108,9 @@
 //! `note_offset` and `octave_offset` opcodes move every key the text states, key switches
 //! included. `sw_note_offset` and `sw_octave_offset` move the key switches further.
 //!
+//! The other crates whose types appear here are re-exported, such as [`tutti_units`], so your
+//! `Cargo.toml` does not have to list them.
+//!
 //! The crate is `no_std` (with `alloc`) and has no `unsafe` code.
 
 #![no_std]
@@ -144,6 +147,12 @@ pub use sfz::{
 };
 pub use source::{IncludeRefused, Limits, NoIncludes, Resolver};
 pub use text::Text;
+
+/// The MIDI key numbers and seven-bit values this crate's instruments are written in, re-exported.
+pub use tutti_midi1;
+
+/// The units of an instrument's settings, re-exported.
+pub use tutti_units;
 
 /// Reads the instrument whose main file is `text`.
 ///

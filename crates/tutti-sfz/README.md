@@ -16,20 +16,15 @@ Play SFZ sampled instruments: pianos, drum kits and other sounds made of recordi
 ```toml
 [dependencies]
 tutti-sfz = { git = "https://github.com/tutti-audio/tutti-sfz" }
-tutti-sfz-file = { git = "https://github.com/tutti-audio/tutti-sfz" }
-tutti-midi1 = { git = "https://github.com/tutti-audio/tutti-midi-spec", rev = "d361eac8f261bba60dfaf7f31cbbe60b7934d824" }
-tutti-units = { git = "https://github.com/tutti-audio/tutti-units", rev = "3c1b1b05e59207b4966eac702d26c956ed9b8d39" }
 ```
-
-Each `rev` must be the one in this repository's [`Cargo.toml`](https://github.com/tutti-audio/tutti-sfz/blob/main/Cargo.toml), or Cargo builds two copies of a crate whose types do not match.
 
 Three lines of SFZ, a key pressed, and one second of its note. The instrument uses tones the crate makes, so the example needs no sound files:
 
 ```rust
-use tutti_midi1::control_change::ControllerNumber;
-use tutti_midi1::{MidiChannel, U7};
+use tutti_sfz::tutti_midi1::control_change::ControllerNumber;
+use tutti_sfz::tutti_midi1::{MidiChannel, U7};
+use tutti_sfz::tutti_units::{Bipolar, Normalized, Seconds};
 use tutti_sfz::{ChannelInputs, NoteRecord, Transport, World};
-use tutti_units::{Bipolar, Normalized, Seconds};
 
 // What the caller keeps for each MIDI channel. Here every channel is the same.
 struct Channel {
@@ -70,8 +65,8 @@ impl World for Host {
     }
 }
 
+use tutti_sfz::tutti_sfz_file::Text;
 use tutti_sfz::{SampleSource, SliceReader};
-use tutti_sfz_file::Text;
 
 // The instruments here play tones the crate makes, so there is no file to open.
 struct NoFiles;
@@ -84,8 +79,8 @@ impl SampleSource for NoFiles {
     }
 }
 
+use tutti_sfz::tutti_sfz_file::RegionIndex;
 use tutti_sfz::{Orders, Strike};
-use tutti_sfz_file::RegionIndex;
 
 // What the selector asks for. This caller has one voice, so it keeps the last start.
 #[derive(Default)]
@@ -100,18 +95,18 @@ impl Orders for Started {
     fn choke(&mut self, _: i32) {}
 }
 
-use tutti_midi1::channel_voice::NoteNumber;
+use tutti_sfz::tutti_midi1::channel_voice::NoteNumber;
+use tutti_sfz::tutti_sfz_file::{Limits, NoIncludes};
+use tutti_sfz::tutti_units::SampleRate;
 use tutti_sfz::{Bank, Inputs, Note, Selector, SincTables, Tuning, Voice, VoiceOutputs};
 use tutti_sfz::{VoiceSettings, Window};
-use tutti_sfz_file::{Limits, NoIncludes};
-use tutti_units::SampleRate;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Three lines of SFZ: a low and a high half of the keyboard, each a sine tone.
     let text = b"<group> ampeg_release=0.3
 <region> sample=*sine lokey=0 hikey=59 volume=-6
 <region> sample=*sine lokey=60 hikey=127";
-    let sfz = tutti_sfz_file::parse(text, &mut NoIncludes, &Limits::default())?;
+    let sfz = tutti_sfz::tutti_sfz_file::parse(text, &mut NoIncludes, &Limits::default())?;
     // A bank holds the regions and their decoded recordings.
     let bank = Bank::new(&sfz, &mut NoFiles)?;
 
