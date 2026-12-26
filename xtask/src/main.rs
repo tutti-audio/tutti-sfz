@@ -16,7 +16,8 @@ use conformance::Report;
 const HELP: &str = "cargo xtask <command>
 
   check-conformance   hold conformance/*.txt and the `/// Spec:` test tags to each other
-  check-revisions     Cargo.lock takes one revision of each tutti-audio repository";
+  check-revisions     Cargo.lock takes one revision of each tutti-audio repository,
+                    and every rev in a tracked *.md file is that revision";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
