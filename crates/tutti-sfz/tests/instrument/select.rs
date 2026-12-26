@@ -633,7 +633,7 @@ fn a_message_that_moves_several_controllers_turns_off_before_it_starts() {
         [(60, 0), (62, 2), (60, 1), (62, 3), (60, 4)]
     );
     both(&mut rig, 1.0);
-    assert_eq!(starts(&both(&mut rig, 0.0)), []);
+    assert_eq!(starts(&both(&mut rig, 0.0)), [0_usize; 0]);
     both(&mut rig, 1.0);
     assert_eq!(starts(&both(&mut rig, 0.0)), [4]);
 }

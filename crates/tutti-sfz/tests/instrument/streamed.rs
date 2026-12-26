@@ -329,6 +329,43 @@ fn a_file_opened_again_is_compared_with_the_one_loaded() {
     assert!(bank.open_sample(sample).is_ok());
 }
 
+/// A lead longer than any file, read back from a save, keeps every sample whole, round a loop and
+/// in either direction, and asking what a voice reads next that far ahead answers.
+#[cfg(feature = "serde")]
+#[test]
+fn a_lead_too_long_to_count_keeps_all_of_a_sample() {
+    let settings: StreamSettings = serde_json::from_str(r#"{"lead":1e300}"#).unwrap();
+    let files = Files::with([("a.wav", counting(LENGTH))]);
+    for opcodes in [
+        "",
+        "offset=1000 sample_quality=10",
+        "direction=reverse",
+        "loop_mode=loop_sustain loop_start=5000 loop_end=99999 loop_crossfade=1e6",
+        "loop_mode=loop_continuous loop_start=5000 loop_end=99999 reverse_locc1=64",
+    ] {
+        let text = format!("<region> sample=a.wav {opcodes}");
+        let bank = BankLoader::new(parse(&text), files.clone())
+            .streamed(settings)
+            .run()
+            .unwrap();
+        let reasons: Vec<WholeReason> = bank.whole().iter().map(|w| w.reason).collect();
+        assert_eq!(reasons, [WholeReason::Short], "{opcodes}");
+        assert_eq!(bank.resident_bytes(), 2 * LENGTH, "{opcodes}");
+
+        // The same voice paged, to have something to ask about.
+        let mut play = Play::<f32>::new(streamed(&text, &files), 60);
+        play.render(64);
+        let head = play.voice.playhead().unwrap();
+        let ahead = Samples::new(usize::MAX);
+        let (spans, _) = play.sinc.upcoming(&play.rig.bank, &head, ahead).unwrap();
+        let to = spans.as_slice().iter().map(|span| span.end.get()).max();
+        assert!(
+            to.is_some_and(|to| (99_999..=LENGTH).contains(&to)),
+            "{spans:?}"
+        );
+    }
+}
+
 /// A lead is at least 10 ms and a finite number.
 #[test]
 fn a_lead_under_ten_milliseconds_is_refused() {

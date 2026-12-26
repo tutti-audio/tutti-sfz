@@ -163,7 +163,8 @@ fn region_spans(shape: Shape, region: &Region, lead: Lead, out: &mut Vec<Range<u
     // How far a voice gets in `lead`, and how far its interpolation reaches past where it is.
     let reach = sinc::reach(playback.quality);
     let wanted = lead.get().get() * shape.rate.get() * pitch_ratio(shape, region);
-    let head = <f64 as Real>::ceil(wanted) as usize + reach;
+    // A lead too long to count in frames keeps all of the sample.
+    let head = (<f64 as Real>::ceil(wanted) as usize).saturating_add(reach);
 
     let mut playback_spans = Vec::new();
     // What interpolation reads past `end` it reads too.
