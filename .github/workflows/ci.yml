@@ -37,12 +37,14 @@ jobs:
       - run: cargo check --target wasm32-unknown-unknown --locked -p tutti-sfz-file -p tutti-sfz
       # The no_std crates build for a target with no std (alloc comes with it).
       - run: cargo build --target x86_64-unknown-none --locked -p tutti-sfz-file -p tutti-sfz
-      # A target with no 64-bit atomics and no std: each crate builds for it alone, with no features and with all.
+      # A target with no 64-bit atomics and no std: each crate builds for it alone, with no features
+      # and with every one that needs no std.
       - run: |
           for crate in tutti-sfz-file tutti-sfz; do
             cargo build -p "$crate" --no-default-features --target thumbv7em-none-eabihf --locked
-            cargo build -p "$crate" --all-features --target thumbv7em-none-eabihf --locked
           done
+          cargo build -p tutti-sfz-file --all-features --target thumbv7em-none-eabihf --locked
+          cargo build -p tutti-sfz --features decode-wav,decode-aiff,decode-flac,decode-vorbis,decode-mp3 --target thumbv7em-none-eabihf --locked
 
   # The spec is the oracle: every clause of conformance/*.txt says where it stands, and the
   # `/// Spec:` test tags name those clauses (xtask/src/conformance).

@@ -1,6 +1,5 @@
 //! An instrument's regions and its decoded samples.
 
-use alloc::borrow::Cow;
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
@@ -9,6 +8,7 @@ use core::sync::atomic::{AtomicUsize, Ordering};
 use tutti_dsp_oscillator::OscillatorWave;
 use tutti_dsp_synthesis::Wavetable;
 
+use tutti_audio_file::io::{Read, Seek};
 use tutti_buffers::{AnyAudioBuf, I24, PlanesBuf, Sample as _};
 use tutti_sfz_file::{
     Control, CurveIndex, DepthSource, Generator, Modulation, PolyphonyLimit, Region, RegionIndex,
@@ -21,15 +21,22 @@ use crate::modulation;
 
 /// Where a bank has its sample files from. The caller owns every file and search path.
 pub trait SampleSource {
+    /// An open sample file. Without the `std` feature of `tutti-audio-file` the one reader there
+    /// is is [`SliceReader`](crate::SliceReader), of bytes in memory.
+    type Reader<'a>: Read + Seek
+    where
+        Self: 'a;
+
     /// Why a file cannot be had.
     type Error: core::error::Error;
 
-    /// The bytes of the whole file at `path`, as the instrument's text names it.
+    /// Opens the file at `path`, as the instrument's text names it, at its first byte. Each call
+    /// gives a reader with a position of its own.
     ///
     /// # Errors
     ///
     /// The file cannot be had.
-    fn sample(&mut self, path: &Text) -> Result<Cow<'_, [u8]>, Self::Error>;
+    fn open(&self, path: &Text) -> Result<Self::Reader<'_>, Self::Error>;
 
     /// The table that a region plays in place of the file at `path`, or of the `<sample>` of
     /// that name, where it reads the file as a wave: with `oscillator=on`, or with `oscillator`
@@ -53,7 +60,8 @@ pub trait SampleSource {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum SkipReason {
-    /// The region names no sample, or the [`SampleSource`] had no file.
+    /// The region names no sample, or the [`SampleSource`] had no file, or it could not be
+    /// read.
     Missing,
     /// The file could not be decoded.
     Decode,
@@ -191,17 +199,23 @@ pub(crate) struct FileLoop {
     pub(crate) end: u64,
 }
 
+/// What a file states of itself besides its frames.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Stated {
+    /// The root key.
+    pub(crate) root: Option<u8>,
+    /// The loop.
+    pub(crate) looped: Option<FileLoop>,
+    /// Whether a wavetable editor marked the file.
+    pub(crate) wavetable: bool,
+}
+
 /// A decoded file.
 #[derive(Debug, Clone)]
 pub(crate) struct Sample {
     pub(crate) frames: Frames,
     pub(crate) sample_rate: SampleRate,
-    /// The root key the file states.
-    pub(crate) root: Option<u8>,
-    /// The first loop the file states.
-    pub(crate) looped: Option<FileLoop>,
-    /// Whether a chunk of the file marks it as a wavetable.
-    pub(crate) wavetable: bool,
+    pub(crate) stated: Stated,
 }
 
 /// What a region reads.
@@ -410,7 +424,7 @@ impl Bank {
             Some(tutti_sfz_file::Keycenter::Note(note)) => note.get(),
             _ => match self.sound(index) {
                 Sound::Sample(n) | Sound::Table { sample: n, .. } => {
-                    self.sample(n).and_then(|s| s.root).unwrap_or(0)
+                    self.sample(n).and_then(|s| s.stated.root).unwrap_or(0)
                 }
                 _ => 0,
             },
@@ -475,7 +489,7 @@ impl Loading {
         region
             .oscillator
             .enabled
-            .unwrap_or(self.decoded[sample].wavetable)
+            .unwrap_or(self.decoded[sample].stated.wavetable)
     }
 
     /// Takes the regions in order, up to the second one that asks the sample source for something.
@@ -524,10 +538,7 @@ impl Loading {
             SampleRef::File(path) => Some(match self.files.get(path) {
                 Some(&had) => had,
                 None => {
-                    let had = samples
-                        .sample(path)
-                        .map_err(|_| SkipReason::Missing)
-                        .and_then(|bytes| keep(&bytes));
+                    let had = whole(samples, path).and_then(|bytes| keep(&bytes));
                     self.files.insert(path.clone(), had);
                     had
                 }
@@ -674,17 +685,17 @@ impl Loading {
 /// on the audio thread.
 ///
 /// ```
-/// use std::borrow::Cow;
-/// use tutti_sfz::{BankLoader, SampleSource};
+/// use tutti_sfz::{BankLoader, SampleSource, SliceReader};
 /// use tutti_sfz_file::{Limits, NoIncludes, Text};
 ///
 /// /// A source with no file: each region that names one is skipped.
 /// struct Empty;
 ///
 /// impl SampleSource for Empty {
+///     type Reader<'a> = SliceReader<'a>;
 ///     type Error = std::fmt::Error;
 ///
-///     fn sample(&mut self, _: &Text) -> Result<Cow<'_, [u8]>, Self::Error> {
+///     fn open(&self, _: &Text) -> Result<SliceReader<'_>, Self::Error> {
 ///         Err(std::fmt::Error)
 ///     }
 /// }
@@ -933,6 +944,16 @@ fn initial_controllers(control: &Control) -> Vec<InitialController> {
     out
 }
 
+/// The bytes of the whole file at `path`.
+fn whole<S: SampleSource>(samples: &S, path: &Text) -> Result<Vec<u8>, SkipReason> {
+    let mut reader = samples.open(path).map_err(|_| SkipReason::Missing)?;
+    let mut bytes = Vec::new();
+    Read::take(&mut reader, u64::MAX)
+        .read_to_end(&mut bytes)
+        .map_err(|_| SkipReason::Missing)?;
+    Ok(bytes)
+}
+
 /// A file's format, by its first bytes.
 ///
 /// A file can have several parts: Ogg streams one after another (RFC 3533 §4, Vorbis I
@@ -1014,9 +1035,7 @@ fn plain(audio: AnyAudioBuf) -> Result<Sample, SkipReason> {
     Ok(Sample {
         frames,
         sample_rate: rate,
-        root: None,
-        looped: None,
-        wavetable: false,
+        stated: Stated::default(),
     })
 }
 
@@ -1076,12 +1095,12 @@ fn is_aiff_wavetable(file: &[u8]) -> bool {
 /// What a WAV file states besides its samples: the root key and the first loop of its `smpl`
 /// chunk, and whether it is a wavetable.
 #[cfg(any(feature = "decode-wav", feature = "decode-flac"))]
-fn wav_instrument(sample: &mut Sample, file: &[u8]) {
-    sample.wavetable = is_wav_wavetable(file);
+fn wav_instrument(stated: &mut Stated, file: &[u8]) {
+    stated.wavetable = is_wav_wavetable(file);
     // A faulty `smpl` chunk leaves the samples good.
     if let Ok(Some(instrument)) = tutti_wav::Instrument::parse(file) {
-        sample.root = instrument.base_note;
-        sample.looped = instrument.loops.first().map(|l| FileLoop {
+        stated.root = instrument.base_note;
+        stated.looped = instrument.loops.first().map(|l| FileLoop {
             start: l.frames.start.get(),
             end: l.frames.end.get(),
         });
@@ -1090,10 +1109,10 @@ fn wav_instrument(sample: &mut Sample, file: &[u8]) {
 
 /// The root key and the sustain loop of an AIFF file, where its `INST` chunk states them.
 #[cfg(any(feature = "decode-aiff", feature = "decode-flac"))]
-fn aiff_instrument(sample: &mut Sample, file: &[u8]) {
+fn aiff_instrument(stated: &mut Stated, file: &[u8]) {
     if let Ok(Some(instrument)) = tutti_aiff::Instrument::parse(file) {
-        sample.root = instrument.base_note;
-        sample.looped = instrument.sustain_loop.map(|l| FileLoop {
+        stated.root = instrument.base_note;
+        stated.looped = instrument.sustain_loop.map(|l| FileLoop {
             start: l.frames.start.get(),
             end: l.frames.end.get(),
         });
@@ -1103,31 +1122,40 @@ fn aiff_instrument(sample: &mut Sample, file: &[u8]) {
 #[cfg(feature = "decode-wav")]
 fn decode_wav(file: &[u8]) -> Result<Sample, SkipReason> {
     let mut sample = plain(tutti_wav::decode(file).map_err(|_| SkipReason::Decode)?)?;
-    wav_instrument(&mut sample, file);
+    wav_instrument(&mut sample.stated, file);
     Ok(sample)
 }
 
 #[cfg(feature = "decode-aiff")]
 fn decode_aiff(file: &[u8]) -> Result<Sample, SkipReason> {
     let mut sample = plain(tutti_aiff::decode(file).map_err(|_| SkipReason::Decode)?)?;
-    aiff_instrument(&mut sample, file);
-    sample.wavetable = is_aiff_wavetable(file);
+    aiff_instrument(&mut sample.stated, file);
+    sample.stated.wavetable = is_aiff_wavetable(file);
     Ok(sample)
 }
 
 #[cfg(feature = "decode-flac")]
 fn decode_flac(file: &[u8]) -> Result<Sample, SkipReason> {
     let mut sample = plain(crate::parts::flac(file)?)?;
-    // A faulty metadata block leaves the samples good.
     let blocks = tutti_flac::Decoder::new(tutti_flac::SliceReader::new(file))
-        .and_then(|mut decoder| decoder.application_blocks())
-        .unwrap_or_default();
-    if let Some(wav) = foreign_file(&blocks, *b"riff", b"data", u32::to_le_bytes) {
-        wav_instrument(&mut sample, &wav);
-    } else if let Some(aiff) = foreign_file(&blocks, *b"aiff", b"SSND", u32::to_be_bytes) {
-        aiff_instrument(&mut sample, &aiff);
-    }
+        .and_then(|mut decoder| decoder.application_blocks());
+    flac_instrument(&mut sample.stated, blocks);
     Ok(sample)
+}
+
+/// The root key and the loop of the file that the FLAC file with `blocks` was made from.
+#[cfg(feature = "decode-flac")]
+fn flac_instrument(
+    stated: &mut Stated,
+    blocks: Result<Vec<tutti_flac::ApplicationBlock>, tutti_flac::DecodeError>,
+) {
+    // A faulty metadata block leaves the samples good.
+    let blocks = blocks.unwrap_or_default();
+    if let Some(wav) = foreign_file(&blocks, *b"riff", b"data", u32::to_le_bytes) {
+        wav_instrument(stated, &wav);
+    } else if let Some(aiff) = foreign_file(&blocks, *b"aiff", b"SSND", u32::to_be_bytes) {
+        aiff_instrument(stated, &aiff);
+    }
 }
 
 /// The file a FLAC file was made from, without its samples: what `flac --keep-foreign-metadata`

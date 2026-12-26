@@ -2,14 +2,13 @@
 //! closed form of its samples.
 
 use core::f64::consts::TAU;
-use std::borrow::Cow;
 use std::sync::{Arc, Weak};
 use tutti_sfz::Tuning;
 
 use assert_no_alloc::assert_no_alloc;
 use tutti_buffers::AudioBuf;
 use tutti_dsp_synthesis::{TableSize, Wavetable};
-use tutti_sfz::{Bank, Inputs, SampleSource, Selector, SkipReason, Transport};
+use tutti_sfz::{Bank, Inputs, SampleSource, Selector, SkipReason, SliceReader, Transport};
 use tutti_sfz_file::Text;
 use tutti_units::{Beat, Bpm, SampleRate};
 
@@ -643,10 +642,11 @@ fn a_region_with_no_table_is_left_out() {
 struct Lending(Disk, Weak<Wavetable<f32>>);
 
 impl SampleSource for Lending {
+    type Reader<'a> = SliceReader<'a>;
     type Error = NoSample;
 
-    fn sample(&mut self, path: &Text) -> Result<Cow<'_, [u8]>, NoSample> {
-        self.0.sample(path)
+    fn open(&self, path: &Text) -> Result<SliceReader<'_>, NoSample> {
+        self.0.open(path)
     }
 
     fn wavetable(&mut self, path: &Text, cycle: &[f32]) -> Option<Arc<Wavetable<f32>>> {
@@ -770,10 +770,11 @@ fn a_table_is_read_as_its_quality_says() {
 struct Levelled(Disk);
 
 impl SampleSource for Levelled {
+    type Reader<'a> = SliceReader<'a>;
     type Error = NoSample;
 
-    fn sample(&mut self, path: &Text) -> Result<Cow<'_, [u8]>, NoSample> {
-        self.0.sample(path)
+    fn open(&self, path: &Text) -> Result<SliceReader<'_>, NoSample> {
+        self.0.open(path)
     }
 
     fn wavetable(&mut self, _: &Text, cycle: &[f32]) -> Option<Arc<Wavetable<f32>>> {

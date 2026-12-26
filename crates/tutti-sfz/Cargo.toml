@@ -12,6 +12,17 @@ publish = false
 workspace = true
 
 [features]
+# `std::io`: a [`SampleSource`] may hand over any `Read + Seek`, a file among them, and a sample
+# file can be read a span at a time (`SampleFile`).
+std = [
+    "tutti-audio-file/std",
+    "tutti-wav?/std",
+    "tutti-aiff?/std",
+    "tutti-flac?/std",
+    "tutti-vorbis?/std",
+    "tutti-mp3?/std",
+    "dep:tutti-dsp-paging",
+]
 # The sample formats a bank decodes, none by default.
 decode-wav = ["dep:tutti-wav"]
 decode-aiff = ["dep:tutti-aiff"]
@@ -24,11 +35,13 @@ decode-mp3 = ["dep:tutti-mp3"]
 [dependencies]
 thiserror = { workspace = true }
 tutti-aiff = { workspace = true, optional = true }
+tutti-audio-file = { workspace = true }
 tutti-buffers = { workspace = true }
 tutti-dsp-interpolation = { workspace = true }
 tutti-dsp-noise = { workspace = true }
 tutti-dsp-nonlinear = { workspace = true }
 tutti-dsp-oscillator = { workspace = true }
+tutti-dsp-paging = { workspace = true, optional = true }
 tutti-dsp-quantization = { workspace = true }
 tutti-dsp-sample = { workspace = true }
 tutti-dsp-section = { workspace = true }
@@ -46,6 +59,9 @@ tutti-wav = { workspace = true, optional = true }
 [dev-dependencies]
 assert_no_alloc = { workspace = true }
 tutti-aiff = { workspace = true }
+tutti-dsp-paging = { workspace = true }
+# The encoder of the MP3 test files.
+tutti-mp3 = { workspace = true, features = ["std"] }
 # The encoder, which needs `std`.
 tutti-flac = { workspace = true, features = ["std"] }
 tutti-sfz-testing = { workspace = true }

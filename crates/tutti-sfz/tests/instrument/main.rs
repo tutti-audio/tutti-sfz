@@ -6,6 +6,8 @@ mod banks;
 mod controllers;
 mod decode;
 mod effects;
+#[cfg(feature = "std")]
+mod file;
 mod filter;
 mod flac;
 mod generators;
@@ -16,7 +18,6 @@ mod playback;
 mod polyphony;
 mod select;
 
-use std::borrow::Cow;
 use std::sync::Arc;
 
 use assert_no_alloc::{AllocDisabler, assert_no_alloc};
@@ -24,11 +25,11 @@ use tutti_dsp_synthesis::{TableSize, Wavetable};
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::{MidiChannel, U7};
-use tutti_sfz::Tuning;
 use tutti_sfz::{
     Bank, ChannelInputs, Inputs, Note, NoteRecord, Orders, SampleSource, Selector, SincTables,
     Strike, Transport, Voice, VoiceOutputs, VoiceSettings, World,
 };
+use tutti_sfz::{SliceReader, Tuning};
 use tutti_sfz_file::{Limits, NoIncludes, RegionIndex, Sfz, SourceNumber, Text};
 use tutti_units::{Bipolar, Normalized, SampleRate, Seconds};
 
@@ -50,13 +51,14 @@ struct Disk(Vec<(String, Vec<u8>)>);
 struct NoSample;
 
 impl SampleSource for Disk {
+    type Reader<'a> = SliceReader<'a>;
     type Error = NoSample;
 
-    fn sample(&mut self, path: &Text) -> Result<Cow<'_, [u8]>, NoSample> {
+    fn open(&self, path: &Text) -> Result<SliceReader<'_>, NoSample> {
         self.0
             .iter()
             .find(|(name, _)| name.as_bytes() == path.as_bytes())
-            .map(|(_, file)| Cow::Borrowed(file.as_slice()))
+            .map(|(_, file)| SliceReader::new(file))
             .ok_or(NoSample)
     }
 

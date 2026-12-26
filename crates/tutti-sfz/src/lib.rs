@@ -4,8 +4,15 @@
 //! file at a time, for a host that shows progress or gives up midway. A [`Selector`] takes the
 //! note and controller messages and says, through [`Orders`], which regions start, which are
 //! released and which are turned off. A [`Voice`] renders one region that was started. The crate
-//! does no input or output, starts no thread, and is `no_std` with `alloc`; a selection and a
-//! render allocate nothing.
+//! reads the files its [`SampleSource`] opens and does no other input or output, starts no
+//! thread, and is `no_std` with `alloc`; a selection and a render allocate nothing.
+//!
+//! # Sample files
+//!
+//! Each `decode-*` feature adds a format. A [`SampleSource`] opens a file as a reader of
+//! [`io`]: with the `std` feature any `Read + Seek` of `std::io`, a file among them, and without
+//! it a [`SliceReader`] of bytes in memory. With `std` a sample file can also be read a span at a
+//! time, as `SampleFile`, in the format a bank keeps it in.
 //!
 //! # The specification
 //!
@@ -248,6 +255,17 @@ mod amplitude;
 mod bank;
 mod curve;
 mod effect;
+#[cfg(all(
+    feature = "std",
+    any(
+        feature = "decode-wav",
+        feature = "decode-aiff",
+        feature = "decode-flac",
+        feature = "decode-vorbis",
+        feature = "decode-mp3"
+    )
+))]
+mod file;
 mod filter;
 mod inputs;
 mod modulation;
@@ -268,11 +286,23 @@ mod voice;
 pub use bank::{
     Bank, BankError, BankLoader, InitialController, Origin, SampleSource, SkipReason, Skipped,
 };
+#[cfg(all(
+    feature = "std",
+    any(
+        feature = "decode-wav",
+        feature = "decode-aiff",
+        feature = "decode-flac",
+        feature = "decode-vorbis",
+        feature = "decode-mp3"
+    )
+))]
+pub use file::{SampleFile, SampleFileError};
 pub use filter::MAX_BANDS;
 pub use inputs::{ChannelInputs, InstrumentState, Transport, World};
 pub use modulation::{MAX_FLEX_ENVELOPES, MAX_FLEX_POINTS, MAX_LFOS};
 pub use polyphony::SoundingVoice;
 pub use select::{ControllerError, Draws, Note, NoteRecord, Orders, Selector, Strike};
 pub use sinc::SincTables;
+pub use tutti_audio_file::{SliceReader, io};
 pub use tutti_dsp_sample::BandLimitError;
 pub use voice::{Inputs, Tuning, Voice, VoiceOutputs, VoiceSettings};

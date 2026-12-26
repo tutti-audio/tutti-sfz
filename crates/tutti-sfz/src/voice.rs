@@ -1672,7 +1672,7 @@ fn layout(
             .loop_mode
             .unwrap_or(if bank.is_one_shot(strike.region) {
                 LoopMode::OneShot
-            } else if sample.looped.is_some() {
+            } else if sample.stated.looped.is_some() {
                 LoopMode::Continuous
             } else {
                 LoopMode::NoLoop
@@ -1686,7 +1686,7 @@ fn layout(
         }
     } else if matches!(mode, LoopMode::Continuous | LoopMode::Sustain) {
         // `loop_end_offset` moves the file's points, not the text's (`opcodes/loop_end_offset`).
-        let file = sample.looped.map(|l| {
+        let file = sample.stated.looped.map(|l| {
             let end = l.end as i64 + i64::from(playback.loop_end_offset);
             (l.start as i64, end)
         });

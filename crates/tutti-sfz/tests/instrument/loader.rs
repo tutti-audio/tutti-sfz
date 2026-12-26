@@ -1,10 +1,10 @@
 //! A bank loaded a file at a time is the bank loaded in one call, and a step reads one file.
 
-use std::borrow::Cow;
+use std::cell::RefCell;
 use std::sync::Arc;
 
 use tutti_dsp_synthesis::Wavetable;
-use tutti_sfz::{Bank, BankLoader, SampleSource, SkipReason};
+use tutti_sfz::{Bank, BankLoader, SampleSource, SkipReason, SliceReader};
 use tutti_sfz_file::{RegionIndex, Text};
 
 use crate::{Disk, NoSample, Rig, parse, ramp, wav};
@@ -31,21 +31,25 @@ enum Asked {
 #[derive(Debug, Default)]
 struct Watched {
     disk: Disk,
-    asked: Vec<Asked>,
+    asked: RefCell<Vec<Asked>>,
 }
 
 impl SampleSource for Watched {
+    type Reader<'a>
+        = SliceReader<'a>
+    where
+        Self: 'a;
     type Error = NoSample;
 
-    fn sample(&mut self, path: &Text) -> Result<Cow<'_, [u8]>, NoSample> {
+    fn open(&self, path: &Text) -> Result<SliceReader<'_>, NoSample> {
         let name = String::from_utf8_lossy(path.as_bytes()).into_owned();
-        self.asked.push(Asked::Sample(name));
-        self.disk.sample(path)
+        self.asked.borrow_mut().push(Asked::Sample(name));
+        self.disk.open(path)
     }
 
     fn wavetable(&mut self, path: &Text, cycle: &[f32]) -> Option<Arc<Wavetable<f32>>> {
         let name = String::from_utf8_lossy(path.as_bytes()).into_owned();
-        self.asked.push(Asked::Wavetable(name));
+        self.asked.get_mut().push(Asked::Wavetable(name));
         self.disk.wavetable(path, cycle)
     }
 }
@@ -63,13 +67,14 @@ fn disk() -> Disk {
 fn watched() -> Watched {
     Watched {
         disk: disk(),
-        asked: Vec::new(),
+        asked: RefCell::new(Vec::new()),
     }
 }
 
 fn samples_asked(source: &Watched) -> usize {
     source
         .asked
+        .borrow()
         .iter()
         .filter(|asked| matches!(asked, Asked::Sample(_)))
         .count()
@@ -148,9 +153,13 @@ fn each_step_asks_for_one_file() {
     struct Counted<'a>(&'a std::cell::Cell<usize>);
 
     impl SampleSource for Counted<'_> {
+        type Reader<'f>
+            = SliceReader<'f>
+        where
+            Self: 'f;
         type Error = NoSample;
 
-        fn sample(&mut self, _: &Text) -> Result<Cow<'_, [u8]>, NoSample> {
+        fn open(&self, _: &Text) -> Result<SliceReader<'_>, NoSample> {
             self.0.set(self.0.get() + 1);
             Err(NoSample)
         }
@@ -196,10 +205,14 @@ fn a_loader_dropped_midway_has_read_only_what_it_stepped() {
     struct Lent<'a>(&'a mut Watched);
 
     impl SampleSource for Lent<'_> {
+        type Reader<'f>
+            = SliceReader<'f>
+        where
+            Self: 'f;
         type Error = NoSample;
 
-        fn sample(&mut self, path: &Text) -> Result<Cow<'_, [u8]>, NoSample> {
-            self.0.sample(path)
+        fn open(&self, path: &Text) -> Result<SliceReader<'_>, NoSample> {
+            self.0.open(path)
         }
     }
 
@@ -225,5 +238,5 @@ fn a_step_asks_for_one_table() {
         steps += 1;
     }
     assert_eq!(steps, 6, "three files, then three tables");
-    assert_eq!(loader.into_parts().2.asked.len(), 6);
+    assert_eq!(loader.into_parts().2.asked.borrow().len(), 6);
 }
