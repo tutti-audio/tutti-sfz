@@ -1,29 +1,10 @@
 //! [`Frames`]: what a bank keeps of a decoded file, all of it or the spans that stay in memory.
 
-use alloc::vec;
 use alloc::vec::Vec;
 
-#[cfg(all(
-    feature = "std",
-    any(
-        feature = "decode-wav",
-        feature = "decode-aiff",
-        feature = "decode-flac",
-        feature = "decode-vorbis",
-        feature = "decode-mp3"
-    )
-))]
+#[cfg(feature = "std")]
 use core::ops::Range;
-#[cfg(all(
-    feature = "std",
-    any(
-        feature = "decode-wav",
-        feature = "decode-aiff",
-        feature = "decode-flac",
-        feature = "decode-vorbis",
-        feature = "decode-mp3"
-    )
-))]
+#[cfg(feature = "std")]
 use tutti_buffers::SampleFormat;
 use tutti_buffers::{ChannelCount, I24, Planes, PlanesBuf, Sample};
 use tutti_dsp_sample::FrameAccess;
@@ -50,23 +31,9 @@ pub(crate) struct Stored<S: Sample> {
 impl<S: Sample> Stored<S> {
     /// All of a file.
     pub(crate) fn whole(planes: PlanesBuf<S>) -> Self {
-        Self {
-            length: planes.frames().get(),
-            channels: planes.channels(),
-            spans: vec![Span { start: 0, planes }],
-        }
+        Self::resident(planes.frames().get(), planes.channels(), [(0, planes)])
     }
 
-    #[cfg(all(
-        feature = "std",
-        any(
-            feature = "decode-wav",
-            feature = "decode-aiff",
-            feature = "decode-flac",
-            feature = "decode-vorbis",
-            feature = "decode-mp3"
-        )
-    ))]
     /// The spans of a file of `length` frames, each with where it starts, in order and apart.
     pub(crate) fn resident(
         length: usize,
@@ -101,16 +68,7 @@ impl<S: Sample> Stored<S> {
         (at < span.planes.frames().get()).then_some((span, at))
     }
 
-    #[cfg(all(
-        feature = "std",
-        any(
-            feature = "decode-wav",
-            feature = "decode-aiff",
-            feature = "decode-flac",
-            feature = "decode-vorbis",
-            feature = "decode-mp3"
-        )
-    ))]
+    #[cfg(feature = "std")]
     fn ranges(&self) -> impl Iterator<Item = Range<Samples>> {
         self.spans.iter().map(|span| {
             let end = span.start + span.planes.frames().get();
@@ -197,16 +155,7 @@ impl Frames {
         each!(self, s => s.channels)
     }
 
-    #[cfg(all(
-        feature = "std",
-        any(
-            feature = "decode-wav",
-            feature = "decode-aiff",
-            feature = "decode-flac",
-            feature = "decode-vorbis",
-            feature = "decode-mp3"
-        )
-    ))]
+    #[cfg(feature = "std")]
     pub(crate) fn format(&self) -> SampleFormat {
         match self {
             Self::I16(_) => SampleFormat::I16,
@@ -226,16 +175,7 @@ impl Frames {
         each!(self, s => s.first_channel())
     }
 
-    #[cfg(all(
-        feature = "std",
-        any(
-            feature = "decode-wav",
-            feature = "decode-aiff",
-            feature = "decode-flac",
-            feature = "decode-vorbis",
-            feature = "decode-mp3"
-        )
-    ))]
+    #[cfg(feature = "std")]
     /// The frames in memory, in order.
     pub(crate) fn spans(&self) -> Vec<Range<Samples>> {
         each!(self, s => s.ranges().collect())

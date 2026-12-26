@@ -16,7 +16,7 @@
 //!
 //! # Streaming
 //!
-//! A load made `streamed` (`BankLoader::streamed`, with `std` and a `decode-*` feature) keeps of
+//! A load made `streamed` (`BankLoader::streamed`, with `std`) keeps of
 //! each sample the frames a note can need within [`StreamSettings::lead`] of its start, over
 //! every region that plays it: from every frame it can start at, at the highest pitch the text
 //! can raise it to, up to two octaves; a loop no longer than a page; and after the end of a loop
@@ -277,17 +277,20 @@ mod amplitude;
 mod bank;
 mod curve;
 mod effect;
-#[cfg(all(
-    feature = "std",
-    any(
+#[cfg(feature = "std")]
+#[cfg_attr(
+    not(any(
         feature = "decode-wav",
         feature = "decode-aiff",
         feature = "decode-flac",
         feature = "decode-vorbis",
         feature = "decode-mp3"
-    )
-))]
+    )),
+    path = "file_refused.rs"
+)]
 mod file;
+#[cfg(feature = "std")]
+mod file_error;
 mod filter;
 mod frames;
 mod inputs;
@@ -302,16 +305,7 @@ mod moves;
 mod parts;
 mod polyphony;
 mod random;
-#[cfg(all(
-    feature = "std",
-    any(
-        feature = "decode-wav",
-        feature = "decode-aiff",
-        feature = "decode-flac",
-        feature = "decode-vorbis",
-        feature = "decode-mp3"
-    )
-))]
+#[cfg(feature = "std")]
 mod resident;
 mod select;
 mod sinc;
@@ -322,28 +316,12 @@ mod voice;
 pub use bank::{
     Bank, BankError, BankLoader, InitialController, Origin, SampleSource, SkipReason, Skipped,
 };
-#[cfg(all(
-    feature = "std",
-    any(
-        feature = "decode-wav",
-        feature = "decode-aiff",
-        feature = "decode-flac",
-        feature = "decode-vorbis",
-        feature = "decode-mp3"
-    )
-))]
+#[cfg(feature = "std")]
 pub use bank::{OpenSampleError, ReadSeek, Whole, WholeReason};
-#[cfg(all(
-    feature = "std",
-    any(
-        feature = "decode-wav",
-        feature = "decode-aiff",
-        feature = "decode-flac",
-        feature = "decode-vorbis",
-        feature = "decode-mp3"
-    )
-))]
-pub use file::{SampleFile, SampleFileError};
+#[cfg(feature = "std")]
+pub use file::SampleFile;
+#[cfg(feature = "std")]
+pub use file_error::SampleFileError;
 pub use filter::MAX_BANDS;
 pub use inputs::{ChannelInputs, InstrumentState, Transport, World};
 pub use modulation::{MAX_FLEX_ENVELOPES, MAX_FLEX_POINTS, MAX_LFOS};

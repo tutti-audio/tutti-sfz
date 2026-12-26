@@ -12,33 +12,11 @@ use tutti_units::{Frame, SampleRate, Samples};
 
 use crate::SkipReason;
 use crate::bank::Stated;
+use crate::file_error::{SampleFileError, failed};
 use crate::frames::{Frames, Stored};
 
 /// The frames to decode at a time.
 const BLOCK: usize = 4096;
-
-/// Why a [`SampleFile`] could not be opened or read.
-#[derive(Debug, thiserror::Error)]
-#[non_exhaustive]
-pub enum SampleFileError {
-    /// The file is one no bank plays.
-    #[error("the file cannot be played: {0:?}")]
-    Refused(SkipReason),
-    /// The file is read whole or not at all: it has several parts, or states no length that its
-    /// bytes bear out.
-    #[error("the file cannot be read a span at a time")]
-    Whole,
-    /// The file ends before the last frame it states.
-    #[error("the file ends before its last frame")]
-    Ended,
-    /// Reading or decoding the file failed.
-    #[error("reading or decoding the file failed")]
-    Read(#[source] Box<dyn core::error::Error + Send + Sync>),
-}
-
-fn failed(error: impl core::error::Error + Send + Sync + 'static) -> SampleFileError {
-    SampleFileError::Read(Box::new(error))
-}
 
 /// The decoder of a file.
 enum Codec<R: Read + Seek> {

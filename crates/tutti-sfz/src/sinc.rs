@@ -19,16 +19,7 @@ const CROSSINGS: [f64; 8] = [4.0, 6.0, 8.0, 12.0, 18.0, 24.0, 30.0, 36.0];
 /// The read rate up to which a sinc's cutoff follows the rate: two octaves up.
 const MAX_RATE: f64 = 4.0;
 
-#[cfg(all(
-    feature = "std",
-    any(
-        feature = "decode-wav",
-        feature = "decode-aiff",
-        feature = "decode-flac",
-        feature = "decode-vorbis",
-        feature = "decode-mp3"
-    )
-))]
+#[cfg(feature = "std")]
 /// The frames a read of `quality` reaches past the one it is at, either way, at any rate.
 pub(crate) fn reach(quality: Option<u8>) -> usize {
     match quality {

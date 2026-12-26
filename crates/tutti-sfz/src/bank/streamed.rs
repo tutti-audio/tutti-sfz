@@ -14,7 +14,8 @@ use tutti_sfz_file::{Region, SampleRef, Sfz, Text};
 use tutti_units::{SampleRate, Samples};
 
 use super::{Bank, BankLoader, Loading, Sample, SampleSource, SkipReason};
-use crate::file::{SampleFile, SampleFileError};
+use crate::file::SampleFile;
+use crate::file_error::SampleFileError;
 use crate::resident;
 use crate::stream::StreamSettings;
 

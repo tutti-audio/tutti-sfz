@@ -1796,16 +1796,7 @@ pub(crate) fn keycenter(region: &Region, root: Option<u8>) -> u8 {
     }
 }
 
-#[cfg(all(
-    feature = "std",
-    any(
-        feature = "decode-wav",
-        feature = "decode-aiff",
-        feature = "decode-flac",
-        feature = "decode-vorbis",
-        feature = "decode-mp3"
-    )
-))]
+#[cfg(feature = "std")]
 /// The percentage `field` scales an LFO's depth by, or adds to that scale.
 pub(crate) fn lfo_depth(field: LfoField) -> Option<f64> {
     match field {

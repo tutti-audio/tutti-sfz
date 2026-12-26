@@ -22,28 +22,10 @@ use crate::frames::{Frames, Stored};
 use crate::modulation;
 use crate::voice;
 
-#[cfg(all(
-    feature = "std",
-    any(
-        feature = "decode-wav",
-        feature = "decode-aiff",
-        feature = "decode-flac",
-        feature = "decode-vorbis",
-        feature = "decode-mp3"
-    )
-))]
+#[cfg(feature = "std")]
 mod streamed;
 
-#[cfg(all(
-    feature = "std",
-    any(
-        feature = "decode-wav",
-        feature = "decode-aiff",
-        feature = "decode-flac",
-        feature = "decode-vorbis",
-        feature = "decode-mp3"
-    )
-))]
+#[cfg(feature = "std")]
 pub use streamed::{OpenSampleError, ReadSeek, Whole, WholeReason};
 
 /// Where a bank has its sample files from. The caller owns every file and search path.
@@ -202,16 +184,7 @@ pub(crate) struct Sample {
     pub(crate) frames: Frames,
     pub(crate) sample_rate: SampleRate,
     pub(crate) stated: Stated,
-    #[cfg(all(
-        feature = "std",
-        any(
-            feature = "decode-wav",
-            feature = "decode-aiff",
-            feature = "decode-flac",
-            feature = "decode-vorbis",
-            feature = "decode-mp3"
-        )
-    ))]
+    #[cfg(feature = "std")]
     paged: Option<streamed::Paged>,
 }
 
@@ -261,27 +234,9 @@ pub struct Bank {
     pub(crate) by_controller: Vec<u32>,
     /// The keys that are key switches.
     pub(crate) switch_keys: [bool; 128],
-    #[cfg(all(
-        feature = "std",
-        any(
-            feature = "decode-wav",
-            feature = "decode-aiff",
-            feature = "decode-flac",
-            feature = "decode-vorbis",
-            feature = "decode-mp3"
-        )
-    ))]
+    #[cfg(feature = "std")]
     stream: Option<streamed::Stream>,
-    #[cfg(all(
-        feature = "std",
-        any(
-            feature = "decode-wav",
-            feature = "decode-aiff",
-            feature = "decode-flac",
-            feature = "decode-vorbis",
-            feature = "decode-mp3"
-        )
-    ))]
+    #[cfg(feature = "std")]
     whole: Vec<streamed::Whole>,
 }
 
@@ -483,27 +438,9 @@ struct Loading {
     /// What each region reads, for the regions done so far.
     sounds: Vec<Sound>,
     skipped: Vec<Skipped>,
-    #[cfg(all(
-        feature = "std",
-        any(
-            feature = "decode-wav",
-            feature = "decode-aiff",
-            feature = "decode-flac",
-            feature = "decode-vorbis",
-            feature = "decode-mp3"
-        )
-    ))]
+    #[cfg(feature = "std")]
     streaming: Option<streamed::StreamLoad>,
-    #[cfg(all(
-        feature = "std",
-        any(
-            feature = "decode-wav",
-            feature = "decode-aiff",
-            feature = "decode-flac",
-            feature = "decode-vorbis",
-            feature = "decode-mp3"
-        )
-    ))]
+    #[cfg(feature = "std")]
     whole: Vec<streamed::Whole>,
 }
 
@@ -572,16 +509,7 @@ impl Loading {
     ) -> Result<usize, SkipReason> {
         // Only a streamed load reads the regions of the file here.
         let _ = sfz;
-        #[cfg(all(
-            feature = "std",
-            any(
-                feature = "decode-wav",
-                feature = "decode-aiff",
-                feature = "decode-flac",
-                feature = "decode-vorbis",
-                feature = "decode-mp3"
-            )
-        ))]
+        #[cfg(feature = "std")]
         if let Some(streaming) = &self.streaming {
             let (sample, reason) = streaming.sample(sfz, samples, path)?;
             self.decoded.push(sample);
@@ -618,16 +546,7 @@ impl Loading {
                         .embedded(name.as_bytes())
                         .ok_or(SkipReason::Missing)
                         .and_then(|bytes| keep(&mut self.decoded, bytes));
-                    #[cfg(all(
-                        feature = "std",
-                        any(
-                            feature = "decode-wav",
-                            feature = "decode-aiff",
-                            feature = "decode-flac",
-                            feature = "decode-vorbis",
-                            feature = "decode-mp3"
-                        )
-                    ))]
+                    #[cfg(feature = "std")]
                     if had.is_ok() && self.streaming.is_some() {
                         self.whole.push(streamed::Whole {
                             path: name.clone(),
@@ -745,27 +664,9 @@ impl Loading {
             curves,
             sounds,
             samples: self.decoded,
-            #[cfg(all(
-                feature = "std",
-                any(
-                    feature = "decode-wav",
-                    feature = "decode-aiff",
-                    feature = "decode-flac",
-                    feature = "decode-vorbis",
-                    feature = "decode-mp3"
-                )
-            ))]
+            #[cfg(feature = "std")]
             stream: self.streaming.map(|streaming| streaming.stream),
-            #[cfg(all(
-                feature = "std",
-                any(
-                    feature = "decode-wav",
-                    feature = "decode-aiff",
-                    feature = "decode-flac",
-                    feature = "decode-vorbis",
-                    feature = "decode-mp3"
-                )
-            ))]
+            #[cfg(feature = "std")]
             whole: self.whole,
             tables: self.tables,
             skipped: self.skipped,
@@ -1112,6 +1013,21 @@ fn decode_ogg(file: &[u8]) -> Result<Sample, SkipReason> {
     }
 }
 
+/// Why a whole load refuses a file that starts with `start`, with no `decode-*` feature on.
+#[cfg(all(
+    feature = "std",
+    not(any(
+        feature = "decode-wav",
+        feature = "decode-aiff",
+        feature = "decode-flac",
+        feature = "decode-vorbis",
+        feature = "decode-mp3"
+    ))
+))]
+pub(crate) fn refusal(start: &[u8]) -> SkipReason {
+    decode(start).err().unwrap_or(SkipReason::CodecDisabled)
+}
+
 /// A decoded file with no root key or loop of its own.
 fn plain(audio: AnyAudioBuf) -> Result<Sample, SkipReason> {
     let (frames, rate) = match audio {
@@ -1156,16 +1072,7 @@ fn plain(audio: AnyAudioBuf) -> Result<Sample, SkipReason> {
         frames,
         sample_rate: rate,
         stated: Stated::default(),
-        #[cfg(all(
-            feature = "std",
-            any(
-                feature = "decode-wav",
-                feature = "decode-aiff",
-                feature = "decode-flac",
-                feature = "decode-vorbis",
-                feature = "decode-mp3"
-            )
-        ))]
+        #[cfg(feature = "std")]
         paged: None,
     })
 }
