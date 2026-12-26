@@ -28,7 +28,17 @@ mod streamed;
 #[cfg(feature = "std")]
 pub use streamed::{OpenSampleError, ReadSeek, Whole, WholeReason};
 
-/// Where a bank has its sample files from. The caller owns every file and search path.
+/// Where a bank gets its sound files. You implement it over a folder, an archive or memory.
+///
+/// The crate opens nothing itself. See [`Bank`] for an example.
+///
+/// # Recordings of several parts
+///
+/// A file can have several parts: Ogg streams one after another (RFC 3533 §4, Vorbis I §A.1.1),
+/// MP3 files joined end to end, or a FLAC stream whose format changes (RFC 9639, appendix C.8).
+/// The specification does not say what `sample` then names. Here it is every part in order, so no
+/// audio is lost. A later part at another sample rate or channel count skips the region
+/// ([`SkipReason::PartFormat`]). FLAC parts of several bit depths are read at the widest.
 pub trait SampleSource {
     /// An open sample file. Without the `std` feature of `tutti-audio-file` the one reader there
     /// is is [`SliceReader`](crate::SliceReader), of bytes in memory.
@@ -47,18 +57,69 @@ pub trait SampleSource {
     /// The file cannot be had.
     fn open(&self, path: &Text) -> Result<Self::Reader<'_>, Self::Error>;
 
-    /// The table that a region plays in place of the file at `path`, or of the `<sample>` of
-    /// that name, where it reads the file as a wave: with `oscillator=on`, or with `oscillator`
-    /// unset where the file carries a wavetable editor's chunk. `cycle` is the whole of the
-    /// file's first channel, one cycle of the wave (as sfizz, also where the chunk states a
-    /// shorter cycle); a voice reads the table's first waveform. It is asked once for each file.
+    /// Returns a wave table to play in place of the file at `path`, read as one cycle of a wave.
     ///
-    /// A table takes a power of two samples, band-limited at each octave: the caller resamples
-    /// the cycle to one and, with `std`, builds it with `Wavetable::new` of `tutti-dsp-synthesis`
-    /// (its `fft` feature), or takes levels made ahead with `Wavetable::from_levels`.
+    /// It is asked for a region with `oscillator=on`, and for one with `oscillator` unset whose
+    /// file has a wavetable editor's mark. It is asked once for each file, or `<sample>`. `cycle`
+    /// is all of the file's first channel, taken as one cycle (as in sfizz, also where the mark
+    /// states a shorter one). A voice reads the table's first waveform.
     ///
-    /// `None`, which is what it answers unless written, leaves the region out
-    /// ([`SkipReason::Wavetable`]).
+    /// A table has a power of two samples, with the highest harmonics removed octave by octave so
+    /// that they do not alias. Resample the cycle to such a length. Then build the table with
+    /// `Wavetable::new` of `tutti-dsp-synthesis` (its `fft` feature, which needs `std`), or pass
+    /// levels made ahead to `Wavetable::from_levels`.
+    ///
+    /// The default returns `None`, which leaves the region out ([`SkipReason::Wavetable`]).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # #[cfg(feature = "decode-wav")]
+    /// # mod example {
+    /// use std::io::Cursor;
+    /// use std::sync::Arc;
+    /// use tutti_buffers::AudioBuf;
+    /// use tutti_dsp_synthesis::{TableSize, Wavetable};
+    /// use tutti_sfz::{Bank, SampleSource};
+    /// use tutti_sfz_file::{Limits, NoIncludes, Text};
+    /// use tutti_units::SampleRate;
+    ///
+    /// struct Files(Vec<u8>);
+    ///
+    /// fn wav(frames: usize) -> Vec<u8> {
+    ///     let samples = vec![1000_i16; frames];
+    ///     tutti_wav::encode(&AudioBuf::from_mono(SampleRate::HZ_48000, &samples)).unwrap()
+    /// }
+    ///
+    /// impl SampleSource for Files {
+    ///     type Reader<'a> = Cursor<Vec<u8>>;
+    ///     type Error = std::fmt::Error;
+    ///
+    ///     fn open(&self, _: &Text) -> Result<Cursor<Vec<u8>>, Self::Error> {
+    ///         Ok(Cursor::new(self.0.clone()))
+    ///     }
+    ///
+    ///     fn wavetable(&mut self, _: &Text, cycle: &[f32]) -> Option<Arc<Wavetable<f32>>> {
+    ///         let size = TableSize::new(cycle.len())?;
+    ///         // A table has five levels, one for each octave. A real one removes from each
+    ///         // level the harmonics that would alias there; this cycle has none.
+    ///         Wavetable::from_levels(size, cycle.repeat(5)).ok().map(Arc::new)
+    ///     }
+    /// }
+    /// # pub fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// let text = b"<region> sample=C4.wav oscillator=on";
+    /// let sfz = tutti_sfz_file::parse(text, &mut NoIncludes, &Limits::default())?;
+    /// let mut source = Files(wav(64)); // one cycle of 64 samples
+    /// let bank = Bank::new(&sfz, &mut source)?;
+    /// assert!(bank.skipped().is_empty());
+    /// # Ok(())
+    /// # }
+    /// # }
+    /// # fn main() {
+    /// #     #[cfg(feature = "decode-wav")]
+    /// #     example::main().unwrap();
+    /// # }
+    /// ```
     fn wavetable(&mut self, path: &Text, cycle: &[f32]) -> Option<Arc<Wavetable<f32>>> {
         let _ = (path, cycle);
         None
@@ -69,8 +130,7 @@ pub trait SampleSource {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum SkipReason {
-    /// The region names no sample, or the [`SampleSource`] had no file, or it could not be
-    /// read.
+    /// The region names no file, or your [`SampleSource`] had none, or it could not be read.
     Missing,
     /// The file could not be decoded.
     Decode,
@@ -91,7 +151,7 @@ pub enum SkipReason {
     Wavetable,
 }
 
-/// A region that cannot sound.
+/// A region that cannot sound. See [`Bank`] for an example.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Skipped {
@@ -101,7 +161,7 @@ pub struct Skipped {
     pub reason: SkipReason,
 }
 
-/// Why a bank was refused.
+/// Why a bank could not be made.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum BankError {
@@ -137,18 +197,21 @@ impl BankId {
     }
 }
 
-/// Where a controller's value before any message comes from.
+/// Where a controller's starting position comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Origin {
     /// `set_ccN`.
     SetCc,
     /// `set_hdccN`.
     SetHdcc,
-    /// Not stated: volume 100, pan 64, expression 127 (as sfizz).
+    /// The text says nothing, so a default applies: volume 100, pan 64 and expression 127 of
+    /// 127, as in sfizz.
     Default,
 }
 
-/// What a controller reads before any message.
+/// Where a controller stands before you touch it.
+///
+/// See [`Bank::initial_controllers`] for an example.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub struct InitialController {
@@ -205,12 +268,72 @@ pub(crate) enum Sound {
     Nothing,
 }
 
-/// An instrument ready to sound: its regions, curves and decoded samples.
+/// An instrument ready to play: its regions, curves and decoded recordings.
 ///
-/// A [`Selector`](crate::Selector) is made for one bank and a [`Voice`](crate::Voice) sounds one.
-/// Given another, each refuses the call and counts it, so a caller that swaps banks keeps the old
-/// one for its voices until they end, or lets them end at once. Each bank is told apart from
-/// every other; a clone is the same bank.
+/// Make one from a parsed instrument, then give it to a [`Selector`](crate::Selector), which
+/// decides what each key plays, and to each [`Voice`](crate::Voice), which plays it. Both are made
+/// for one bank and refuse another, counting the call. So if you swap banks, keep the old one until
+/// its voices end.
+///
+/// Each bank is told apart from every other. A clone is the same bank.
+///
+/// # Examples
+///
+/// Two recordings, one of them missing:
+///
+/// ```
+/// # #[cfg(feature = "decode-wav")]
+/// # mod example {
+/// use std::io::Cursor;
+/// use tutti_buffers::AudioBuf;
+/// use tutti_sfz::{Bank, SampleSource, SkipReason};
+/// use tutti_sfz_file::{Limits, NoIncludes, Text};
+/// use tutti_units::SampleRate;
+///
+/// // A source with one recording, `C4.wav`, made in memory. Yours opens a file.
+/// #[derive(Clone)]
+/// struct Files(Vec<u8>);
+///
+/// impl SampleSource for Files {
+///     type Reader<'a> = Cursor<Vec<u8>>;
+///     type Error = std::fmt::Error;
+///
+///     fn open(&self, path: &Text) -> Result<Cursor<Vec<u8>>, Self::Error> {
+///         if path.as_bytes() == b"C4.wav" {
+///             Ok(Cursor::new(self.0.clone()))
+///         } else {
+///             Err(std::fmt::Error)
+///         }
+///     }
+/// }
+///
+/// // A mono 16-bit WAV file of `frames` frames at 48 kHz.
+/// fn wav(frames: usize) -> Vec<u8> {
+///     let samples = vec![1000_i16; frames];
+///     tutti_wav::encode(&AudioBuf::from_mono(SampleRate::HZ_48000, &samples)).unwrap()
+/// }
+/// # pub fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// let text = b"<group> ampeg_release=0.3
+/// <region> sample=C4.wav key=c4
+/// <region> sample=D4.wav key=d4";
+/// let sfz = tutti_sfz_file::parse(text, &mut NoIncludes, &Limits::default())?;
+/// let bank = Bank::new(&sfz, &mut Files(wav(480)))?;
+///
+/// assert_eq!(bank.len(), 2);
+/// // 480 frames of 2 bytes are in memory.
+/// assert_eq!(bank.resident_bytes(), 960);
+/// // There is no `D4.wav`, so the second region will not sound.
+/// let [skipped] = bank.skipped() else { panic!("one region") };
+/// assert_eq!(usize::from(skipped.region), 1);
+/// assert_eq!(skipped.reason, SkipReason::Missing);
+/// # Ok(())
+/// # }
+/// # }
+/// # fn main() {
+/// #     #[cfg(feature = "decode-wav")]
+/// #     example::main().unwrap();
+/// # }
+/// ```
 #[derive(Debug, Clone)]
 pub struct Bank {
     id: BankId,
@@ -241,46 +364,76 @@ pub struct Bank {
 }
 
 impl Bank {
-    /// Loads the bank of `sfz`, with each sample file it names asked of `samples` once and
-    /// decoded once.
+    /// Loads the bank of `sfz`, reading and decoding each sound file once.
     ///
-    /// A region with no file that can be had and decoded is listed in
-    /// [`skipped`](Self::skipped) and takes no part: no message starts it. The rest of the
-    /// instrument loads.
+    /// A region whose file cannot be read or decoded is listed in [`skipped`](Self::skipped), and
+    /// no note starts it. The rest of the instrument loads.
     ///
-    /// This does the whole load in one call. To show progress, or to give up midway, use a
-    /// [`BankLoader`], which makes the same bank a file at a time.
+    /// This is the whole load in one call. To show progress or to give up midway, use a
+    /// [`BankLoader`], which makes the same bank one file at a time. See [`Bank`] for an example.
     ///
     /// # Errors
     ///
-    /// [`BankError::TooManyRegions`] past `u32::MAX` regions, and [`BankError::TooManyBanks`]
-    /// once a program has made as many banks as a `usize` counts.
+    /// - Returns [`BankError::TooManyRegions`] past `u32::MAX` regions.
+    /// - Returns [`BankError::TooManyBanks`] once the program has made as many banks as a `usize`
+    ///   counts.
     pub fn new<S: SampleSource>(sfz: &Sfz, samples: &mut S) -> Result<Self, BankError> {
         let mut loading = Loading::default();
         while loading.step(sfz, samples)?.is_continue() {}
         loading.finish(sfz)
     }
 
-    /// The number of regions.
+    /// Returns the number of regions.
     pub fn len(&self) -> usize {
         self.regions.len()
     }
 
-    /// Whether there is no region.
+    /// Returns `true` if there is no region.
     pub fn is_empty(&self) -> bool {
         self.regions.is_empty()
     }
 
-    /// The region numbered `index`, `None` where there is none: the index is of another
-    /// instrument with more regions.
+    /// Returns the region numbered `index`.
+    ///
+    /// Returns `None` for an index past the last, which comes from another instrument.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_sfz::{SampleSource, SliceReader};
+    /// # use tutti_sfz_file::Text;
+    /// #
+    /// # // The instruments here play tones the crate makes, so there is no file to open.
+    /// # struct NoFiles;
+    /// #
+    /// # impl SampleSource for NoFiles {
+    /// #     type Reader<'a> = SliceReader<'a>;
+    /// #     type Error = std::fmt::Error;
+    /// #     fn open(&self, _: &Text) -> Result<SliceReader<'_>, Self::Error> {
+    /// #         Err(std::fmt::Error)
+    /// #     }
+    /// # }
+    /// #
+    /// # use tutti_sfz::Bank;
+    /// # use tutti_sfz_file::{Limits, NoIncludes};
+    /// let text = b"<region> sample=*sine volume=-6";
+    /// let sfz = tutti_sfz_file::parse(text, &mut NoIncludes, &Limits::default())?;
+    /// let bank = Bank::new(&sfz, &mut NoFiles)?;
+    /// let (first, _) = sfz.indexed_regions().next().ok_or("one region")?;
+    ///
+    /// assert_eq!(bank.region(first).map(|r| r.amplifier.volume.get()), Some(-6.0));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn region(&self, index: RegionIndex) -> Option<&Region> {
         self.regions
             .get(usize::from(index))
             .map(|(_, region)| region)
     }
 
-    /// Returns the number that tells this bank from every other, which its samples are named by
-    /// in a [`SampleId`].
+    /// Returns the number that tells this bank from every other.
+    ///
+    /// A [`SampleId`] carries it. See [`BankLoader::streamed`](crate::BankLoader#method.streamed)
+    /// for an example.
     #[must_use]
     pub fn instrument(&self) -> u64 {
         self.id.0 as u64
@@ -301,38 +454,43 @@ impl Bank {
         self.regions.iter().map(|(index, region)| (*index, region))
     }
 
-    /// Returns the memory the decoded samples take, in bytes: all of each, or of a streamed bank
-    /// the part that stays.
+    /// Returns the memory the decoded recordings take, in bytes.
+    ///
+    /// For a streamed bank it is the part that stays in memory.
     #[must_use]
     pub fn resident_bytes(&self) -> usize {
         self.samples.iter().map(|s| s.frames.bytes()).sum()
     }
 
-    /// The regions that cannot sound.
+    /// Returns the regions that cannot sound. See [`Bank`] for an example.
     pub fn skipped(&self) -> &[Skipped] {
         &self.skipped
     }
 
-    /// The regions with more equalizer bands than a voice runs: their first [`MAX_BANDS`] sound
-    /// and the rest are left out.
+    /// Returns the regions with more equalizer bands than a voice runs.
+    ///
+    /// Their first [`MAX_BANDS`] sound and the rest do not.
     pub fn bands_left_out(&self) -> impl Iterator<Item = RegionIndex> + '_ {
         self.numbered()
             .filter(|(_, region)| region.equalizer.len() > MAX_BANDS)
             .map(|(index, _)| index)
     }
 
-    /// The regions with more generators than a voice runs: flex envelopes past the first
-    /// [`MAX_FLEX_ENVELOPES`](crate::MAX_FLEX_ENVELOPES), points past [`MAX_FLEX_POINTS`](crate::MAX_FLEX_POINTS) and LFOs
-    /// past [`MAX_LFOS`](crate::MAX_LFOS) are left out.
+    /// Returns the regions with more envelopes or LFOs than a voice runs.
+    ///
+    /// Free envelopes past [`MAX_FLEX_ENVELOPES`](crate::MAX_FLEX_ENVELOPES), points past
+    /// [`MAX_FLEX_POINTS`](crate::MAX_FLEX_POINTS) and LFOs past [`MAX_LFOS`](crate::MAX_LFOS) are
+    /// left out.
     pub fn generators_left_out(&self) -> impl Iterator<Item = RegionIndex> + '_ {
         self.numbered()
             .filter(|(_, region)| modulation::left_out(region))
             .map(|(index, _)| index)
     }
 
-    /// How many stereo outputs the instrument uses: one past the highest `output` of a region
-    /// that can sound, and 1 where no region states one. A voice given fewer wraps round them
-    /// ([`VoiceOutputs`](crate::VoiceOutputs)).
+    /// Returns how many stereo outputs the instrument uses.
+    ///
+    /// It is one more than the highest `output` of a region that can sound, and 1 where none states
+    /// one. A voice given fewer wraps round them ([`VoiceOutputs`](crate::VoiceOutputs)).
     pub fn outputs(&self) -> usize {
         self.numbered()
             .filter(|&(index, _)| self.sound(index) != Sound::Nothing)
@@ -341,29 +499,173 @@ impl Bank {
             .unwrap_or(1)
     }
 
-    /// The polyphony limits.
+    /// Returns the limits on voices. [`admit`](Self::admit) applies them.
     pub fn polyphony_limits(&self) -> &[PolyphonyLimit] {
         &self.polyphony
     }
 
-    /// What `<control>` sets.
+    /// Returns what the `<control>` header sets.
     pub fn control(&self) -> &Control {
         &self.control
     }
 
-    /// The controllers that are the instrument's own, by number: those above 137 that the text
-    /// names (`set_ccN`, `label_ccN`, or anything that reads one) and that ARIA does not define
-    /// (140 to 155, `extensions/midi_ccs`). No MIDI message carries one; a
-    /// [`Selector`](crate::Selector) keeps their values and
+    /// Returns the numbers of the knobs that are the instrument's own.
+    ///
+    /// They are the controllers above 137 that the text names (`set_ccN`, `label_ccN` or anything
+    /// that reads one) and that ARIA does not define (140 to 155, `extensions/midi_ccs`). No MIDI
+    /// message carries one. A [`Selector`](crate::Selector) keeps their values, and
     /// [`set_instrument_controller`](crate::Selector::set_instrument_controller) moves them.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi1::control_change::ControllerNumber;
+    /// # use tutti_midi1::{MidiChannel, U7};
+    /// # use tutti_sfz::{ChannelInputs, NoteRecord, Transport, World};
+    /// # use tutti_units::{Bipolar, Normalized, Seconds};
+    /// #
+    /// # // What the caller keeps for each MIDI channel. Here every channel is the same.
+    /// # struct Channel {
+    /// #     controllers: [Normalized; 128],
+    /// # }
+    /// #
+    /// # impl ChannelInputs for Channel {
+    /// #     fn controller(&self, number: ControllerNumber) -> Normalized {
+    /// #         self.controllers[usize::from(number.get())]
+    /// #     }
+    /// #     fn pitch_wheel(&self) -> Bipolar {
+    /// #         Bipolar::clamped(0.0)
+    /// #     }
+    /// #     fn channel_pressure(&self) -> U7 {
+    /// #         U7::new(0).unwrap()
+    /// #     }
+    /// #     fn program(&self) -> U7 {
+    /// #         U7::new(0).unwrap()
+    /// #     }
+    /// # }
+    /// #
+    /// # // What surrounds the instrument: the channels, the time and the song.
+    /// # struct Host(Channel);
+    /// #
+    /// # impl World for Host {
+    /// #     type Channel = Channel;
+    /// #     fn channel(&self, _: MidiChannel) -> &Channel {
+    /// #         &self.0
+    /// #     }
+    /// #     fn now(&self) -> Seconds {
+    /// #         Seconds::new(0.0)
+    /// #     }
+    /// #     fn transport(&self) -> Option<Transport> {
+    /// #         None
+    /// #     }
+    /// #     fn is_sounding(&self, _: NoteRecord) -> bool {
+    /// #         true
+    /// #     }
+    /// # }
+    /// #
+    /// # use tutti_sfz::{SampleSource, SliceReader};
+    /// # use tutti_sfz_file::Text;
+    /// #
+    /// # // The instruments here play tones the crate makes, so there is no file to open.
+    /// # struct NoFiles;
+    /// #
+    /// # impl SampleSource for NoFiles {
+    /// #     type Reader<'a> = SliceReader<'a>;
+    /// #     type Error = std::fmt::Error;
+    /// #     fn open(&self, _: &Text) -> Result<SliceReader<'_>, Self::Error> {
+    /// #         Err(std::fmt::Error)
+    /// #     }
+    /// # }
+    /// #
+    /// # use tutti_sfz::{Orders, Strike};
+    /// # use tutti_sfz_file::RegionIndex;
+    /// #
+    /// # // What the selector asks for. This caller has one voice, so it keeps the last start.
+    /// # #[derive(Default)]
+    /// # struct Started(Option<Strike>);
+    /// #
+    /// # impl Orders for Started {
+    /// #     fn start(&mut self, strike: Strike) {
+    /// #         self.0 = Some(strike);
+    /// #     }
+    /// #     fn release(&mut self, _: NoteRecord, _: RegionIndex) {}
+    /// #     fn stop(&mut self, _: RegionIndex) {}
+    /// #     fn choke(&mut self, _: i32) {}
+    /// # }
+    /// #
+    /// # use tutti_sfz::{Bank, ControllerError, Selector};
+    /// # use tutti_sfz_file::{Limits, NoIncludes, SourceNumber};
+    /// // Controller 300 is a knob of the instrument's own. Turning it past halfway plays a tone.
+    /// let text = b"<region> sample=*sine on_locc300=64 on_hicc300=127";
+    /// let sfz = tutti_sfz_file::parse(text, &mut NoIncludes, &Limits::default())?;
+    /// let bank = Bank::new(&sfz, &mut NoFiles)?;
+    /// assert_eq!(bank.instrument_controllers(), [SourceNumber::new(300)]);
+    ///
+    /// # let host = Host(Channel { controllers: [Normalized::MIN; 128] });
+    /// let mut selector = Selector::new(&bank, 1);
+    /// let mut started = Started::default();
+    /// let knob = SourceNumber::new(300);
+    /// selector.set_instrument_controller(&bank, knob, Normalized::MAX, &host, &mut started)?;
+    /// assert!(started.0.is_some());
+    ///
+    /// // Putting a value back plays nothing.
+    /// started.0 = None;
+    /// selector.reset();
+    /// selector.restore_instrument_controller(&bank, knob, Normalized::MAX)?;
+    /// assert!(started.0.is_none());
+    ///
+    /// // The mod wheel, controller 1, is no knob of the instrument's own.
+    /// let refused = selector.restore_instrument_controller(&bank, SourceNumber::new(1), Normalized::MAX);
+    /// assert_eq!(refused, Err(ControllerError::Unknown(SourceNumber::new(1))));
+    /// # let _ = host.0.controllers;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn instrument_controllers(&self) -> &[SourceNumber] {
         &self.own
     }
 
-    /// What a controller reads before any message, one for each controller: every `set_ccN` and
-    /// `set_hdccN`, and volume (CC 7), pan (CC 10) and expression (CC 11) where the text sets
-    /// none. The caller writes those of 0 to 127 to its channels' state; a
-    /// [`Selector`](crate::Selector) takes the rest from here itself.
+    /// Returns where each controller stands before you touch it.
+    ///
+    /// There is one entry for every `set_ccN` and `set_hdccN`, and for volume (controller 7), pan
+    /// (10) and expression (11) where the text sets none. Write those of 0 to 127 into your
+    /// channels, or an instrument may be silent. A [`Selector`](crate::Selector) takes the rest
+    /// itself.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_sfz::{SampleSource, SliceReader};
+    /// # use tutti_sfz_file::Text;
+    /// #
+    /// # // The instruments here play tones the crate makes, so there is no file to open.
+    /// # struct NoFiles;
+    /// #
+    /// # impl SampleSource for NoFiles {
+    /// #     type Reader<'a> = SliceReader<'a>;
+    /// #     type Error = std::fmt::Error;
+    /// #     fn open(&self, _: &Text) -> Result<SliceReader<'_>, Self::Error> {
+    /// #         Err(std::fmt::Error)
+    /// #     }
+    /// # }
+    /// #
+    /// # use tutti_sfz::{Bank, Origin};
+    /// # use tutti_sfz_file::{Limits, NoIncludes};
+    /// let text = b"<control> set_cc1=127 <region> sample=*sine";
+    /// let sfz = tutti_sfz_file::parse(text, &mut NoIncludes, &Limits::default())?;
+    /// let bank = Bank::new(&sfz, &mut NoFiles)?;
+    ///
+    /// let initial: Vec<(u16, Origin)> = bank
+    ///     .initial_controllers()
+    ///     .iter()
+    ///     .map(|c| (c.number.get(), c.origin))
+    ///     .collect();
+    /// // The text sets controller 1. Volume, pan and expression have defaults.
+    /// assert_eq!(
+    ///     initial,
+    ///     [(1, Origin::SetCc), (7, Origin::Default), (10, Origin::Default), (11, Origin::Default)],
+    /// );
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn initial_controllers(&self) -> &[InitialController] {
         &self.initial
     }
@@ -677,19 +979,23 @@ impl Loading {
     }
 }
 
-/// A [`Bank`] being loaded a sample file at a time: a value that does nothing until the app runs
-/// it. It makes the bank [`Bank::new`] makes, asking the [`SampleSource`] the same things in the
-/// same order.
+/// Loads a [`Bank`] one sound file at a time, to show progress or to give up midway.
 ///
-/// [`run`](Self::run) does all of it. To show progress, or to give up, call
-/// [`step`](Self::step) instead, read [`files_read`](Self::files_read) against
-/// [`files`](Self::files), and drop the loader to stop. Once a step has answered
-/// [`ControlFlow::Break`], `run` gives the bank at once, and
-/// [`into_parts`](Self::into_parts) gives it with the instrument and the sample source. Lend the
-/// source (a type of yours that borrows it) to keep it through a drop.
+/// It makes the same bank as [`Bank::new`] and asks your [`SampleSource`] the same things in the
+/// same order. It does nothing until you call it. [`run`](Self::run) does the whole load.
 ///
-/// It starts no thread and blocks only in the sample source. It allocates, so it does not belong
+/// To show progress, call [`step`](Self::step) instead and compare [`files_read`](Self::files_read)
+/// with [`files`](Self::files). To give up, drop the loader. Once a step has returned
+/// [`ControlFlow::Break`], `run` gives the bank at once. [`into_parts`](Self::into_parts) gives it
+/// with the instrument and your source. To keep the source through a drop, lend it: pass a type of
+/// yours that borrows it.
+///
+/// It starts no thread, and blocks only where your source does. It allocates, so it does not belong
 /// on the audio thread.
+///
+/// # Examples
+///
+/// A source with no files, so both regions are skipped:
 ///
 /// ```
 /// use tutti_sfz::{BankLoader, SampleSource, SliceReader};
@@ -730,8 +1036,9 @@ pub struct BankLoader<S: SampleSource> {
 }
 
 impl<S: SampleSource> BankLoader<S> {
-    /// Creates a loader of the bank of `sfz`, its sample files had from `samples`. Nothing is
-    /// read yet.
+    /// Creates a loader of the bank of `sfz`, with its files from `samples`.
+    ///
+    /// Nothing is read yet. See [`BankLoader`] for an example.
     #[must_use]
     pub fn new(sfz: Sfz, samples: S) -> Self {
         let mut files = BTreeSet::new();
@@ -759,30 +1066,35 @@ impl<S: SampleSource> BankLoader<S> {
         }
     }
 
-    /// Returns the number of sample files the instrument names, each `<sample>` it plays among
-    /// them: a file that several regions name counts once.
+    /// Returns the number of sound files the instrument names, each `<sample>` it plays included.
+    ///
+    /// A file that several regions name counts once. See [`BankLoader`] for an example.
     #[must_use]
     pub const fn files(&self) -> usize {
         self.files
     }
 
-    /// Returns how many of the [`files`](Self::files) have been read. A file that could not be
-    /// had or decoded counts too.
+    /// Returns how many of the [`files`](Self::files) have been read.
+    ///
+    /// A file that could not be read or decoded counts too. See [`BankLoader`] for an example.
     #[must_use]
     pub const fn files_read(&self) -> usize {
         self.files_read
     }
 
-    /// Does one bounded part of the load: reads and decodes at most one sample file or
-    /// `<sample>`, and asks for at most one [wavetable](SampleSource::wavetable).
-    /// [`ControlFlow::Break`] says the bank is loaded, and every later call says the same. The step
-    /// that asks for the last file or table also finishes the bank, so a table can be left to make
-    /// when every file is read.
+    /// Does the next part of the load.
+    ///
+    /// One step reads and decodes at most one file or `<sample>`, and asks for at most one
+    /// [wavetable](SampleSource::wavetable). The step that handles the last one also finishes the
+    /// bank.
+    ///
+    /// Returns [`ControlFlow::Break`] once the bank is loaded, and so does every later call. See
+    /// [`BankLoader`] for an example.
     ///
     /// # Errors
     ///
-    /// [`BankError`], as [`Bank::new`] gives it; every later call gives the same error. A file
-    /// that cannot be had or decoded is no error: its regions are [skipped](Bank::skipped).
+    /// Returns a [`BankError`] as [`Bank::new`] does, and every later call returns it again. A file
+    /// that cannot be read or decoded is no error: its regions are [skipped](Bank::skipped).
     pub fn step(&mut self) -> Result<ControlFlow<()>, BankError> {
         if let Some(error) = &self.failed {
             return Err(error.clone());
@@ -812,9 +1124,11 @@ impl<S: SampleSource> BankLoader<S> {
 
     /// Loads all that is left and returns the bank.
     ///
+    /// See [`BankLoader`] for an example.
+    ///
     /// # Errors
     ///
-    /// [`BankError`], as [`step`](Self::step) gives it.
+    /// Returns a [`BankError`] as [`step`](Self::step) does.
     pub fn run(mut self) -> Result<Bank, BankError> {
         loop {
             if self.step()?.is_break()
@@ -825,8 +1139,10 @@ impl<S: SampleSource> BankLoader<S> {
         }
     }
 
-    /// Returns the bank, `None` unless a step has answered [`ControlFlow::Break`], with the
-    /// instrument and the sample source.
+    /// Returns the bank, the instrument and the sample source.
+    ///
+    /// The bank is `None` unless a step has returned [`ControlFlow::Break`]. See [`BankLoader`] for
+    /// an example of the loader.
     #[must_use]
     pub fn into_parts(self) -> (Option<Bank>, Sfz, S) {
         (self.bank, self.sfz, self.samples)

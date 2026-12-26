@@ -81,14 +81,14 @@ impl Kept {
     }
 }
 
-/// A sample file of any format a bank decodes, open for reading spans of its frames in the format
-/// the bank keeps them in: what reading the whole file gives, a span at a time.
+/// A sound file open for reading a span of frames at a time.
 ///
-/// The bank of a streamed instrument reads the resident part of each sample through one, and a
-/// feeder the pages of the rest. Both decode as a whole load does, so a frame has the same bits
-/// whichever of them read it.
+/// It gives frames in the format a bank keeps them in. A streamed bank reads the starts of its
+/// recordings through one, and you read the rest through one. Both decode as a whole load does, so
+/// a frame has the same bits whichever read it.
 ///
-/// Reading allocates, and may block on the reader: it is for a thread that may do both.
+/// Reading allocates and may block, so use it on a thread that may do both. See
+/// [`SampleFile::open`] for an example.
 pub struct SampleFile<R: Read + Seek> {
     codec: Codec<R>,
     channels: ChannelCount,
@@ -111,13 +111,38 @@ impl<R: Read + Seek> fmt::Debug for SampleFile<R> {
 }
 
 impl<R: Read + Seek> SampleFile<R> {
-    /// Opens the file in `reader`, which is read as far as its format needs to know its
-    /// length.
+    /// Opens the file in `reader`, reading only as far as is needed to learn its length.
     ///
     /// # Errors
     ///
-    /// [`SampleFileError::Refused`] for a file no bank plays, [`SampleFileError::Whole`] for one
-    /// that is not read a span at a time, and [`SampleFileError::Read`] where it cannot be read.
+    /// - Returns [`SampleFileError::Refused`] for a file that no bank plays.
+    /// - Returns [`SampleFileError::Whole`] for one that cannot be read a span at a time.
+    /// - Returns [`SampleFileError::Read`] if it cannot be read.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::io::Cursor;
+    /// use tutti_sfz::{SampleFile, SampleFileError, SkipReason};
+    ///
+    /// let refused = SampleFile::open(Cursor::new(b"not audio".to_vec()));
+    /// assert!(matches!(
+    ///     refused,
+    ///     Err(SampleFileError::Refused(SkipReason::UnknownFormat)),
+    /// ));
+    /// # #[cfg(feature = "decode-wav")]
+    /// # {
+    /// # use tutti_buffers::AudioBuf;
+    /// # use tutti_units::SampleRate;
+    /// # let samples = [0_i16; 480];
+    /// # let wav = tutti_wav::encode(&AudioBuf::from_mono(SampleRate::HZ_48000, &samples)).unwrap();
+    /// // `wav` is a mono 16-bit file of 480 frames at 48 kHz.
+    /// let file = SampleFile::open(Cursor::new(wav)).unwrap();
+    /// assert_eq!(file.channels().count(), 1);
+    /// assert_eq!(file.sample_rate(), SampleRate::HZ_48000);
+    /// assert_eq!(file.frames().get(), 480);
+    /// # }
+    /// ```
     pub fn open(mut reader: R) -> Result<Self, SampleFileError> {
         // Enough for the first packet of an Ogg stream (RFC 3533 §6).
         let start = read_at(&mut reader, 0, 27 + 255 + 8)?;
@@ -299,38 +324,45 @@ impl<R: Read + Seek> SampleFile<R> {
         })
     }
 
-    /// The format [`fill`](Self::fill) gives frames in: `i16`, [`I24`], `i32` or `f32`.
+    /// Returns the format that [`fill`](Self::fill) gives frames in: `i16`, [`I24`], `i32` or
+    /// `f32`.
     #[must_use]
     pub fn format(&self) -> SampleFormat {
         self.read.format()
     }
 
-    /// The channels, one or two.
+    /// Returns the number of channels, one or two.
     #[must_use]
     pub const fn channels(&self) -> ChannelCount {
         self.channels
     }
 
-    /// The sample rate.
+    /// Returns the sample rate.
     #[must_use]
     pub const fn sample_rate(&self) -> SampleRate {
         self.rate
     }
 
-    /// The frames the file states, at least one.
+    /// Returns the number of frames the file states, at least one.
     #[must_use]
     pub const fn frames(&self) -> Samples {
         Samples::new(self.frames)
     }
 
-    /// Writes the frames from `from` into the planes of `page`, as many as they have room for and
-    /// the file has, and returns how many.
+    /// Writes frames, starting at frame `from`, into `page`.
+    ///
+    /// Returns how many it wrote: as many as the page holds, fewer at the end of the file, and 0
+    /// from the end on. See [`BankLoader::streamed`](crate::BankLoader#method.streamed) for an
+    /// example.
     ///
     /// # Errors
     ///
-    /// [`SampleFileError::Ended`] where the file has fewer frames than it states,
-    /// [`SampleFileError::Refused`] for a page of another format or more channels than the file
-    /// has, and as [`open`](Self::open). The page is then to be cancelled.
+    /// - Returns [`SampleFileError::Refused`] if `page` is of another format or has too few
+    ///   channels.
+    /// - Returns [`SampleFileError::Ended`] if the file ends before a frame it states.
+    /// - Returns [`SampleFileError::Read`] if reading or decoding fails.
+    ///
+    /// After an error, cancel the page.
     pub fn fill(
         &mut self,
         from: Samples,

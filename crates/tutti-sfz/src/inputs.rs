@@ -11,8 +11,10 @@ use tutti_units::{Beat, Bipolar, Bpm, Normalized, Seconds};
 use crate::NoteRecord;
 use crate::bank::Bank;
 
-/// What a channel's state answers. The caller keeps it, and writes
-/// [`Bank::initial_controllers`] to it when the instrument is loaded.
+/// The state of one MIDI channel. You implement it and keep it up to date.
+///
+/// When an instrument is loaded, write [`Bank::initial_controllers`] into it. See
+/// [`Voice`](crate::Voice) for an example.
 pub trait ChannelInputs {
     /// A Control Change, 0 to 127, at full resolution.
     fn controller(&self, number: ControllerNumber) -> Normalized;
@@ -24,7 +26,7 @@ pub trait ChannelInputs {
     fn program(&self) -> U7;
 }
 
-/// The host's tempo and place in the song.
+/// The tempo and the place in the song.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Transport {
     /// Beats a minute.
@@ -35,7 +37,9 @@ pub struct Transport {
     pub playing: bool,
 }
 
-/// What surrounds the instrument.
+/// What surrounds the instrument: the channels, the time and the song. You implement it.
+///
+/// See [`Voice`](crate::Voice) for an example.
 pub trait World {
     /// A channel's state.
     type Channel: ChannelInputs;

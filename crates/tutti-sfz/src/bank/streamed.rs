@@ -18,12 +18,12 @@ use crate::file::SampleFile;
 use crate::file_error::SampleFileError;
 use crate::resident;
 
-/// A reader of a sample file that any thread may have.
+/// A reader of a sound file that any thread may own.
 pub trait ReadSeek: Read + Seek + Send {}
 
 impl<T: Read + Seek + Send + ?Sized> ReadSeek for T {}
 
-/// Why a sample is in memory whole in a streamed bank.
+/// Why a recording of a streamed bank is kept whole in memory.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum WholeReason {
@@ -40,7 +40,7 @@ pub enum WholeReason {
     NotPaged,
 }
 
-/// A sample of a streamed bank that is in memory whole, and why.
+/// A recording of a streamed bank that is whole in memory, and why.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Whole {
@@ -221,14 +221,120 @@ impl StreamLoad {
 }
 
 impl<S: SampleSource> BankLoader<S> {
-    /// Makes this a streamed load: the start of each sample stays in memory, as much as a note
-    /// can need in `settings.lead`, and the bank keeps the sample source to read the rest from
-    /// while it plays ([`Bank::open_sample`]). A sample that cannot be paged, and one that paging
-    /// would save nothing of, is loaded whole ([`Bank::whole`]).
+    /// Makes this a streamed load: only the start of each recording is kept in memory.
     ///
-    /// The bank has a clone of the source, which [`into_parts`](Self::into_parts) still hands
-    /// back; wrap a costly one in an [`Arc`]. Call it before the first step: a file read before
-    /// it stays whole.
+    /// *Streaming* reads the rest from your source while the note plays, so large instruments need
+    /// little memory. As much of each start is kept as a note can need within `settings.lead`. The
+    /// bank keeps a clone of your source, and [`into_parts`](Self::into_parts) still gives yours
+    /// back. Wrap a costly one in an [`Arc`].
+    ///
+    /// Call it before the first [`step`](Self::step): a file read earlier stays whole. A recording
+    /// that cannot be read in pieces, or that would save nothing, is also kept whole
+    /// ([`Bank::whole`]).
+    ///
+    /// # Which frames stay in memory
+    ///
+    /// Each recording keeps what a note can need within [`StreamSettings::lead`] of its start, over
+    /// every region that plays it:
+    ///
+    /// - from every frame a note can start at, at the highest pitch the text can raise it to, up to
+    ///   two octaves,
+    /// - a loop no longer than one page (the block of frames loaded at a time),
+    /// - and what follows the end of a loop that a release leaves.
+    ///
+    /// A pitch beyond what the text states, from your tuning or a wider bend range set by MIDI,
+    /// gets through that start sooner.
+    ///
+    /// # Feeding the voices
+    ///
+    /// A voice reads the frames in memory and those in its [`Window`](crate::Window), a fixed set
+    /// of page slots of its own. After each block, ask where the voice is
+    /// ([`Voice::playhead`](crate::Voice::playhead)) and what it reads next
+    /// ([`SincTables::upcoming`](crate::SincTables::upcoming)). A `WindowPlanner` of
+    /// `tutti-dsp-paging` says which pages those are. Load them off the audio thread and hand them
+    /// over between blocks.
+    ///
+    /// A frame that is not there in time is *late*. The voice slides to silence, keeps its time,
+    /// fades back in, and counts it ([`Voice::missing`](crate::Voice::missing)).
+    ///
+    /// # Examples
+    ///
+    /// Loading one page by hand:
+    ///
+    /// ```
+    /// # #[cfg(feature = "decode-wav")]
+    /// # mod example {
+    /// # use std::io::Cursor;
+    /// # use tutti_buffers::AudioBuf;
+    /// # use tutti_sfz::{Bank, SampleSource};
+    /// # use tutti_sfz_file::{Limits, NoIncludes, Text};
+    /// # use tutti_units::SampleRate;
+    /// #
+    /// # // A source with one recording, `C4.wav`, made in memory. Yours opens a file.
+    /// # #[derive(Clone)]
+    /// # struct Files(Vec<u8>);
+    /// #
+    /// # impl SampleSource for Files {
+    /// #     type Reader<'a> = Cursor<Vec<u8>>;
+    /// #     type Error = std::fmt::Error;
+    /// #
+    /// #     fn open(&self, path: &Text) -> Result<Cursor<Vec<u8>>, Self::Error> {
+    /// #         if path.as_bytes() == b"C4.wav" {
+    /// #             Ok(Cursor::new(self.0.clone()))
+    /// #         } else {
+    /// #             Err(std::fmt::Error)
+    /// #         }
+    /// #     }
+    /// # }
+    /// #
+    /// # // A mono 16-bit WAV file of `frames` frames at 48 kHz.
+    /// # fn wav(frames: usize) -> Vec<u8> {
+    /// #     let samples = vec![1000_i16; frames];
+    /// #     tutti_wav::encode(&AudioBuf::from_mono(SampleRate::HZ_48000, &samples)).unwrap()
+    /// # }
+    /// #
+    /// # use tutti_dsp_paging::{AnyPage, WindowPlanner, WindowStep};
+    /// # use tutti_sfz::{BankLoader, SampleId, StreamSettings, Window};
+    /// # use tutti_units::Samples;
+    /// # pub fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// let text = b"<region> sample=C4.wav";
+    /// let sfz = tutti_sfz_file::parse(text, &mut NoIncludes, &Limits::default())?;
+    /// // Over four seconds of sound: 200,000 frames, or 400,000 bytes.
+    /// let bank = BankLoader::new(sfz, Files(wav(200_000)))
+    ///     .streamed(StreamSettings::default())
+    ///     .run()?;
+    /// assert!(bank.whole().is_empty()); // it is paged
+    /// assert!(bank.resident_bytes() < 100_000);
+    ///
+    /// // The recordings are numbered from 0.
+    /// let sample = SampleId { instrument: bank.instrument(), sample: 0 };
+    /// assert_eq!(bank.sample_path(sample).map(Text::as_bytes), Some(&b"C4.wav"[..]));
+    ///
+    /// // On a thread that may block: ask for the page that holds frame 100,000.
+    /// let paged = bank.paged_sample(sample).ok_or("not paged")?;
+    /// let mut file = bank.open_sample(sample)?;
+    /// let mut window = Window::new(); // one for each voice
+    /// let mut planner = WindowPlanner::new();
+    /// let mut plan = planner.plan();
+    /// plan.want(&paged, &[Samples::new(100_000)..Samples::new(100_001)])?;
+    /// let WindowStep::Load(loading) = plan.step() else { panic!("a page to load") };
+    ///
+    /// // Read it from the file and hand it to the voice's window.
+    /// let start = loading.frames().start;
+    /// let page = AnyPage::new(file.format()).ok_or("no page of this format")?;
+    /// let mut filling = loading.fill(page).map_err(|_| "a page of another shape")?;
+    /// let frames = file.fill(start, &mut filling)?;
+    /// assert!(frames.get() > 0);
+    /// let answer = window.install(filling.send());
+    /// planner.answered(answer).map_err(|_| "not this planner's")?;
+    /// # Ok(())
+    /// # }
+    /// # }
+    /// # fn main() {
+    /// #     #[cfg(feature = "decode-wav")]
+    /// #     example::main().unwrap();
+    /// # }
+    /// ```
     #[must_use]
     pub fn streamed<R>(mut self, settings: StreamSettings) -> Self
     where
@@ -249,14 +355,15 @@ impl<S: SampleSource> BankLoader<S> {
 }
 
 impl Bank {
-    /// Returns how the bank is streamed, `None` for one that was loaded whole.
+    /// Returns how the bank is streamed, or `None` for one loaded whole.
     #[must_use]
     pub fn stream_settings(&self) -> Option<StreamSettings> {
         self.stream.as_ref().map(|stream| stream.settings)
     }
 
-    /// Returns the samples of a streamed bank that are in memory whole, and why. It is empty for a
-    /// bank that was loaded whole, which pages nothing.
+    /// Returns the recordings of a streamed bank that are whole in memory, and why.
+    ///
+    /// It is empty for a bank loaded whole, which pages nothing.
     #[must_use]
     pub fn whole(&self) -> &[Whole] {
         &self.whole
@@ -270,8 +377,11 @@ impl Bank {
         Some((kept, kept.paged.as_ref()?))
     }
 
-    /// Returns what a planner of pages needs of `sample`: the shape of its pages and the frames
-    /// in memory. `None` for another bank's sample, and for one that is whole.
+    /// Returns what a planner needs to know of `sample`: the shape of its pages and what is in
+    /// memory.
+    ///
+    /// Returns `None` for another bank's sample and for one kept whole. See
+    /// [`BankLoader::streamed`](BankLoader#method.streamed) for an example.
     #[must_use]
     pub fn paged_sample(&self, sample: SampleId) -> Option<PagedSample<'_>> {
         let (kept, paged) = self.paged(sample)?;
@@ -288,22 +398,27 @@ impl Bank {
         })
     }
 
-    /// Returns the path of the file of `sample`, `None` as
-    /// [`paged_sample`](Self::paged_sample) does.
+    /// Returns the path of the file of `sample`.
+    ///
+    /// Returns `None` where [`paged_sample`](Self::paged_sample) does. See
+    /// [`BankLoader::streamed`](BankLoader#method.streamed) for an example.
     #[must_use]
     pub fn sample_path(&self, sample: SampleId) -> Option<&Text> {
         self.paged(sample).map(|(_, paged)| &paged.path)
     }
 
-    /// Opens the file of `sample` again, for reading its pages. It blocks on the sample source
-    /// and takes no lock of the bank's, so threads can read at once.
+    /// Opens the file of `sample` again, to read its pages.
     ///
-    /// Another content of the same length, rate, channels, format and frames is not told from
-    /// the file that was loaded.
+    /// It blocks on your source and takes no lock of the bank's, so several threads can read at
+    /// once. See [`BankLoader::streamed`](BankLoader#method.streamed) for an example.
+    ///
+    /// The file is compared with the one loaded by its length, rate, channels, format and frame
+    /// count. Other content that matches in all of these is not noticed.
     ///
     /// # Errors
     ///
-    /// [`OpenSampleError`].
+    /// Returns [`OpenSampleError`] if there is no such paged sample, the file cannot be opened or
+    /// read, or it is not the one loaded.
     pub fn open_sample(
         &self,
         sample: SampleId,

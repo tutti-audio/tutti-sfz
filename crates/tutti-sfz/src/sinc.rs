@@ -29,10 +29,15 @@ pub(crate) fn reach(quality: Option<u8>) -> usize {
     }
 }
 
-/// The kernel tables the voices of a bank read, built once and shared by them.
+/// The tables used to read recordings carefully at other pitches, shared by a bank's voices.
 ///
-/// Each kernel is a sinc of cutoff 1 under a Blackman-Harris window. Above four frames of the
-/// file for one of the output the cutoff stops following the rate, and what is above it folds.
+/// Only regions with `sample_quality` 3 to 10 need one. See [`Voice`](crate::Voice) for an example.
+///
+/// # Algorithm
+///
+/// Each table is a sinc (the ideal low-pass filter's shape) of cutoff 1 under a Blackman-Harris
+/// window. Above four frames of the file for one of the output, the cutoff stops following the
+/// rate, and what is above it folds back as aliasing.
 #[derive(Debug, Clone)]
 pub struct SincTables<F> {
     /// For the integer formats, read straight into `F`.
@@ -60,11 +65,12 @@ fn pick<G>(quality: Option<u8>, tables: &[Option<BandLimit<G>>; 8]) -> Interpola
 }
 
 impl<F: Float> SincTables<F> {
-    /// The tables the regions of `bank` ask for, and no other. This allocates.
+    /// Builds the tables that the regions of `bank` ask for, and no others. This allocates.
     ///
     /// # Errors
     ///
-    /// A kernel's table is refused.
+    /// Returns [`BandLimitError`] if a table cannot be built. See [`Voice`](crate::Voice) for an
+    /// example.
     pub fn new(bank: &Bank) -> Result<Self, BandLimitError> {
         let mut tables = Self {
             wide: [const { None }; 8],

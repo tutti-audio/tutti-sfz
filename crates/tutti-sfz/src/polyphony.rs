@@ -8,7 +8,7 @@ use tutti_units::Amplitude;
 
 use crate::Bank;
 
-/// A voice the caller has sounding, as a limit sees it.
+/// One of your voices, as the limits on voices see it. See [`Bank::admit`] for an example.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SoundingVoice {
     /// The region it sounds.
@@ -23,7 +23,7 @@ pub struct SoundingVoice {
     pub level: Amplitude,
     /// Larger for a voice started later.
     pub age_order: u64,
-    /// Set by [`Bank::admit`]: the voice is to be turned off, by its region's `off_mode`.
+    /// Set by [`Bank::admit`]: turn this voice off, by its region's `off_mode`.
     pub gives_way: bool,
 }
 
@@ -43,22 +43,69 @@ fn covers(scope: PolyphonyScope, index: RegionIndex, region: &Region) -> bool {
 }
 
 impl Bank {
-    /// Applies the limits that cover `region` to a new voice of it for `key` at `velocity`, over
-    /// the voices in `sounding`: sets [`gives_way`](SoundingVoice::gives_way) on those to turn
-    /// off and says whether the new voice may start.
+    /// Asks whether a new voice of `region` may start, and marks the voices it turns off.
+    ///
+    /// `sounding` is the voices you have now. The limits that cover `region` set
+    /// [`gives_way`](SoundingVoice::gives_way) on those to turn off.
     ///
     /// - `polyphony=N`: at most N voices of the regions under the header, group number or region
-    ///   the opcode stands on. The released voices give way first, then the quietest, then the
-    ///   oldest.
-    /// - `polyphony=legato_high`, `legato_last`, `legato_low`: one voice. The newest wins with
-    ///   `legato_last`; with the others a new note below (above) a sounding one does not start.
+    ///   that has the opcode. Released voices give way first, then the quietest, then the oldest.
+    /// - `polyphony=legato_high`, `legato_last` and `legato_low`: one voice. With `legato_last` the
+    ///   newest wins. With the others a new note below (above) a sounding one does not start.
     /// - `note_polyphony=N`: at most N voices of one key and one `group` number. With
-    ///   `note_selfmask` on, only voices of a velocity at or below the new one give way, the
-    ///   softest first, and the new voice starts even where that leaves more than N; off, the
+    ///   `note_selfmask` on, only voices no louder in velocity than the new one give way, the
+    ///   softest first. The new voice then starts even if more than N remain. With it off, the
     ///   oldest give way.
     ///
-    /// A voice already marked does not count, and neither does one of a region this bank does
-    /// not have; a new voice of such a region may not start.
+    /// A voice already marked does not count, nor does one of a region this bank lacks. Returns
+    /// `false` for a `region` this bank lacks.
+    ///
+    /// `polyphony_stealing` is not applied, because the specification gives its values no meaning.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_sfz::{SampleSource, SliceReader};
+    /// # use tutti_sfz_file::Text;
+    /// #
+    /// # // The instruments here play tones the crate makes, so there is no file to open.
+    /// # struct NoFiles;
+    /// #
+    /// # impl SampleSource for NoFiles {
+    /// #     type Reader<'a> = SliceReader<'a>;
+    /// #     type Error = std::fmt::Error;
+    /// #     fn open(&self, _: &Text) -> Result<SliceReader<'_>, Self::Error> {
+    /// #         Err(std::fmt::Error)
+    /// #     }
+    /// # }
+    /// #
+    /// # use tutti_midi1::U7;
+    /// # use tutti_midi1::channel_voice::NoteNumber;
+    /// # use tutti_sfz::{Bank, SoundingVoice};
+    /// # use tutti_sfz_file::{Limits, NoIncludes};
+    /// # use tutti_units::Amplitude;
+    /// let text = b"<region> sample=*sine polyphony=1";
+    /// let sfz = tutti_sfz_file::parse(text, &mut NoIncludes, &Limits::default())?;
+    /// let bank = Bank::new(&sfz, &mut NoFiles)?;
+    /// let (region, _) = sfz.indexed_regions().next().ok_or("one region")?;
+    ///
+    /// // One voice of the region sounds already.
+    /// let (key, velocity) = (NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
+    /// let mut sounding = [SoundingVoice {
+    ///     region,
+    ///     key,
+    ///     velocity,
+    ///     released: false,
+    ///     level: Amplitude::clamped(0.5),
+    ///     age_order: 1,
+    ///     gives_way: false,
+    /// }];
+    ///
+    /// // A new note may start, and the old voice must be turned off.
+    /// assert!(bank.admit(region, key, velocity, &mut sounding));
+    /// assert!(sounding[0].gives_way);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn admit(
         &self,
         region: RegionIndex,

@@ -31,6 +31,10 @@ impl<R: Read + Seek> fmt::Debug for SampleFile<R> {
 impl<R: Read + Seek> SampleFile<R> {
     /// Refuses the file in `reader`, of which the start is read to know its format.
     ///
+    /// This build has no `decode-*` feature, so it plays no file. See the
+    /// [crate page](crate#sound-files) for the features, and [`Bank`](crate::Bank) for an example
+    /// of a load, which skips such files.
+    ///
     /// # Errors
     ///
     /// [`SampleFileError::Refused`] with the reason a whole load of the file gives, and

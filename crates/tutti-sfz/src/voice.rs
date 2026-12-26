@@ -45,21 +45,19 @@ const DEFAULT_SMOOTH: f64 = 0.01;
 /// The `off_mode=fast` fade: the site's `off_mode=time` at its defaults.
 const FAST_OFF: (f64, i8, f64) = (0.006, 10, -10.3616);
 
-/// What a voice is made for.
+/// What a voice is made for. See [`Voice`] for an example.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct VoiceSettings {
     /// The rate of the frames it renders.
     pub sample_rate: SampleRate,
 }
 
-/// What the device adds to the pitch of a voice, in the two parts a file treats unlike each
-/// other.
+/// How your setup tunes the voice, on top of what the file says.
 ///
-/// The format says nothing of a device's tuning. As `sfizz`, which retunes a key's number
-/// before it takes it from `pitch_keycenter`, a retuned key is still a key:
-/// [`key`](Self::key) goes through `pitch_keytrack`, so a region at 0 does not move and one at
-/// 50 moves half as far, while the file's `tune` and `transpose` are added to it as ever.
-/// [`bend`](Self::bend) is added as it is.
+/// The two parts are treated differently. A retuned key is still a key: [`key`](Self::key) goes
+/// through `pitch_keytrack`, so a region at 0 does not move and one at 50 moves half as far. The
+/// file's `tune` and `transpose` are added as ever. [`bend`](Self::bend) is added as it is. The
+/// format says nothing of this; sfizz does the same.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Tuning {
     /// How far the pitch of the voice's key is from that key: MIDI Tuning, or a note's own
@@ -69,7 +67,9 @@ pub struct Tuning {
     pub bend: Cents,
 }
 
-/// What a voice reads that is not its strike.
+/// What a voice reads besides its [`Strike`].
+///
+/// See [`Voice`] for an example.
 #[derive(Debug)]
 pub struct Inputs<'a, W, F> {
     /// The selector's sources ([`Selector::state`](crate::Selector::state)).
@@ -86,7 +86,9 @@ pub struct Inputs<'a, W, F> {
     pub window: &'a Window,
 }
 
-/// Where a voice reads its sample, for whoever loads the pages it reads next.
+/// Where a voice is in its recording, for whoever loads the pages it reads next.
+///
+/// See [`SincTables::upcoming`](crate::SincTables::upcoming) for an example.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Playhead {
     /// The sample.
@@ -99,7 +101,9 @@ pub struct Playhead {
     pub rate: ReadRate,
 }
 
-/// The stereo planes a voice adds to. As many frames are rendered as the shortest it writes has.
+/// The buffers a voice adds its sound to, one slice for each side.
+///
+/// It renders as many frames as the shortest of those it writes has. See [`Voice`] for an example.
 #[derive(Debug)]
 pub struct VoiceOutputs<'a, 'b, F> {
     /// The dry signal of `output=n` goes to `outputs[n]`. Where there are no more than `n`, the
@@ -265,15 +269,337 @@ impl Off {
     }
 }
 
-/// A region sounding, into frames of `F`. It makes its memory in [`new`](Self::new) and
-/// allocates nothing after it.
+/// One region sounding one note.
 ///
-/// It owns nothing of a [`Bank`]: samples and tables stay the bank's, which each call is lent, so
-/// starting, replacing or dropping a voice frees none of them. A voice that sounds is one of the
-/// bank it was started from. A call with another bank, or a [`start`](Self::start) of a strike
-/// that is not of the bank given, ends the voice at once, with nothing more added to any output,
-/// and is counted ([`losses`](Self::losses)). A caller that swaps banks keeps the old one for
-/// its voices until they end, and drops it off the audio thread.
+/// A *voice* is what turns a [`Strike`] into audio, in `F` samples. A player keeps as many voices
+/// as it wants notes to sound at once, and reuses them. [`new`](Self::new) allocates and nothing
+/// after it does, so a voice can run in a real-time audio callback.
+///
+/// It owns nothing of the [`Bank`], whose samples each call is lent. So starting or dropping a
+/// voice frees none of them.
+///
+/// A voice that sounds belongs to the bank it started from. A call with another bank, or a
+/// [`start`](Self::start) of a strike that is not of the bank given, ends the voice at once, adding
+/// nothing more to any output, and is counted ([`losses`](Self::losses)). If you swap banks, keep
+/// the old one until its voices end, and drop it outside the audio thread.
+///
+/// # Examples
+///
+/// One note from start to end:
+///
+/// ```
+/// # use tutti_midi1::control_change::ControllerNumber;
+/// # use tutti_midi1::{MidiChannel, U7};
+/// # use tutti_sfz::{ChannelInputs, NoteRecord, Transport, World};
+/// # use tutti_units::{Bipolar, Normalized, Seconds};
+/// #
+/// # // What the caller keeps for each MIDI channel. Here every channel is the same.
+/// # struct Channel {
+/// #     controllers: [Normalized; 128],
+/// # }
+/// #
+/// # impl ChannelInputs for Channel {
+/// #     fn controller(&self, number: ControllerNumber) -> Normalized {
+/// #         self.controllers[usize::from(number.get())]
+/// #     }
+/// #     fn pitch_wheel(&self) -> Bipolar {
+/// #         Bipolar::clamped(0.0)
+/// #     }
+/// #     fn channel_pressure(&self) -> U7 {
+/// #         U7::new(0).unwrap()
+/// #     }
+/// #     fn program(&self) -> U7 {
+/// #         U7::new(0).unwrap()
+/// #     }
+/// # }
+/// #
+/// # // What surrounds the instrument: the channels, the time and the song.
+/// # struct Host(Channel);
+/// #
+/// # impl World for Host {
+/// #     type Channel = Channel;
+/// #     fn channel(&self, _: MidiChannel) -> &Channel {
+/// #         &self.0
+/// #     }
+/// #     fn now(&self) -> Seconds {
+/// #         Seconds::new(0.0)
+/// #     }
+/// #     fn transport(&self) -> Option<Transport> {
+/// #         None
+/// #     }
+/// #     fn is_sounding(&self, _: NoteRecord) -> bool {
+/// #         true
+/// #     }
+/// # }
+/// #
+/// # use tutti_sfz::{SampleSource, SliceReader};
+/// # use tutti_sfz_file::Text;
+/// #
+/// # // The instruments here play tones the crate makes, so there is no file to open.
+/// # struct NoFiles;
+/// #
+/// # impl SampleSource for NoFiles {
+/// #     type Reader<'a> = SliceReader<'a>;
+/// #     type Error = std::fmt::Error;
+/// #     fn open(&self, _: &Text) -> Result<SliceReader<'_>, Self::Error> {
+/// #         Err(std::fmt::Error)
+/// #     }
+/// # }
+/// #
+/// # use tutti_sfz::{Orders, Strike};
+/// # use tutti_sfz_file::RegionIndex;
+/// #
+/// # // What the selector asks for. This caller has one voice, so it keeps the last start.
+/// # #[derive(Default)]
+/// # struct Started(Option<Strike>);
+/// #
+/// # impl Orders for Started {
+/// #     fn start(&mut self, strike: Strike) {
+/// #         self.0 = Some(strike);
+/// #     }
+/// #     fn release(&mut self, _: NoteRecord, _: RegionIndex) {}
+/// #     fn stop(&mut self, _: RegionIndex) {}
+/// #     fn choke(&mut self, _: i32) {}
+/// # }
+/// #
+/// # use tutti_midi1::channel_voice::NoteNumber;
+/// # use tutti_sfz::{Bank, Inputs, Note, Selector, SincTables, Tuning, Voice, VoiceOutputs};
+/// # use tutti_sfz::{VoiceSettings, Window};
+/// # use tutti_sfz_file::{Limits, NoIncludes};
+/// # use tutti_units::SampleRate;
+/// # let text = b"<region> sample=*sine ampeg_release=0.01";
+/// # let sfz = tutti_sfz_file::parse(text, &mut NoIncludes, &Limits::default())?;
+/// # let bank = Bank::new(&sfz, &mut NoFiles)?;
+/// # // The bank says where each controller starts, volume (CC 7) among them.
+/// # let mut channel = Channel { controllers: [Normalized::MIN; 128] };
+/// # for initial in bank.initial_controllers() {
+/// #     let number = usize::from(initial.number.get());
+/// #     if let Some(value) = channel.controllers.get_mut(number) {
+/// #         *value = initial.value;
+/// #     }
+/// # }
+/// # let host = Host(channel);
+/// # let mut selector = Selector::new(&bank, 1);
+/// # let mut started = Started::default();
+/// # let note = Note {
+/// #     channel: MidiChannel::new(0).unwrap(),
+/// #     key: NoteNumber::new(69).unwrap(),
+/// #     velocity: U7::new(127).unwrap(),
+/// # };
+/// # selector.note_on(&bank, note, &host, &mut started);
+/// #
+/// # let sinc = SincTables::<f32>::new(&bank)?;
+/// # let window = Window::new(); // for streamed samples; empty here
+/// # let inputs = Inputs {
+/// #     instrument: selector.state(),
+/// #     world: &host,
+/// #     sinc: &sinc,
+/// #     window: &window,
+/// # };
+/// # let mut voice = Voice::<f32>::new(VoiceSettings {
+/// #     sample_rate: SampleRate::HZ_48000,
+/// # });
+/// # voice.start(&bank, started.0.unwrap(), &inputs);
+/// # // One second of stereo at 48 kHz. The voice adds to what is there.
+/// # let mut left = vec![0.0; 48_000];
+/// # let mut right = vec![0.0; 48_000];
+/// # let render = |voice: &mut Voice<f32>, left: &mut [f32], right: &mut [f32]| {
+/// #     let out = VoiceOutputs {
+/// #         outputs: &mut [[left, right]],
+/// #         sends: [
+/// #             [&mut [], &mut []],
+/// #             [&mut [], &mut []],
+/// #             [&mut [], &mut []],
+/// #             [&mut [], &mut []],
+/// #         ],
+/// #     };
+/// #     voice.render(&bank, &inputs, Tuning::default(), out);
+/// # };
+/// // The voice reports how loud it is now.
+/// render(&mut voice, &mut left[..480], &mut right[..480]);
+/// assert!(voice.level().get() > 0.0);
+/// assert!(!voice.is_ended());
+///
+/// // The key comes up. 10 ms of release are 480 frames, so it has ended after 1000.
+/// voice.release(&bank);
+/// render(&mut voice, &mut left[..1000], &mut right[..1000]);
+/// assert!(voice.is_ended());
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+///
+/// # Playing the recording
+///
+/// - A region's `output` past the outputs you give wraps round, as in sfizz: with two outputs,
+///   `output=2` is the first. The specification does not say.
+/// - `offset`, `end` and the loop points count along the recording as it is played. So with
+///   `direction=reverse` they count from the file's last frame.
+/// - `end` and `loop_end` are the last frame played. `loop_end_offset` moves a loop end that the
+///   file states, not one the text states.
+/// - A loop written in the sound file plays unless `loop_mode` says otherwise. A loop mode with no
+///   loop points loops the whole region.
+/// - `offset_mode` is about `offset` and its controllers. `offset_random` stays in frames.
+/// - Changes of pitch add up in cents: keytracking, `transpose`, the four tunings, `pitch_veltrack`
+///   times velocity/127, the random draw, controllers, the wheel and your [`Tuning`].
+/// - `sample_quality=1` reads in straight lines. 2, the default, reads with a cubic (Hermite). 3 to
+///   10 use windowed sincs of growing width ([`SincTables`]).
+/// - A loop crossfade is a raised cosine of equal gain, `(1 - cos(pi x)) / 2` on the way in. It is
+///   shorter than the loop and what leads into it.
+/// - Delays of every kind add up. Beats are counted at the tempo of the note-on.
+/// - Controllers are read every 64 frames of the voice's own time, and the gains move in a straight
+///   line over the next 64.
+///
+/// # The level envelope
+///
+/// - The default shape of decay and release, -10.3616, is a straight line in decibels that falls
+///   90 dB.
+/// - Any other `_shape` `k` follows `expm1(k x) / expm1(k)`, with `k` kept within -64 to 64. A `k`
+///   of 0 is a straight line. `ampeg_delay` is silence.
+/// - Under `ampeg_decay_zero` or `ampeg_release_zero`, a shaped fall follows the part of the whole
+///   fall that lies between its two levels.
+/// - Without `ampeg_dynamic`, the settings are those of the note-on. The release time is the one
+///   last read at the note-off.
+/// - A voice whose envelope has decayed to a sustain of 0 ends, unless `ampeg_dynamic` can raise
+///   it.
+///
+/// # Level and position
+///
+/// - Decibels add: the `volume` of every header, its modulations, `amp_keytrack` and `rt_decay`.
+///   Percentages multiply.
+/// - `amp_veltrack` `t` turns a velocity curve `c` into the gain `1 - t (1 - c)`, and into
+///   `|t| (1 - c)` for `t` below 0.
+/// - Controller 7 (volume) multiplies the gain by its square, and controller 10 pans over -1 to 1.
+///   Each does so only if no region that can sound reads that controller itself, in a
+///   `varNN` included. Each is smoothed
+///   by sfizz's figure of 10, read in the site's unit, milliseconds.
+/// - `smoothccN` is in milliseconds (`modulations/smoothccN`): the time constant of a one-pole (a
+///   value that eases toward its target), for level, position and filters. `stepccN` cuts a
+///   contribution toward zero to whole steps.
+/// - `pan_law` is `mma` if unstated: the two sides follow `cos` and `sin`, 3 dB down at the center.
+/// - A stereo recording is panned, widened and then placed by `position`, and one of the two 3 dB
+///   drops is made up. A mono one has no width or position.
+/// - A crossfade is silent at or below the low end of a fade in, and full at or above its high end.
+///   `power` follows the square root of the way.
+///
+/// # Filters and the equalizer
+///
+/// - The order is the recording, filter 1, filter 2, the equalizer bands, then the gains, as in
+///   sfizz. A region with no `cutoff` has no filter.
+/// - `resonance` is how far the response stands above the passband at the cutoff: `Q =
+///   10^(resonance/20)`. Under 0 dB it reads as 0 dB, as in sfizz. One-pole filters have none.
+/// - The steeper types are two or three equal sections. `_2p_sv` is the same state-variable filter
+///   as `_2p`, and `pkf_2p` is `peq`, as in sfizz.
+/// - `bpf_1p` is a low-pass then a high-pass. `brf_1p` is the input plus itself through the
+///   all-pass twice, so it passes at 6 dB above the input, as in sfizz.
+/// - `pink` falls 3 dB an octave from 20 Hz whatever its cutoff. sfizz's takes no cutoff either.
+/// - `comb` passes the sound unfiltered, because nothing defines it. René Ceballos, who wrote SFZ
+///   2, said of its opcodes that there was no official documentation "as the spec isn't totally
+///   finished" (Cakewalk forum, 2005-11-24). Their test suite (`sfz/tests`, "08 - filters", tests
+///   60 and 98) uses `comb` and defines no response for it, and sfizz has none.
+/// - The cutoff moves in cents by key, velocity, random draws, controllers, pressures and `fileg`.
+///   A depth in hertz (`fil_mode=hz`) is added after. The result is kept between 1 Hz and just
+///   under half the sample rate.
+/// - `eqN_bw` gives `Q = 1 / (2 sinh(ln 2 / 2 bw w / sin w))`, with `w` the band's frequency in
+///   radians a frame, for shelves too. A depth of `eqN_freq` is in hertz unless `eqN_mode=cents`,
+///   as in sfizz.
+/// - `eqN_dynamic` is read as the other `_dynamic` opcodes are. The envelope pages say that at 1
+///   they are "recalculated when a MIDI CC message modulating those envelopes is received" and at
+///   0 "calculated only at the start". At 0, the default, a band's controllers are read at the
+///   note-on and kept. Its envelopes and LFOs move it either way.
+/// - A voice runs [`MAX_BANDS`] bands, the lowest numbers first
+///   ([`Bank::bands_left_out`](crate::Bank::bands_left_out)).
+/// - `fileg` is read at the first frame of each 64, and the filter moves to its new setting in a
+///   straight line. Its stages are those of `ampeg`, with its own defaults.
+/// - A voice ends with its recording or its envelope, and a filter still ringing then is cut.
+///
+/// # Envelopes, LFOs and variables
+///
+/// - They are read every 64 frames, at the first of them.
+/// - `pitcheg` and `fileg` have the stages of `ampeg`, with their own defaults. Without `_dynamic`,
+///   their times and levels are read at the note-on, and those of the release when the key comes
+///   up.
+/// - A free envelope (`egN`) starts at point 0, at once and at no level where the text sets none
+///   (`opcodes/egN_points`). `egN_points` is read, and every point set is used, as ARIA does.
+/// - `egN_sustain` is point 0 if unset, as in sfizz. Once every point has run, the level is 0.
+/// - `egN_loop` names the point a loop goes back to. From the sustain point the level moves to that
+///   point's level in that point's time, and on to the sustain point, `egN_loop_count` times or
+///   while the key is down.
+/// - `egN_shapeX` bends the segment that ends at point X as the `_shape`s of `ampeg` do. Without it
+///   the segment follows the curve of `egN_curveX`, and without that a straight line. A stated
+///   shape takes the place of the curve, as in sfizz. The site does not say.
+/// - `egN_ampeg` takes the place of `ampeg` and moves a frame at a time. A level under 0 is silent,
+///   and the voice ends when the envelope has run.
+/// - An LFO with no wave is a sine. The waves are those of `opcodes/lfoN_wave`: -1 is random, 12 is
+///   random twice a cycle, and unlisted numbers are a sine.
+/// - Pulse waves run from 0 to 1, as in sfizz, which says ARIA does so. `lfoN_steps` takes the
+///   place of the waves. A wave's jumps are smoothed over a frame.
+/// - `_delay` starts the cycle late and gives nothing before it. `_fade` is a straight rise from
+///   nothing. After `lfoN_count` cycles the LFO is at 0. These and `_phase` are read at the
+///   note-on.
+/// - An LFO's frequency is kept within 0 and 100 Hz, as in sfizz.
+/// - `lfoN_smooth` is a one-pole of that many milliseconds, moved once every 64 frames. The site
+///   and sfizz are both silent on its unit (sfizz does not read it), so it follows the site's
+///   `smoothccN`.
+/// - No LFO runs on between notes.
+/// - `lfoN_freq_lfoX` from a lower numbered LFO moves a higher one in the same 64 frames, and from
+///   a higher one a lower one in the next.
+/// - `_depth_lfoX` scales the effect of LFO X: 100 leaves it as it is, and several multiply.
+///   `_depthadd_lfoX` adds its percentage to that scale.
+/// - `egN_bitred`, `lfoN_bitred`, `_decim` and `_rectify` act on one voice: the first two before
+///   the filters, `rectify` after the bands. They follow sfizz's `lofi` and `rectify` effects:
+///   `(101 - bitred) 3/4` steps a unit, at least 1 bit, cut to -1 to 1, and a hold of
+///   `c (a^(b decim) - 1)` seconds in whole frames.
+/// - `ringmod`, `drive`, `driveshape`, `noise_step` and `noise_tone` do nothing, and neither do
+///   their modulations. The site names them without saying what they do, and sfizz has none.
+/// - A `varNN` adds each `varNN_onccX` times its controller through `varNN_curveccX`, or multiplies
+///   them under `varNN_mod=mult`. A `*_mod=mult` modulation multiplies what the target and the
+///   added modulations come to.
+/// - `smoothccN` here is a one-pole of that many milliseconds moved once every 64 frames, and
+///   `stepccN` cuts toward zero.
+/// - A voice runs [`MAX_FLEX_ENVELOPES`](crate::MAX_FLEX_ENVELOPES) free envelopes of
+///   [`MAX_FLEX_POINTS`](crate::MAX_FLEX_POINTS) points and [`MAX_LFOS`] LFOs
+///   ([`Bank::generators_left_out`](crate::Bank::generators_left_out)).
+///
+/// # Tones and noise
+///
+/// - `*sine`, `*saw`, `*square` and `*triangle` sound at the key's pitch, between -1 and 1.
+///   `oscillator_phase` is in degrees, and a negative one is drawn for each voice.
+/// - `oscillator_multi` 3 to 9 is the site's unison. A controller's detune is added to
+///   `oscillator_detune` before each oscillator takes its share, as the site describes the spread.
+///   sfizz moves every oscillator by the same cents.
+/// - With `oscillator_multi=2` and `oscillator_mode=0`, the second, detuned oscillator times
+///   `oscillator_mod_depth` rings the first.
+/// - Under `oscillator_mode=1` it moves the first's phase by `depth m` cycles. The site calls the
+///   mode phase modulation and gives no unit, so 100 % is read as one whole cycle at the second's
+///   full scale. sfizz does frequency modulation here instead.
+/// - Under `oscillator_mode=2` it moves the first's frequency, `f (1 + depth m)`, backwards below
+///   0 Hz. The depth's controllers multiply it, as in sfizz, so a depth left at 0 stays 0.
+/// - A file with `oscillator=on` is one cycle of a wave, played at the key's pitch from the table
+///   that [`SampleSource::wavetable`](crate::SampleSource::wavetable) gives for its first channel,
+///   as sfizz reads it. Loop and offset opcodes do not move it. The phase, multi and modulation
+///   rules above apply.
+/// - The site states no default for `oscillator`, and an unset one follows the file, as in sfizz.
+///   A WAV, AIFF or AIFF-C file with a wavetable editor's `clm `, `srge`, `srgo` or `uhWT` chunk is
+///   `on`, as is a FLAC file made from such a WAV file.
+/// - Any other file is `off`, a FLAC file made from an AIFF file included (as in sfizz). RF64 and
+///   BW64 files are searched for these chunks too, which sfizz does not do. An incomplete chunk
+///   marks nothing, and no chunk after it is found.
+/// - `oscillator_quality` says how a table is read, as in sfizz: 0 takes the nearest sample, 1 a
+///   straight line, 2 a cubic, and 3 a cubic blended across two levels of the table. The site
+///   states no default, and unset is 1, as in sfizz. It does not change `*sine` and its kin, which
+///   are computed.
+/// - `*noise` is white noise, uniform between -1 and 1, each side its own, as in sfizz.
+/// - `noise_level` adds white noise to whatever the region plays, before the lo-fi stages and the
+///   filters. `noise_stereo` gives each side its own.
+/// - Only a region that states `noise_level` has noise for controllers, envelopes and LFOs to move.
+///   `noise_filter=pink` makes it pink. The other filters have no cutoff to use and leave it white.
+/// - `stop_beats` counts from the note-on, as `delay_beats` does, and turns the voice off by its
+///   `off_mode`.
+///
+/// # Fading a voice out
+///
+/// - `off_mode=fast` is `time` at its defaults, 6 ms. The fade keeps the envelope where it was.
+/// - `off_curve` 0 is `1 - x^off_shape` and 1 follows `off_shape^x`. -2 keeps the level and then
+///   cuts. 2, which the site says no player has, reads as 10, the default.
 #[derive(Debug)]
 pub struct Voice<F: Float> {
     settings: VoiceSettings,
@@ -286,7 +612,9 @@ pub struct Voice<F: Float> {
 }
 
 impl<F: Float + SamplePoint<F>> Voice<F> {
-    /// An idle voice.
+    /// Creates a voice that sounds nothing yet.
+    ///
+    /// See [`Voice`] for an example.
     pub fn new(settings: VoiceSettings) -> Self {
         Self {
             settings,
@@ -297,21 +625,26 @@ impl<F: Float + SamplePoint<F>> Voice<F> {
         }
     }
 
-    /// Returns the calls refused for coming with a bank that is not the voice's, since it was made: each
-    /// ended what the voice was asked to sound.
+    /// Returns how many calls came with a bank that was not the voice's.
+    ///
+    /// Each of them ended what the voice was asked to sound.
     pub fn losses(&self) -> Losses {
         Losses::refused(self.refused)
     }
 
-    /// Returns the frames it has given, since it was made, in place of frames of a sample that
-    /// were not in memory: those of a slide to silence, and silence.
+    /// Returns how many frames of output were given in place of a recording not yet in memory.
+    ///
+    /// They are the frames of a slide to silence, and the silence after it. It stays at 0 for a
+    /// bank loaded whole.
     pub fn missing(&self) -> Samples {
         Samples::new(self.missing)
     }
 
-    /// Returns where the voice reads its sample, as it stands after the last frame it rendered,
-    /// which is when to state it: the rate is that of that frame. `None` where no sample sounds,
-    /// and before the first frame from the sample, which what is in memory with the bank covers.
+    /// Returns where the voice is in its recording, after the last frame it rendered.
+    ///
+    /// Returns `None` if no recording sounds, and before the first frame of the recording, which
+    /// the part kept in memory covers. The rate it reports is that of the last frame. See
+    /// [`SincTables::upcoming`](crate::SincTables::upcoming) for an example.
     pub fn playhead(&self) -> Option<Playhead> {
         let playing = self.playing.as_ref().filter(|playing| playing.age > 0)?;
         let (Sound::Sample(number), Some(reader)) = (playing.sound, &playing.reader) else {
@@ -342,28 +675,31 @@ impl<F: Float + SamplePoint<F>> Voice<F> {
         self.refused = self.refused.saturating_add(1);
     }
 
-    /// Whether nothing more sounds.
+    /// Returns `true` if nothing more sounds. See [`Voice`] for an example.
     pub fn is_ended(&self) -> bool {
         self.playing.is_none()
     }
 
-    /// The gain of the last frame it rendered: that of its velocity, volume, amplitude and
-    /// crossfades, times its amplitude envelope and any fade. Pan, width, position, the filters
-    /// and the level of the sample itself are not in it. Zero before the first frame after a
-    /// [`start`](Self::start), through a delay that begins the note, and once ended. What
-    /// [`SoundingVoice::level`](crate::SoundingVoice::level) takes.
+    /// Returns how loud the voice was at the last frame it rendered.
+    ///
+    /// It counts velocity, volume, amplitude, crossfades, the level envelope and any fade. It
+    /// leaves out pan, width, position, filters and the recording's own level. It is zero before
+    /// the first frame, during a delay that begins the note, and once ended.
+    /// [`SoundingVoice::level`](crate::SoundingVoice::level) takes this value.
     pub fn level(&self) -> Amplitude {
         Amplitude::clamped(self.playing.as_ref().map_or(0.0, |p| p.level))
     }
 
-    /// The region that sounds, if one does.
+    /// Returns the region that sounds, if one does.
     pub fn region(&self) -> Option<RegionIndex> {
         self.playing.as_ref().map(|p| p.strike.region)
     }
 
-    /// Starts `strike`, a strike of a selector over `bank`, in place of what sounds. A region that
-    /// cannot sound ([`Bank::skipped`]) or has `end=-1` leaves the voice idle, as does an offset
-    /// at or past the end.
+    /// Starts `strike` in place of whatever sounds.
+    ///
+    /// `strike` must come from a selector over `bank`. The voice stays idle for a region that
+    /// cannot sound ([`Bank::skipped`]) or has `end=-1`, and for an `offset` at or past the end.
+    /// See [`Voice`] for an example.
     pub fn start<W: World>(&mut self, bank: &Bank, strike: Strike, inputs: &Inputs<'_, W, F>) {
         if strike.bank != bank.id() {
             self.refuse();
@@ -379,9 +715,11 @@ impl<F: Float + SamplePoint<F>> Voice<F> {
         );
     }
 
-    /// The key came up, or a pedal let go: the region is released. A region that plays to its end
-    /// (`loop_mode=one_shot`, `count`, a release trigger) goes on. One still in its delay ends
-    /// (`opcodes/delay`).
+    /// Releases the voice, because its key came up or its pedal let go.
+    ///
+    /// The envelopes go into their release. A region that plays to its end (`loop_mode=one_shot`,
+    /// `count`, a release trigger) carries on. A voice still in its delay ends at once
+    /// (`opcodes/delay`). See [`Voice`] for an example.
     pub fn release(&mut self, bank: &Bank) {
         let rate = self.settings.sample_rate;
         if !self.is_of(bank) {
@@ -397,10 +735,149 @@ impl<F: Float + SamplePoint<F>> Voice<F> {
         }
     }
 
-    /// Turns the voice off, as a choke, a `stop_loccN` or a full polyphony asks, by the region's
-    /// `off_mode`: `normal` releases it, whatever its loop mode; `time` fades it over `off_time`
-    /// by `off_curve` and `off_shape`; `fast`, the default, fades it as `time` does at the
-    /// defaults, over 6 ms. A voice still in its delay ends.
+    /// Turns the voice off, for a choke, a `stop_loccN` or too many voices.
+    ///
+    /// The region's `off_mode` says how. `fast`, the default, fades it over 6 ms. `time` fades it
+    /// over `off_time`, shaped by `off_curve` and `off_shape`. `normal` releases it, whatever its
+    /// loop mode. A voice still in its delay ends at once.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi1::control_change::ControllerNumber;
+    /// # use tutti_midi1::{MidiChannel, U7};
+    /// # use tutti_sfz::{ChannelInputs, NoteRecord, Transport, World};
+    /// # use tutti_units::{Bipolar, Normalized, Seconds};
+    /// #
+    /// # // What the caller keeps for each MIDI channel. Here every channel is the same.
+    /// # struct Channel {
+    /// #     controllers: [Normalized; 128],
+    /// # }
+    /// #
+    /// # impl ChannelInputs for Channel {
+    /// #     fn controller(&self, number: ControllerNumber) -> Normalized {
+    /// #         self.controllers[usize::from(number.get())]
+    /// #     }
+    /// #     fn pitch_wheel(&self) -> Bipolar {
+    /// #         Bipolar::clamped(0.0)
+    /// #     }
+    /// #     fn channel_pressure(&self) -> U7 {
+    /// #         U7::new(0).unwrap()
+    /// #     }
+    /// #     fn program(&self) -> U7 {
+    /// #         U7::new(0).unwrap()
+    /// #     }
+    /// # }
+    /// #
+    /// # // What surrounds the instrument: the channels, the time and the song.
+    /// # struct Host(Channel);
+    /// #
+    /// # impl World for Host {
+    /// #     type Channel = Channel;
+    /// #     fn channel(&self, _: MidiChannel) -> &Channel {
+    /// #         &self.0
+    /// #     }
+    /// #     fn now(&self) -> Seconds {
+    /// #         Seconds::new(0.0)
+    /// #     }
+    /// #     fn transport(&self) -> Option<Transport> {
+    /// #         None
+    /// #     }
+    /// #     fn is_sounding(&self, _: NoteRecord) -> bool {
+    /// #         true
+    /// #     }
+    /// # }
+    /// #
+    /// # use tutti_sfz::{SampleSource, SliceReader};
+    /// # use tutti_sfz_file::Text;
+    /// #
+    /// # // The instruments here play tones the crate makes, so there is no file to open.
+    /// # struct NoFiles;
+    /// #
+    /// # impl SampleSource for NoFiles {
+    /// #     type Reader<'a> = SliceReader<'a>;
+    /// #     type Error = std::fmt::Error;
+    /// #     fn open(&self, _: &Text) -> Result<SliceReader<'_>, Self::Error> {
+    /// #         Err(std::fmt::Error)
+    /// #     }
+    /// # }
+    /// #
+    /// # use tutti_sfz::{Orders, Strike};
+    /// # use tutti_sfz_file::RegionIndex;
+    /// #
+    /// # // What the selector asks for. This caller has one voice, so it keeps the last start.
+    /// # #[derive(Default)]
+    /// # struct Started(Option<Strike>);
+    /// #
+    /// # impl Orders for Started {
+    /// #     fn start(&mut self, strike: Strike) {
+    /// #         self.0 = Some(strike);
+    /// #     }
+    /// #     fn release(&mut self, _: NoteRecord, _: RegionIndex) {}
+    /// #     fn stop(&mut self, _: RegionIndex) {}
+    /// #     fn choke(&mut self, _: i32) {}
+    /// # }
+    /// #
+    /// # use tutti_midi1::channel_voice::NoteNumber;
+    /// # use tutti_sfz::{Bank, Inputs, Note, Selector, SincTables, Tuning, Voice, VoiceOutputs};
+    /// # use tutti_sfz::{VoiceSettings, Window};
+    /// # use tutti_sfz_file::{Limits, NoIncludes};
+    /// # use tutti_units::SampleRate;
+    /// # let text = b"<region> sample=*sine ampeg_release=5";
+    /// # let sfz = tutti_sfz_file::parse(text, &mut NoIncludes, &Limits::default())?;
+    /// # let bank = Bank::new(&sfz, &mut NoFiles)?;
+    /// # // The bank says where each controller starts, volume (CC 7) among them.
+    /// # let mut channel = Channel { controllers: [Normalized::MIN; 128] };
+    /// # for initial in bank.initial_controllers() {
+    /// #     let number = usize::from(initial.number.get());
+    /// #     if let Some(value) = channel.controllers.get_mut(number) {
+    /// #         *value = initial.value;
+    /// #     }
+    /// # }
+    /// # let host = Host(channel);
+    /// # let mut selector = Selector::new(&bank, 1);
+    /// # let mut started = Started::default();
+    /// # let note = Note {
+    /// #     channel: MidiChannel::new(0).unwrap(),
+    /// #     key: NoteNumber::new(69).unwrap(),
+    /// #     velocity: U7::new(127).unwrap(),
+    /// # };
+    /// # selector.note_on(&bank, note, &host, &mut started);
+    /// #
+    /// # let sinc = SincTables::<f32>::new(&bank)?;
+    /// # let window = Window::new(); // for streamed samples; empty here
+    /// # let inputs = Inputs {
+    /// #     instrument: selector.state(),
+    /// #     world: &host,
+    /// #     sinc: &sinc,
+    /// #     window: &window,
+    /// # };
+    /// # let mut voice = Voice::<f32>::new(VoiceSettings {
+    /// #     sample_rate: SampleRate::HZ_48000,
+    /// # });
+    /// # voice.start(&bank, started.0.unwrap(), &inputs);
+    /// # // One second of stereo at 48 kHz. The voice adds to what is there.
+    /// # let mut left = vec![0.0; 48_000];
+    /// # let mut right = vec![0.0; 48_000];
+    /// # let render = |voice: &mut Voice<f32>, left: &mut [f32], right: &mut [f32]| {
+    /// #     let out = VoiceOutputs {
+    /// #         outputs: &mut [[left, right]],
+    /// #         sends: [
+    /// #             [&mut [], &mut []],
+    /// #             [&mut [], &mut []],
+    /// #             [&mut [], &mut []],
+    /// #             [&mut [], &mut []],
+    /// #         ],
+    /// #     };
+    /// #     voice.render(&bank, &inputs, Tuning::default(), out);
+    /// # };
+    /// // Turned off, it does not wait out its release of 5 seconds. The fade is 6 ms.
+    /// render(&mut voice, &mut left[..480], &mut right[..480]);
+    /// voice.turn_off(&bank);
+    /// render(&mut voice, &mut left[..480], &mut right[..480]);
+    /// assert!(voice.is_ended());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn turn_off(&mut self, bank: &Bank) {
         let rate = self.settings.sample_rate;
         if !self.is_of(bank) {
@@ -414,10 +891,11 @@ impl<F: Float + SamplePoint<F>> Voice<F> {
         }
     }
 
-    /// Adds the voice's next frames to `out`. `tuning` is what the device adds to the pitch,
-    /// never the pitch wheel, which the voice reads itself.
+    /// Adds the voice's next frames to `out`.
     ///
-    /// The output does not depend on how the frames are cut into calls.
+    /// `tuning` is your own tuning. The pitch wheel is not part of it: the voice reads the wheel
+    /// itself. The sound is the same however the frames are split into calls. See [`Voice`] for an
+    /// example.
     pub fn render<W: World>(
         &mut self,
         bank: &Bank,

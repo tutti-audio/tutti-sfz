@@ -25,7 +25,7 @@ const SETS: usize = 4;
 /// Channels times keys.
 const KEYS: usize = 16 * 128;
 
-/// A note-on as selection reads it.
+/// A key going down: what you give [`Selector::note_on`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Note {
     /// Its channel.
@@ -36,19 +36,26 @@ pub struct Note {
     pub velocity: U7,
 }
 
-/// Which note-on a voice came from: a key struck again while down keeps its record.
+/// A ticket for one note-on, which ties the voices it started to the key that started them.
+///
+/// A key struck again while it is still down keeps its record. See [`Selector`] for an example of
+/// the orders that carry it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct NoteRecord(u64);
 
 impl NoteRecord {
-    /// Its number, larger for a later note-on.
+    /// Returns the record's number, which is larger for a later note-on.
+    ///
+    /// See [`Selector`] for an example of where records come from.
     pub const fn get(self) -> u64 {
         self.0
     }
 }
 
-/// The random numbers of one voice, each uniform in 0 to 1. An opcode's `*_random` adds its own
-/// times its value (as sfizz, which draws from 0 to the value).
+/// The random numbers of one voice, each from 0 to 1.
+///
+/// An opcode such as `pitch_random` adds its own value times one of these. sfizz does the same, by
+/// drawing from 0 to the value.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 #[non_exhaustive]
 pub struct Draws {
@@ -100,7 +107,9 @@ impl Draws {
     }
 }
 
-/// A voice to start.
+/// A voice to start: which region, for which note.
+///
+/// A [`Selector`] creates it and [`Voice::start`](crate::Voice::start) takes it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub struct Strike {
@@ -135,12 +144,16 @@ pub enum ControllerError {
     OtherBank,
 }
 
-/// What selection asks the caller's voices to do, in order. The turn-offs of one message come
-/// before its starts, so no voice is turned off by the message that starts it.
+/// What a [`Selector`] tells your voices to do. You implement it.
+///
+/// The turn-offs of one message come before its starts, so no voice is turned off by the message
+/// that starts it. See [`Selector`] for an example.
 pub trait Orders {
     /// Start a voice.
     fn start(&mut self, strike: Strike);
     /// Release the voices of `region` that the note-on of `record` started.
+    ///
+    /// It can name a region that started none, such as the other turns of a round robin.
     fn release(&mut self, record: NoteRecord, region: RegionIndex);
     /// Turn off the voices of `region` (`stop_loccN`).
     fn stop(&mut self, region: RegionIndex);
@@ -222,12 +235,186 @@ impl Clone for Matched {
     }
 }
 
-/// The state selection keeps: the keys down, the pedals, the switches, the sequence counters,
-/// the timers, one random stream and the sources no channel holds.
+/// Decides which regions a key or a controller starts, releases and turns off.
 ///
-/// It allocates only in [`new`](Self::new), and every method takes the bank it was made for: a
-/// message that comes with another bank changes nothing, asks nothing and is counted
-/// ([`losses`](Self::losses)).
+/// It makes no sound. It remembers what the instrument's rules ask about: the keys down, the
+/// pedals, the key switches, whose turn it is in each round robin, and when each group last played.
+/// You give it each MIDI message and it calls your [`Orders`].
+///
+/// One selector is made for one [`Bank`], and every call is lent that bank. A call with another
+/// bank changes nothing and is counted ([`losses`](Self::losses)). It allocates only in
+/// [`new`](Self::new), so it can run in a real-time audio callback.
+///
+/// # Examples
+///
+/// Two regions take turns as a key is struck, and a third sounds when the key comes up:
+///
+/// ```
+/// # use tutti_midi1::control_change::ControllerNumber;
+/// # use tutti_midi1::{MidiChannel, U7};
+/// # use tutti_sfz::{ChannelInputs, NoteRecord, Transport, World};
+/// # use tutti_units::{Bipolar, Normalized, Seconds};
+/// #
+/// # // What the caller keeps for each MIDI channel. Here every channel is the same.
+/// # struct Channel {
+/// #     controllers: [Normalized; 128],
+/// # }
+/// #
+/// # impl ChannelInputs for Channel {
+/// #     fn controller(&self, number: ControllerNumber) -> Normalized {
+/// #         self.controllers[usize::from(number.get())]
+/// #     }
+/// #     fn pitch_wheel(&self) -> Bipolar {
+/// #         Bipolar::clamped(0.0)
+/// #     }
+/// #     fn channel_pressure(&self) -> U7 {
+/// #         U7::new(0).unwrap()
+/// #     }
+/// #     fn program(&self) -> U7 {
+/// #         U7::new(0).unwrap()
+/// #     }
+/// # }
+/// #
+/// # // What surrounds the instrument: the channels, the time and the song.
+/// # struct Host(Channel);
+/// #
+/// # impl World for Host {
+/// #     type Channel = Channel;
+/// #     fn channel(&self, _: MidiChannel) -> &Channel {
+/// #         &self.0
+/// #     }
+/// #     fn now(&self) -> Seconds {
+/// #         Seconds::new(0.0)
+/// #     }
+/// #     fn transport(&self) -> Option<Transport> {
+/// #         None
+/// #     }
+/// #     fn is_sounding(&self, _: NoteRecord) -> bool {
+/// #         true
+/// #     }
+/// # }
+/// #
+/// # use tutti_sfz::{SampleSource, SliceReader};
+/// # use tutti_sfz_file::Text;
+/// #
+/// # // The instruments here play tones the crate makes, so there is no file to open.
+/// # struct NoFiles;
+/// #
+/// # impl SampleSource for NoFiles {
+/// #     type Reader<'a> = SliceReader<'a>;
+/// #     type Error = std::fmt::Error;
+/// #     fn open(&self, _: &Text) -> Result<SliceReader<'_>, Self::Error> {
+/// #         Err(std::fmt::Error)
+/// #     }
+/// # }
+/// #
+/// # use tutti_midi1::channel_voice::NoteNumber;
+/// # use tutti_sfz::{Bank, Note, Orders, Selector, Strike};
+/// # use tutti_sfz_file::{Limits, NoIncludes, RegionIndex};
+/// // What the selector asks the voices to do, written down.
+/// #[derive(Default)]
+/// struct Log(Vec<(&'static str, usize)>);
+///
+/// impl Orders for Log {
+///     fn start(&mut self, strike: Strike) {
+///         self.0.push(("start", usize::from(strike.region)));
+///     }
+///     fn release(&mut self, _: NoteRecord, region: RegionIndex) {
+///         self.0.push(("release", usize::from(region)));
+///     }
+///     fn stop(&mut self, _: RegionIndex) {}
+///     fn choke(&mut self, _: i32) {}
+/// }
+///
+/// // Region 0 sounds when the key comes up. Regions 1 and 2 take turns when it goes down.
+/// let text = b"<region> key=c4 sample=*noise trigger=release
+/// <group> key=c4 seq_length=2
+/// <region> seq_position=1 sample=*sine
+/// <region> seq_position=2 sample=*saw";
+/// let sfz = tutti_sfz_file::parse(text, &mut NoIncludes, &Limits::default())?;
+/// let bank = Bank::new(&sfz, &mut NoFiles)?;
+/// # let host = Host(Channel { controllers: [Normalized::MIN; 128] });
+/// let mut selector = Selector::new(&bank, 1);
+/// let mut log = Log::default();
+///
+/// let channel = MidiChannel::new(0).unwrap();
+/// let (key, velocity) = (NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
+/// let note = Note { channel, key, velocity };
+///
+/// selector.note_on(&bank, note, &host, &mut log);
+/// assert_eq!(log.0, [("start", 1)]);
+///
+/// log.0.clear();
+/// selector.note_off(&bank, channel, key, velocity, &host, &mut log);
+/// // A release is asked of every region of the key, the one that did not start too: it has no
+/// // voice of this note, so there is nothing to do for it.
+/// assert_eq!(log.0, [("release", 1), ("release", 2), ("start", 0)]);
+///
+/// log.0.clear();
+/// selector.note_on(&bank, note, &host, &mut log);
+/// assert_eq!(log.0, [("start", 2)]); // the other turn of the round robin
+/// # let _ = host.0.controllers;
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+///
+/// # Which regions a note starts
+///
+/// - A key struck again while it is down keeps its [`NoteRecord`]. A note-on at velocity 0 is a
+///   note-off.
+/// - One random number is drawn for each message and must be in `lorand <= r < hirand`. So ranges
+///   that adjoin never both sound.
+/// - A region's *round robin* (`seq_length`, `seq_position`: taking turns at a key) counts every
+///   message for its key, whatever its other conditions.
+/// - `first` and `legato` count the other keys down on every channel.
+/// - Key switches are one state for the whole instrument. `sw_down` and `sw_up` look at the keys
+///   down now.
+/// - `lotimer` and `hitimer` count from the last start of a region of the same `group`. Before
+///   there is one, they are met.
+///
+/// # Pedals and release regions
+///
+/// - Each region follows its own pedal opcodes. A `trigger=release` region waits for the pedal and
+///   a `release_key` one does not.
+/// - Sostenuto takes the keys that are down when its controller rises past its threshold.
+/// - A release region checks its conditions when the key comes up, and its velocity range against
+///   the velocity of the note-on.
+/// - Unless `rt_dead=on`, it sounds only while a voice of the note still does.
+///
+/// # Controllers that start regions
+///
+/// - An `on_loccN` region ignores notes. It starts when a message changes the controller to a value
+///   in range, at velocity 127 and its `pitch_keycenter`.
+/// - A controller above 137 that the instrument names is one of its own: a knob that no MIDI
+///   message carries. It has one value for the whole instrument, set by
+///   [`set_instrument_controller`](Self::set_instrument_controller), and it does what a controller
+///   does (as sfizz's `sfizz_automate_hdcc`).
+/// - A region it starts plays on the lowest channel the region admits.
+/// - Of the numbers above 127 (`extensions/midi_ccs`), 128 to 137 follow the channel and the notes,
+///   and are computed.
+/// - The page gives 138 and 139 no source, so they are the instrument's own.
+/// - 140 to 155 are sources of the ARIA player, whose values are that player's own. None is
+///   computed here yet. Each reads what `set_ccN` sets, and you cannot set one.
+///
+/// # Turning other voices off
+///
+/// *`off_by`* lets one note silence others, as a closed hi-hat silences an open one.
+///
+/// - The turn-offs of a message come before its starts. So a region is never turned off by the
+///   message that starts it.
+/// - That covers the layers of one note-on, and the release regions of all the notes that one pedal
+///   or one [`all_notes_off`](Self::all_notes_off) ends.
+/// - Release regions of notes that come up one message after another do turn each other off, as
+///   their `off_by` says (`opcodes/off_by`).
+///
+/// # Where sfizz differs
+///
+/// - A new region turns off a release region's voice by its `off_by`, as any other. The page
+///   `opcodes/off_by` names no exception. sfizz turns off only voices that a note-on or a
+///   controller started.
+/// - A release region that waited for a pedal turns others off when it starts, as the page asks.
+///   sfizz turns off nothing there.
+/// - A voice cut by `off_by` starts no release region, since a release region plays on a note-off
+///   and a cut is none. sfizz starts the note's.
 #[derive(Debug, Clone)]
 pub struct Selector {
     /// The bank it was made for.
@@ -273,7 +460,9 @@ pub struct Selector {
 }
 
 impl Selector {
-    /// A selector for `bank`, whose random numbers follow `seed`.
+    /// Creates a selector for `bank`. The same `seed` gives the same random numbers.
+    ///
+    /// See [`Selector`] for an example.
     pub fn new(bank: &Bank, seed: u64) -> Self {
         let longest = bank.by_key.iter().map(Vec::len).max().unwrap_or(0);
         let words = longest.div_ceil(64).max(1);
@@ -328,26 +517,32 @@ impl Selector {
         }
     }
 
-    /// The sources no channel holds, for a voice to read.
+    /// Returns the sources that no channel keeps, for a voice to read.
+    ///
+    /// See [`Voice`](crate::Voice) for an example.
     pub fn state(&self) -> &InstrumentState {
         &self.state
     }
 
-    /// The switch key pressed last, of those in the range of a region's `sw_lokey` and
-    /// `sw_hikey`: what `sw_last` compares (`opcodes/sw_last`). None before the first, when each
-    /// region reads its own `sw_default`.
+    /// Returns the key switch pressed last, or `None` before the first.
+    ///
+    /// A *key switch* is a key that chooses a way of playing and makes no sound. Only keys in the
+    /// range of some region's `sw_lokey` and `sw_hikey` count, and `sw_last` is compared with this
+    /// one (`opcodes/sw_last`). Before the first, each region reads its own `sw_default`.
     pub fn last_switch(&self) -> Option<NoteNumber> {
         self.last_switch.and_then(NoteNumber::new)
     }
 
-    /// How many released keys found no place to wait for their pedal and ended at once; a count
-    /// that only grows. 256 can wait.
+    /// Returns how many released keys found no room to wait for their pedal, and ended at once.
+    ///
+    /// 256 can wait. The count only grows.
     pub fn overflows(&self) -> u64 {
         self.overflows
     }
 
-    /// Returns the messages refused for coming with a bank this selector was not made for, since it was
-    /// made; [`reset`](Self::reset) keeps the count.
+    /// Returns how many calls came with a bank this selector was not made for.
+    ///
+    /// Those calls did nothing. [`reset`](Self::reset) keeps the count.
     pub fn losses(&self) -> Losses {
         Losses::refused(self.refused)
     }
@@ -361,9 +556,10 @@ impl Selector {
         own
     }
 
-    /// Forgets every key, pedal, switch, counter and timer, and puts the instrument's own
-    /// controllers back to what the file sets. The random stream goes on, the channels' state is
-    /// the caller's to restore, and the caller ends its own voices.
+    /// Forgets every key, pedal, switch, turn and timer.
+    ///
+    /// The instrument's own controllers go back to what the file sets. The random numbers carry on.
+    /// Restoring the channels and ending the voices is up to you.
     pub fn reset(&mut self) {
         for own in &mut self.state.own {
             own.value = own.initial;
@@ -390,7 +586,10 @@ impl Selector {
         self.waits.fill(0);
     }
 
-    /// Takes the polyphonic pressure of a key, for `lopolyaft`, `hipolyaft` and source 130.
+    /// Records how hard one key is pressed (polyphonic aftertouch).
+    ///
+    /// `lopolyaft`, `hipolyaft` and source 130 read it. See [`Selector`] for an example of a
+    /// selector.
     pub fn poly_pressure(&mut self, channel: MidiChannel, key: NoteNumber, value: U7) {
         self.state.poly_pressure[usize::from(channel.get() & 15)][usize::from(key.get())] =
             value.get();
@@ -401,12 +600,14 @@ impl Selector {
         self.state.bipolar = 2.0 * self.random.unit() - 1.0;
     }
 
-    /// A note-on; at velocity 0 it is a note-off.
+    /// Handles a key going down. At velocity 0 it is a note-off.
     ///
-    /// Returns the note's record, the [`Strike::record`] of every voice the note leads to, a
-    /// release region's that starts later among them, also where no region starts now. A
-    /// note-on of a key already down keeps that key's record. `None` for a note-off, and for a
-    /// bank the selector was not made for.
+    /// Returns the note's [`NoteRecord`], which every voice of the note carries in
+    /// [`Strike::record`], a release voice that starts later included. It does so even if no region
+    /// starts now. A key already down keeps its record.
+    ///
+    /// Returns `None` for a note-off, and for a bank the selector was not made for. See
+    /// [`Selector`] for an example.
     pub fn note_on<W: World, O: Orders>(
         &mut self,
         bank: &Bank,
@@ -501,8 +702,10 @@ impl Selector {
         Some(record)
     }
 
-    /// The key came up. Each region's own pedals are applied: a release waits while one of them
-    /// holds, and a `trigger=release` region with it.
+    /// Handles a key coming up.
+    ///
+    /// Each region follows its own pedals. While one of them keeps the key, its release waits, and
+    /// so does a `trigger=release` region. See [`Selector`] for an example.
     pub fn note_off<W: World, O: Orders>(
         &mut self,
         bank: &Bank,
@@ -520,9 +723,11 @@ impl Selector {
         self.flush(bank, None, world, out);
     }
 
-    /// Every key down on `channels` comes up, each as by [`note_off`](Self::note_off), in one
-    /// message: All Notes Off, or a mode message that does as it. No release region it starts is
-    /// turned off by another of them.
+    /// Lifts every key that is down on `channels`, as one message.
+    ///
+    /// Use it for All Notes Off, or a mode message that does the same. Each key comes up as by
+    /// [`note_off`](Self::note_off), except that no release region started here is turned off by
+    /// another of them. See [`Selector`] for how a selector is set up.
     pub fn all_notes_off<W: World, O: Orders>(
         &mut self,
         bank: &Bank,
@@ -644,19 +849,21 @@ impl Selector {
         }
     }
 
-    /// A message on `channel` that changes the controllers `numbers`, one of them for a Control
-    /// Change and many for Reset All Controllers, which reaches the channels `reached`: `channel`
-    /// alone, or, from the Manager Channel of an MPE zone, every channel of the zone. `world`
-    /// already has the new value on each of them.
+    /// Handles a controller that moved: `numbers` changed on `channel`.
     ///
-    /// The pedals of each channel reached move, and what waited for them there ends, with its
-    /// `trigger=release` regions on the channel the note was struck on. The `on_loccN` and
-    /// `stop_loccN` regions are asked once, of `channel`, so one message starts a region once:
-    /// their `lochan` and `hichan` are of `channel`.
+    /// Pass one number for a Control Change, and every number that moved for Reset All Controllers.
+    /// `reached` is the channels the message reaches: `channel` alone, or every channel of the zone
+    /// for a message from the Manager Channel of an MPE zone. `world` must already give the new
+    /// values.
     ///
-    /// One of the instrument's own controllers is no channel's: it is set by
-    /// [`set_instrument_controller`](Self::set_instrument_controller), and here it changes
-    /// nothing.
+    /// The pedals of each channel reached move, and what waited for them there ends. Its
+    /// `trigger=release` regions play on the channel the note was struck on. The `on_loccN` and
+    /// `stop_loccN` regions are asked once, for `channel`, so one message starts a region once.
+    /// Their `lochan` and `hichan` are tested against `channel`.
+    ///
+    /// One of the instrument's own controllers belongs to no channel. Set it with
+    /// [`set_instrument_controller`](Self::set_instrument_controller). Passing its number here does
+    /// nothing. See [`Selector`] for how a selector is set up.
     pub fn controller<W: World, O: Orders>(
         &mut self,
         bank: &Bank,
@@ -707,19 +914,23 @@ impl Selector {
         self.flush(bank, Some(channel), world, out);
     }
 
-    /// Sets one of the instrument's own controllers
-    /// ([`Bank::instrument_controllers`]), and does what a controller's message does: it starts
-    /// the `on_loccN` regions and stops the `stop_loccN` ones. A region it starts plays on the
-    /// lowest channel its `lochan` and `hichan` admit, the controller being no channel's.
-    /// `world` gives the channels' state for the regions' other conditions. No pedal is moved:
-    /// `sustain_cc` and `sostenuto_cc` name a MIDI controller, 0 to 127.
+    /// Moves one of the instrument's own controllers
+    /// ([`Bank::instrument_controllers`]).
     ///
-    /// Voices and conditions read the value from [`state`](Self::state).
+    /// It does what a controller message does: it starts the `on_loccN` regions and stops the
+    /// `stop_loccN` ones. A region it starts plays on the lowest channel that its `lochan` and
+    /// `hichan` admit. `world` gives the channels' state for the regions' other conditions. No
+    /// pedal moves, since `sustain_cc` and `sostenuto_cc` name a MIDI controller, 0 to 127. Voices
+    /// and conditions read the value from [`state`](Self::state).
     ///
     /// # Errors
     ///
-    /// [`ControllerError::Unknown`] where `number` is not one of the instrument's own, and
-    /// [`ControllerError::OtherBank`] where `bank` is not the selector's. Nothing changes.
+    /// - Returns [`ControllerError::Unknown`] if `number` is not one of the instrument's own.
+    /// - Returns [`ControllerError::OtherBank`] if `bank` is not the selector's.
+    ///
+    /// Nothing changes in either case.
+    ///
+    /// See [`Bank::instrument_controllers`] for an example.
     pub fn set_instrument_controller<W: World, O: Orders>(
         &mut self,
         bank: &Bank,
@@ -735,15 +946,17 @@ impl Selector {
         Ok(())
     }
 
-    /// Gives one of the instrument's own controllers a value that is no message: no region
-    /// starts or stops and no round robin moves. Voices and conditions read it from then on, and
-    /// setting the same value again starts nothing. It is for a value the caller had set already,
-    /// on a selector that has not got it: one made for the same instrument or for a new one, or
-    /// one [`reset`](Self::reset) has just put back.
+    /// Puts back the value of one of the instrument's own controllers, without playing anything.
+    ///
+    /// No region starts or stops and no round robin moves. Use it for a value you had set before,
+    /// on a selector that does not have it: a new one, or one just [`reset`](Self::reset). Voices
+    /// and conditions read the value from then on, and setting the same value again starts nothing.
     ///
     /// # Errors
     ///
     /// As [`set_instrument_controller`](Self::set_instrument_controller).
+    ///
+    /// See [`Bank::instrument_controllers`] for an example.
     pub fn restore_instrument_controller(
         &mut self,
         bank: &Bank,
