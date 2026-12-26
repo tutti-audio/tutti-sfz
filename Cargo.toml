@@ -37,7 +37,7 @@ debug_assert_with_mut_call = "warn"
 # The units.
 tutti-units = { git = "https://github.com/tutti-audio/tutti-units", rev = "3c1b1b05e59207b4966eac702d26c956ed9b8d39", version = "0.1.0", default-features = false }
 # `U7` and `NoteNumber`.
-tutti-midi1 = { git = "https://github.com/tutti-audio/tutti-midi-spec", rev = "16dc69d9259ecd2157a983da3e281901acc1f15e", version = "0.1.0", default-features = false }
+tutti-midi1 = { git = "https://github.com/tutti-audio/tutti-midi-spec", rev = "d361eac8f261bba60dfaf7f31cbbe60b7934d824", version = "0.1.0", default-features = false }
 # `tutti-sfz`: the sample planes a bank holds and a voice reads.
 tutti-buffers = { git = "https://github.com/tutti-audio/tutti-buffers", rev = "c7a169b9d93cc75959d4bd389025eefb3ce7f18a", version = "0.1.0", default-features = false }
 # `tutti-sfz`: the voice's parts.
