@@ -40,11 +40,12 @@ jobs:
       # A target with no 64-bit atomics and no std: each crate builds for it alone, with no features
       # and with every one that needs no std.
       - run: |
+          metadata=$(cargo metadata --no-deps --format-version 1 --locked)
           for crate in tutti-sfz-file tutti-sfz; do
+            features=$(echo "$metadata" | jq -r --arg crate "$crate" '.packages[] | select(.name == $crate) | .features | keys - ["default", "std"] | join(",")')
             cargo build -p "$crate" --no-default-features --target thumbv7em-none-eabihf --locked
+            cargo build -p "$crate" --features "$features" --target thumbv7em-none-eabihf --locked
           done
-          cargo build -p tutti-sfz-file --all-features --target thumbv7em-none-eabihf --locked
-          cargo build -p tutti-sfz --features decode-wav,decode-aiff,decode-flac,decode-vorbis,decode-mp3 --target thumbv7em-none-eabihf --locked
 
   # The spec is the oracle: every clause of conformance/*.txt says where it stands, and the
   # `/// Spec:` test tags name those clauses (xtask/src/conformance).

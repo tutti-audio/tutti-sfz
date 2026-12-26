@@ -218,7 +218,7 @@ fn each_tolerated_fault_is_listed_with_its_line() {
         "volume=1\n\
          <bogus> volume=2\n\
          <group> volume=12 bend_up=abc count=1.5\n\
-         hint_ram_based=1\n\
+         hint_stealing=1\n\
          <region> sample=a.wav nope=1 key=1 key=2\n\
          <region> sample=b.wav lokey=9 hikey=3 script=s\n\
          <region> volume=1\n\
@@ -238,7 +238,7 @@ fn each_tolerated_fault_is_listed_with_its_line() {
             at("malformed value", "bend_up", 3),
             at("value out of range, clamped", "volume", 3),
             at("fraction rounded", "count", 3),
-            at("hint", "hint_ram_based", 4),
+            at("hint", "hint_stealing", 4),
             at("unknown opcode", "nope", 5),
             at("repeated opcode", "key", 5),
             at("opcode under the wrong header", "script", 6),

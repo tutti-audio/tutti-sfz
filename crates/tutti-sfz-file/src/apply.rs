@@ -513,6 +513,7 @@ impl<'a> Builder<'a> {
                 }
             }
             "waveguide" => set(&mut play.waveguide, v.switch()),
+            "hint_ram_based" => set(&mut play.ram_based, v.flag()),
             "sample_quality" => some(&mut play.quality, v.bounded(1, 10).map(|x| x as u8)),
             "mdN" if n == [5] => some(&mut self.aside.checksum, v.text()),
             "oscillator" => some(&mut self.region.oscillator.enabled, v.switch()),

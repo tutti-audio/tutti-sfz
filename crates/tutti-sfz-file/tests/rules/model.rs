@@ -570,3 +570,16 @@ fn every_setting_is_its_value_in_the_parameters_unit() {
         );
     }
 }
+
+/// `hint_ram_based=1` asks for a region's sample to be in memory whole, and is the one hint read:
+/// it is inherited as any opcode, and no other hint is.
+#[test]
+fn the_ram_based_hint_is_read() {
+    let sfz = read(
+        "<group> hint_ram_based=1 <region> sample=a <group> <region> sample=b \
+         <region> sample=c hint_ram_based=0",
+    );
+    let ram: Vec<bool> = sfz.regions().iter().map(|r| r.playback.ram_based).collect();
+    assert_eq!(ram, [true, false, false]);
+    assert!(sfz.ignored().is_empty(), "{:?}", sfz.ignored());
+}

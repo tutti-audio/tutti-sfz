@@ -17,6 +17,8 @@ mod parts;
 mod playback;
 mod polyphony;
 mod select;
+#[cfg(feature = "std")]
+mod streamed;
 
 use std::sync::Arc;
 

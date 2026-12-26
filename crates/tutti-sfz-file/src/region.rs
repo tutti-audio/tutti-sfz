@@ -463,6 +463,8 @@ pub struct Playback {
     pub waveguide: bool,
     /// `sample_quality`.
     pub quality: Option<u8>,
+    /// `hint_ram_based`: the sample is to be in memory whole, however an instrument is played.
+    pub ram_based: bool,
 }
 
 /// The oscillator opcodes.

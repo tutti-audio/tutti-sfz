@@ -9,15 +9,41 @@ use tutti_dsp_oscillator::OscillatorWave;
 use tutti_dsp_synthesis::Wavetable;
 
 use tutti_audio_file::io::{Read, Seek};
-use tutti_buffers::{AnyAudioBuf, I24, PlanesBuf, Sample as _};
+use tutti_buffers::{AnyAudioBuf, PlanesBuf, Sample as _};
 use tutti_sfz_file::{
     Control, CurveIndex, DepthSource, Generator, Modulation, PolyphonyLimit, Region, RegionIndex,
-    SampleRef, Sfz, Source, SourceNumber, Text, TriggerKind,
+    SampleRef, Sfz, Source, SourceNumber, Text,
 };
 use tutti_units::{Normalized, SampleRate};
 
 use crate::filter::MAX_BANDS;
+use crate::frames::{Frames, Stored};
 use crate::modulation;
+use crate::voice;
+
+#[cfg(all(
+    feature = "std",
+    any(
+        feature = "decode-wav",
+        feature = "decode-aiff",
+        feature = "decode-flac",
+        feature = "decode-vorbis",
+        feature = "decode-mp3"
+    )
+))]
+mod streamed;
+
+#[cfg(all(
+    feature = "std",
+    any(
+        feature = "decode-wav",
+        feature = "decode-aiff",
+        feature = "decode-flac",
+        feature = "decode-vorbis",
+        feature = "decode-mp3"
+    )
+))]
+pub use streamed::{OpenSampleError, ReadSeek, Whole, WholeReason};
 
 /// Where a bank has its sample files from. The caller owns every file and search path.
 pub trait SampleSource {
@@ -142,56 +168,6 @@ pub struct InitialController {
     pub origin: Origin,
 }
 
-/// The frames of a decoded file, one plane a channel, in the format the file has them in.
-///
-/// Unsigned 8-bit becomes 16-bit, exactly. A 64-bit float becomes 32-bit, rounded. Every other
-/// format is kept.
-#[derive(Debug, Clone)]
-pub(crate) enum Frames {
-    I16(PlanesBuf<i16>),
-    I24(PlanesBuf<I24>),
-    I32(PlanesBuf<i32>),
-    F32(PlanesBuf<f32>),
-}
-
-impl Frames {
-    pub(crate) fn channels(&self) -> usize {
-        match self {
-            Self::I16(p) => p.channels().count(),
-            Self::I24(p) => p.channels().count(),
-            Self::I32(p) => p.channels().count(),
-            Self::F32(p) => p.channels().count(),
-        }
-    }
-
-    /// The first channel, as 32-bit float.
-    fn first_channel(&self) -> Vec<f32> {
-        fn floats<T: tutti_buffers::Sample + Copy>(planes: &PlanesBuf<T>) -> Vec<f32> {
-            planes
-                .as_planes()
-                .plane(0)
-                .iter()
-                .map(|&s| s.convert_to())
-                .collect()
-        }
-        match self {
-            Self::I16(p) => floats(p),
-            Self::I24(p) => floats(p),
-            Self::I32(p) => floats(p),
-            Self::F32(p) => floats(p),
-        }
-    }
-
-    pub(crate) fn len(&self) -> usize {
-        match self {
-            Self::I16(p) => p.frames().get(),
-            Self::I24(p) => p.frames().get(),
-            Self::I32(p) => p.frames().get(),
-            Self::F32(p) => p.frames().get(),
-        }
-    }
-}
-
 /// A loop a sample file states: its frames, the end excluded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct FileLoop {
@@ -216,6 +192,17 @@ pub(crate) struct Sample {
     pub(crate) frames: Frames,
     pub(crate) sample_rate: SampleRate,
     pub(crate) stated: Stated,
+    #[cfg(all(
+        feature = "std",
+        any(
+            feature = "decode-wav",
+            feature = "decode-aiff",
+            feature = "decode-flac",
+            feature = "decode-vorbis",
+            feature = "decode-mp3"
+        )
+    ))]
+    paged: Option<streamed::Paged>,
 }
 
 /// What a region reads.
@@ -264,6 +251,28 @@ pub struct Bank {
     pub(crate) by_controller: Vec<u32>,
     /// The keys that are key switches.
     pub(crate) switch_keys: [bool; 128],
+    #[cfg(all(
+        feature = "std",
+        any(
+            feature = "decode-wav",
+            feature = "decode-aiff",
+            feature = "decode-flac",
+            feature = "decode-vorbis",
+            feature = "decode-mp3"
+        )
+    ))]
+    stream: Option<streamed::Stream>,
+    #[cfg(all(
+        feature = "std",
+        any(
+            feature = "decode-wav",
+            feature = "decode-aiff",
+            feature = "decode-flac",
+            feature = "decode-vorbis",
+            feature = "decode-mp3"
+        )
+    ))]
+    whole: Vec<streamed::Whole>,
 }
 
 impl Bank {
@@ -318,6 +327,13 @@ impl Bank {
     /// Every region with its number.
     pub(crate) fn numbered(&self) -> impl Iterator<Item = (RegionIndex, &Region)> {
         self.regions.iter().map(|(index, region)| (*index, region))
+    }
+
+    /// Returns the memory the decoded samples take, in bytes: all of each, or of a streamed bank
+    /// the part that stays.
+    #[must_use]
+    pub fn resident_bytes(&self) -> usize {
+        self.samples.iter().map(|s| s.frames.bytes()).sum()
     }
 
     /// The regions that cannot sound.
@@ -416,32 +432,21 @@ impl Bank {
         self.samples.get(number)
     }
 
-    /// The root key of a region: `pitch_keycenter`, or the sample file's for
-    /// `pitch_keycenter=sample`, which is note 0 where the file states none
-    /// (`opcodes/pitch_keycenter`).
+    /// The root key of a region ([`voice::keycenter`]).
     pub(crate) fn keycenter(&self, index: RegionIndex) -> u8 {
-        match self.region(index).map(|region| region.pitch.keycenter) {
-            Some(tutti_sfz_file::Keycenter::Note(note)) => note.get(),
-            _ => match self.sound(index) {
-                Sound::Sample(n) | Sound::Table { sample: n, .. } => {
-                    self.sample(n).and_then(|s| s.stated.root).unwrap_or(0)
-                }
-                _ => 0,
-            },
-        }
+        let root = match self.sound(index) {
+            Sound::Sample(n) | Sound::Table { sample: n, .. } => {
+                self.sample(n).and_then(|s| s.stated.root)
+            }
+            _ => None,
+        };
+        self.region(index)
+            .map_or(0, |region| voice::keycenter(region, root))
     }
 
-    /// Whether the region plays to its end whatever the key does: `loop_mode=one_shot`, `count`,
-    /// and a release trigger (`opcodes/trigger`: "as if loop_mode was set to one_shot").
+    /// Whether the region plays to its end whatever the key does ([`voice::one_shot`]).
     pub(crate) fn is_one_shot(&self, index: RegionIndex) -> bool {
-        self.region(index).is_some_and(|region| {
-            region.playback.loop_mode == Some(tutti_sfz_file::LoopMode::OneShot)
-                || region.playback.count.is_some_and(|n| n > 0)
-                || matches!(
-                    region.trigger.kind,
-                    TriggerKind::Release | TriggerKind::ReleaseKey
-                )
-        })
+        self.region(index).is_some_and(voice::one_shot)
     }
 }
 
@@ -461,6 +466,28 @@ struct Loading {
     /// What each region reads, for the regions done so far.
     sounds: Vec<Sound>,
     skipped: Vec<Skipped>,
+    #[cfg(all(
+        feature = "std",
+        any(
+            feature = "decode-wav",
+            feature = "decode-aiff",
+            feature = "decode-flac",
+            feature = "decode-vorbis",
+            feature = "decode-mp3"
+        )
+    ))]
+    streaming: Option<streamed::StreamLoad>,
+    #[cfg(all(
+        feature = "std",
+        any(
+            feature = "decode-wav",
+            feature = "decode-aiff",
+            feature = "decode-flac",
+            feature = "decode-vorbis",
+            feature = "decode-mp3"
+        )
+    ))]
+    whole: Vec<streamed::Whole>,
 }
 
 impl Loading {
@@ -519,6 +546,37 @@ impl Loading {
         Ok(ControlFlow::Break(()))
     }
 
+    /// Keeps the sample of the file at `path`, and returns its number.
+    fn file<S: SampleSource>(
+        &mut self,
+        sfz: &Sfz,
+        samples: &S,
+        path: &Text,
+    ) -> Result<usize, SkipReason> {
+        // Only a streamed load reads the regions of the file here.
+        let _ = sfz;
+        #[cfg(all(
+            feature = "std",
+            any(
+                feature = "decode-wav",
+                feature = "decode-aiff",
+                feature = "decode-flac",
+                feature = "decode-vorbis",
+                feature = "decode-mp3"
+            )
+        ))]
+        if let Some(streaming) = &self.streaming {
+            let (sample, reason) = streaming.sample(sfz, samples, path)?;
+            self.decoded.push(sample);
+            if let Some(reason) = reason {
+                let path = path.clone();
+                self.whole.push(streamed::Whole { path, reason });
+            }
+            return Ok(self.decoded.len() - 1);
+        }
+        whole(samples, path).and_then(|bytes| keep(&mut self.decoded, &bytes))
+    }
+
     /// Finds what the region numbered `index` reads, reading its file if none has.
     fn region<S: SampleSource>(
         &mut self,
@@ -527,18 +585,11 @@ impl Loading {
         index: RegionIndex,
         region: &Region,
     ) {
-        let decoded = &mut self.decoded;
-        let mut keep = |bytes: &[u8]| {
-            decode(bytes).map(|sample| {
-                decoded.push(sample);
-                decoded.len() - 1
-            })
-        };
         let found = match &region.source {
             SampleRef::File(path) => Some(match self.files.get(path) {
                 Some(&had) => had,
                 None => {
-                    let had = whole(samples, path).and_then(|bytes| keep(&bytes));
+                    let had = self.file(sfz, samples, path);
                     self.files.insert(path.clone(), had);
                     had
                 }
@@ -549,7 +600,23 @@ impl Loading {
                     let had = sfz
                         .embedded(name.as_bytes())
                         .ok_or(SkipReason::Missing)
-                        .and_then(&mut keep);
+                        .and_then(|bytes| keep(&mut self.decoded, bytes));
+                    #[cfg(all(
+                        feature = "std",
+                        any(
+                            feature = "decode-wav",
+                            feature = "decode-aiff",
+                            feature = "decode-flac",
+                            feature = "decode-vorbis",
+                            feature = "decode-mp3"
+                        )
+                    ))]
+                    if had.is_ok() && self.streaming.is_some() {
+                        self.whole.push(streamed::Whole {
+                            path: name.clone(),
+                            reason: streamed::WholeReason::Embedded,
+                        });
+                    }
                     self.embedded.insert(name.clone(), had);
                     had
                 }
@@ -661,6 +728,28 @@ impl Loading {
             curves,
             sounds,
             samples: self.decoded,
+            #[cfg(all(
+                feature = "std",
+                any(
+                    feature = "decode-wav",
+                    feature = "decode-aiff",
+                    feature = "decode-flac",
+                    feature = "decode-vorbis",
+                    feature = "decode-mp3"
+                )
+            ))]
+            stream: self.streaming.map(|streaming| streaming.stream),
+            #[cfg(all(
+                feature = "std",
+                any(
+                    feature = "decode-wav",
+                    feature = "decode-aiff",
+                    feature = "decode-flac",
+                    feature = "decode-vorbis",
+                    feature = "decode-mp3"
+                )
+            ))]
+            whole: self.whole,
             tables: self.tables,
             skipped: self.skipped,
             by_key,
@@ -944,6 +1033,14 @@ fn initial_controllers(control: &Control) -> Vec<InitialController> {
     out
 }
 
+/// Keeps the sample that `bytes` decodes to, and returns its number.
+fn keep(decoded: &mut Vec<Sample>, bytes: &[u8]) -> Result<usize, SkipReason> {
+    decode(bytes).map(|sample| {
+        decoded.push(sample);
+        decoded.len() - 1
+    })
+}
+
 /// The bytes of the whole file at `path`.
 fn whole<S: SampleSource>(samples: &S, path: &Text) -> Result<Vec<u8>, SkipReason> {
     let mut reader = samples.open(path).map_err(|_| SkipReason::Missing)?;
@@ -1003,31 +1100,37 @@ fn plain(audio: AnyAudioBuf) -> Result<Sample, SkipReason> {
     let (frames, rate) = match audio {
         // A FLAC file of 4 to 8 bits (RFC 9639 §9.1.4) or an AIFF file of up to 8.
         AnyAudioBuf::I8(a) => (
-            Frames::I16(PlanesBuf::from_planes(a.as_planes()).map(|s| s.convert_to())),
+            Frames::I16(Stored::whole(
+                PlanesBuf::from_planes(a.as_planes()).map(|s| s.convert_to()),
+            )),
             a.spec().sample_rate,
         ),
         AnyAudioBuf::U8(a) => (
-            Frames::I16(PlanesBuf::from_planes(a.as_planes()).map(|s| s.convert_to())),
+            Frames::I16(Stored::whole(
+                PlanesBuf::from_planes(a.as_planes()).map(|s| s.convert_to()),
+            )),
             a.spec().sample_rate,
         ),
         AnyAudioBuf::I16(a) => (
-            Frames::I16(PlanesBuf::from_planes(a.as_planes())),
+            Frames::I16(Stored::whole(PlanesBuf::from_planes(a.as_planes()))),
             a.spec().sample_rate,
         ),
         AnyAudioBuf::I24(a) => (
-            Frames::I24(PlanesBuf::from_planes(a.as_planes())),
+            Frames::I24(Stored::whole(PlanesBuf::from_planes(a.as_planes()))),
             a.spec().sample_rate,
         ),
         AnyAudioBuf::I32(a) => (
-            Frames::I32(PlanesBuf::from_planes(a.as_planes())),
+            Frames::I32(Stored::whole(PlanesBuf::from_planes(a.as_planes()))),
             a.spec().sample_rate,
         ),
         AnyAudioBuf::F32(a) => (
-            Frames::F32(PlanesBuf::from_planes(a.as_planes())),
+            Frames::F32(Stored::whole(PlanesBuf::from_planes(a.as_planes()))),
             a.spec().sample_rate,
         ),
         AnyAudioBuf::F64(a) => (
-            Frames::F32(PlanesBuf::from_planes(a.as_planes()).map(|s| s.convert_to())),
+            Frames::F32(Stored::whole(
+                PlanesBuf::from_planes(a.as_planes()).map(|s| s.convert_to()),
+            )),
             a.spec().sample_rate,
         ),
         _ => return Err(SkipReason::Decode),
@@ -1036,6 +1139,17 @@ fn plain(audio: AnyAudioBuf) -> Result<Sample, SkipReason> {
         frames,
         sample_rate: rate,
         stated: Stated::default(),
+        #[cfg(all(
+            feature = "std",
+            any(
+                feature = "decode-wav",
+                feature = "decode-aiff",
+                feature = "decode-flac",
+                feature = "decode-vorbis",
+                feature = "decode-mp3"
+            )
+        ))]
+        paged: None,
     })
 }
 
@@ -1081,7 +1195,7 @@ fn is_wav_wavetable(file: &[u8]) -> bool {
 /// Whether an AIFF or AIFF-C file is marked as a wavetable, its chunks read as
 /// [`is_wav_wavetable`] reads a WAV file's.
 #[cfg(feature = "decode-aiff")]
-fn is_aiff_wavetable(file: &[u8]) -> bool {
+pub(crate) fn is_aiff_wavetable(file: &[u8]) -> bool {
     let Ok(chunks) = tutti_aiff::chunks(file) else {
         return false;
     };
@@ -1095,7 +1209,7 @@ fn is_aiff_wavetable(file: &[u8]) -> bool {
 /// What a WAV file states besides its samples: the root key and the first loop of its `smpl`
 /// chunk, and whether it is a wavetable.
 #[cfg(any(feature = "decode-wav", feature = "decode-flac"))]
-fn wav_instrument(stated: &mut Stated, file: &[u8]) {
+pub(crate) fn wav_instrument(stated: &mut Stated, file: &[u8]) {
     stated.wavetable = is_wav_wavetable(file);
     // A faulty `smpl` chunk leaves the samples good.
     if let Ok(Some(instrument)) = tutti_wav::Instrument::parse(file) {
@@ -1109,7 +1223,7 @@ fn wav_instrument(stated: &mut Stated, file: &[u8]) {
 
 /// The root key and the sustain loop of an AIFF file, where its `INST` chunk states them.
 #[cfg(any(feature = "decode-aiff", feature = "decode-flac"))]
-fn aiff_instrument(stated: &mut Stated, file: &[u8]) {
+pub(crate) fn aiff_instrument(stated: &mut Stated, file: &[u8]) {
     if let Ok(Some(instrument)) = tutti_aiff::Instrument::parse(file) {
         stated.root = instrument.base_note;
         stated.looped = instrument.sustain_loop.map(|l| FileLoop {
@@ -1145,7 +1259,7 @@ fn decode_flac(file: &[u8]) -> Result<Sample, SkipReason> {
 
 /// The root key and the loop of the file that the FLAC file with `blocks` was made from.
 #[cfg(feature = "decode-flac")]
-fn flac_instrument(
+pub(crate) fn flac_instrument(
     stated: &mut Stated,
     blocks: Result<Vec<tutti_flac::ApplicationBlock>, tutti_flac::DecodeError>,
 ) {

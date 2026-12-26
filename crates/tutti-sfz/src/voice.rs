@@ -1,20 +1,20 @@
 //! One region sounding one note.
 
-use tutti_buffers::{Float, I24, Planes, PlanesMut};
+use tutti_buffers::{Float, PlanesMut};
 use tutti_dsp_interpolation::{Curvature, Exponent, Law, Modulation, Offset};
 use tutti_dsp_noise::{Noise, NoiseColour};
 use tutti_dsp_nonlinear::rectify;
 use tutti_dsp_quantization::BitCrusherControls;
 use tutti_dsp_sample::{
-    Crossfade, Direction, Interpolation, Loop, LoopMode as ReadLoop, LoopType as ReadType,
-    ReadRate, SampleLayout, SamplePoint, SampleReader,
+    Crossfade, Direction, FrameAccess, Interpolation, Loop, LoopMode as ReadLoop,
+    LoopType as ReadType, ReadRate, SampleLayout, SamplePoint, SampleReader,
 };
 use tutti_dsp_synthesis::{Envelope, EnvelopeDesign, EnvelopeStage};
 use tutti_sfz_file::{
     Amount, ControllerRange, End, Envelope as EnvelopeSettings, EnvelopeField, EnvelopeId,
     FilterSlot, FilterType, FrequencyDepth, Lfo as LfoSettings, LfoField, LfoId, LoopMode,
     LoopType, NoiseFilter, OffMode, OffsetMode, PlayDirection, Region, RegionIndex, Source,
-    SourceNumber,
+    SourceNumber, TriggerKind,
 };
 use tutti_units::{
     Amplitude, Bipolar, Cents, Db, Hz, Losses, Normalized, Real, SampleRate, Samples, Seconds,
@@ -23,8 +23,9 @@ use tutti_units::{
 use crate::amplitude::{self, Placement};
 use crate::tone::{Cycle, Hiss, Waves};
 
-use crate::bank::{Bank, Frames, Sample, Sound};
+use crate::bank::{Bank, FileLoop, Sample, Sound};
 use crate::filter::{Chain, Controls, Design, MAX_BANDS};
+use crate::frames::Frames;
 use crate::inputs::{ChannelInputs, InstrumentState, World};
 use crate::modulation::{self, Generators, MAX_LFOS, MAX_STEPS, Oscillator, Points, Shape};
 use crate::moves::{
@@ -474,15 +475,18 @@ impl<F: Float + SamplePoint<F>> Voice<F> {
     }
 }
 
-/// Reads `left.len()` frames, at most [`PERIOD`], of planes of one or two channels.
-fn read<F: Float, S: SamplePoint<F>>(
+/// Reads `left.len()` frames, at most [`PERIOD`], of a sample of one or two channels. A frame
+/// the sample has not is silence.
+fn read<F: Float, A: FrameAccess + ?Sized>(
     reader: &mut SampleReader,
-    planes: Planes<'_, S>,
+    sample: &A,
     interpolation: Interpolation<'_, F>,
     rate: ReadRate,
     left: &mut [F],
     right: &mut [F],
-) {
+) where
+    A::Sample: SamplePoint<F>,
+{
     let n = left.len();
     let still = [F::ZERO; PERIOD];
     let modulation = Modulation {
@@ -490,15 +494,23 @@ fn read<F: Float, S: SamplePoint<F>>(
         frames: &still[..n],
     };
     let mut block = [F::ZERO; 2 * PERIOD];
-    let stereo = planes.channels().count() == 2;
+    let mut missing = [false; PERIOD];
+    let stereo = sample.channels().count() == 2;
     let out = if stereo {
-        PlanesMut::new(&mut block[..2 * n], planes.channels()).ok()
+        PlanesMut::new(&mut block[..2 * n], sample.channels()).ok()
     } else {
         Some(PlanesMut::mono(&mut block[..n]))
     };
-    // The planes have the sample's length and width, so the read is not refused.
+    // The sample has the length and width of the reader's, so the read is not refused.
     if let Some(mut out) = out {
-        let _ = reader.read(planes, interpolation, rate, modulation, &mut out);
+        let _ = reader.read_from(
+            sample,
+            interpolation,
+            rate,
+            modulation,
+            &mut out,
+            &mut missing[..n],
+        );
     }
     left.copy_from_slice(&block[..n]);
     let second = if stereo { n } else { 0 };
@@ -693,10 +705,7 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
                 Amount::Offset(f) => Some(f.get() as f64),
                 _ => None,
             });
-            let units = match playback.offset_mode {
-                OffsetMode::Percent => units.clamp(0.0, 100.0) / 100.0 * length as f64,
-                _ => units,
-            };
+            let units = offset_units(playback.offset_mode, units, length);
             let offset = <f64 as Real>::floor((units + random).max(0.0)) as usize;
             // `end` is the last frame played (`opcodes/end`).
             let stop = match playback.end {
@@ -1412,27 +1421,14 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
                 }
                 let (l, r) = (&mut left[done..done + m], &mut right[done..done + m]);
                 match &sample.frames {
-                    Frames::I16(p) => {
-                        read::<F, i16>(reader, p.as_planes(), interpolation, speed, l, r)
-                    }
-                    Frames::I24(p) => {
-                        read::<F, I24>(reader, p.as_planes(), interpolation, speed, l, r)
-                    }
-                    Frames::I32(p) => {
-                        read::<F, i32>(reader, p.as_planes(), interpolation, speed, l, r)
-                    }
+                    Frames::I16(p) => read::<F, _>(reader, p, interpolation, speed, l, r),
+                    Frames::I24(p) => read::<F, _>(reader, p, interpolation, speed, l, r),
+                    Frames::I32(p) => read::<F, _>(reader, p, interpolation, speed, l, r),
                     Frames::F32(p) => {
                         // 32-bit data is read as 32-bit and widened, which is exact.
                         let mut a = [0.0_f32; PERIOD];
                         let mut b = [0.0_f32; PERIOD];
-                        read::<f32, f32>(
-                            reader,
-                            p.as_planes(),
-                            single,
-                            speed,
-                            &mut a[..m],
-                            &mut b[..m],
-                        );
+                        read::<f32, _>(reader, p, single, speed, &mut a[..m], &mut b[..m]);
                         for (out, x) in l.iter_mut().zip(a) {
                             *out = F::from_design(f64::from(x));
                         }
@@ -1633,6 +1629,105 @@ fn stored(direction: Direction, length: usize, start: usize, end: usize) -> (usi
     }
 }
 
+/// The loop mode of a region over a file that states a loop or not: the file's loop plays
+/// unless `loop_mode` says otherwise (`opcodes/loop_mode`), a release trigger plays once unless
+/// told (`opcodes/trigger`), and `count` plays the region that many times.
+pub(crate) fn loop_mode(region: &Region, file_looped: bool, one_shot: bool) -> LoopMode {
+    let playback = &region.playback;
+    if playback.count.is_some_and(|n| n > 0) {
+        return LoopMode::OneShot;
+    }
+    playback.loop_mode.unwrap_or(if one_shot {
+        LoopMode::OneShot
+    } else if file_looped {
+        LoopMode::Continuous
+    } else {
+        LoopMode::NoLoop
+    })
+}
+
+/// Whether a region of `mode` goes round a loop.
+pub(crate) fn loops(mode: LoopMode) -> bool {
+    matches!(mode, LoopMode::Continuous | LoopMode::Sustain)
+}
+
+/// Whether the region plays to its end whatever the key does: `loop_mode=one_shot`, `count`,
+/// and a release trigger (`opcodes/trigger`: "as if loop_mode was set to one_shot").
+pub(crate) fn one_shot(region: &Region) -> bool {
+    region.playback.loop_mode == Some(LoopMode::OneShot)
+        || region.playback.count.is_some_and(|n| n > 0)
+        || matches!(
+            region.trigger.kind,
+            TriggerKind::Release | TriggerKind::ReleaseKey
+        )
+}
+
+/// The loop of a region before its controllers move it: its first frame and the one after its
+/// last, in playback frames, for a voice that starts at `offset` and ends before `stop`.
+pub(crate) fn loop_points(
+    region: &Region,
+    file: Option<FileLoop>,
+    offset: usize,
+    stop: usize,
+) -> (i64, i64) {
+    let playback = &region.playback;
+    // `loop_end_offset` moves the file's points, not the text's (`opcodes/loop_end_offset`).
+    let file = file.map(|l| {
+        let end = l.end as i64 + i64::from(playback.loop_end_offset);
+        (l.start as i64, end)
+    });
+    // `loop_end` is the last frame of the loop (`opcodes/loop_end`). With no point anywhere the
+    // whole region loops (as sfizz).
+    let start = playback
+        .loop_start
+        .map(|s| s.get() as i64)
+        .or(file.map(|f| f.0))
+        .unwrap_or(offset as i64);
+    let end = playback
+        .loop_end
+        .map(|s| s.get() as i64 + 1)
+        .or(file.map(|f| f.1))
+        .unwrap_or(stop as i64);
+    (start, end)
+}
+
+/// The offset in frames of a sample of `length` that `units` of `offset` and its controllers
+/// make: frames, or a percentage of the sample with `offset_mode=percent`.
+pub(crate) fn offset_units(mode: OffsetMode, units: f64, length: usize) -> f64 {
+    match mode {
+        OffsetMode::Percent => units.clamp(0.0, 100.0) / 100.0 * length as f64,
+        _ => units,
+    }
+}
+
+/// The root key of a region over a file that states `root` or none: `pitch_keycenter`, or the
+/// file's for `pitch_keycenter=sample`, which is note 0 where it states none
+/// (`opcodes/pitch_keycenter`).
+pub(crate) fn keycenter(region: &Region, root: Option<u8>) -> u8 {
+    match region.pitch.keycenter {
+        tutti_sfz_file::Keycenter::Note(note) => note.get(),
+        _ => root.unwrap_or(0),
+    }
+}
+
+#[cfg(all(
+    feature = "std",
+    any(
+        feature = "decode-wav",
+        feature = "decode-aiff",
+        feature = "decode-flac",
+        feature = "decode-vorbis",
+        feature = "decode-mp3"
+    )
+))]
+/// The percentage `field` scales an LFO's depth by, or adds to that scale.
+pub(crate) fn lfo_depth(field: LfoField) -> Option<f64> {
+    match field {
+        LfoField::Depth(x) | LfoField::DepthAdd(x) => Some(x),
+        _ => None,
+    }
+}
+
 struct Layout {
     layout: SampleLayout,
     tuned: Option<Tuned>,
@@ -1663,45 +1758,16 @@ fn layout(
         .ok()?;
 
     let count = playback.count.filter(|&n| n > 0);
-    // The file's loop plays unless `loop_mode` says otherwise (`opcodes/loop_mode`); a release
-    // trigger plays once unless told (`opcodes/trigger`).
-    let mode = if count.is_some() {
-        LoopMode::OneShot
-    } else {
-        playback
-            .loop_mode
-            .unwrap_or(if bank.is_one_shot(strike.region) {
-                LoopMode::OneShot
-            } else if sample.stated.looped.is_some() {
-                LoopMode::Continuous
-            } else {
-                LoopMode::NoLoop
-            })
-    };
+    let file = sample.stated.looped;
+    let mode = loop_mode(region, file.is_some(), bank.is_one_shot(strike.region));
     let mut looped = None;
     if let Some(n) = count {
         // `count=N` plays the whole region N times (`opcodes/count`).
         if let Some(n) = core::num::NonZeroU32::new(n - 1) {
             looped = Some((offset, stop, Some(n)));
         }
-    } else if matches!(mode, LoopMode::Continuous | LoopMode::Sustain) {
-        // `loop_end_offset` moves the file's points, not the text's (`opcodes/loop_end_offset`).
-        let file = sample.stated.looped.map(|l| {
-            let end = l.end as i64 + i64::from(playback.loop_end_offset);
-            (l.start as i64, end)
-        });
-        // `loop_end` is the last frame of the loop (`opcodes/loop_end`). With no point anywhere
-        // the whole region loops (as sfizz).
-        let start = playback
-            .loop_start
-            .map(|s| s.get() as i64)
-            .or(file.map(|f| f.0))
-            .unwrap_or(offset as i64);
-        let end = playback
-            .loop_end
-            .map(|s| s.get() as i64 + 1)
-            .or(file.map(|f| f.1))
-            .unwrap_or(stop as i64);
+    } else if loops(mode) {
+        let (start, end) = loop_points(region, file, offset, stop);
         let moved = |pick: &dyn Fn(Amount) -> Option<f64>| sum(pick, 0.0) as i64;
         let start = start
             + moved(&|a| match a {

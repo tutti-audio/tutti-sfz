@@ -14,6 +14,21 @@
 //! it a [`SliceReader`] of bytes in memory. With `std` a sample file can also be read a span at a
 //! time, as `SampleFile`, in the format a bank keeps it in.
 //!
+//! # Streaming
+//!
+//! A load made `streamed` (`BankLoader::streamed`, with `std` and a `decode-*` feature) keeps of
+//! each sample the frames a note can need within [`StreamSettings::lead`] of its start, over
+//! every region that plays it: from every frame it can start at, at the highest pitch the text
+//! can raise it to, up to two octaves; a loop no longer than a page; and after the end of a loop
+//! that a release leaves. `Bank::whole` says which samples are in memory whole, and why. A
+//! pitch past what the text states, a device's tuning or a wider bend range set by MIDI, gets
+//! through the head sooner.
+//!
+//! # Saving settings
+//!
+//! The `serde` feature, off by default, gives `Serialize` and `Deserialize` to
+//! [`StreamSettings`] and [`Lead`].
+//!
 //! # The specification
 //!
 //! sfzformat.com (the repository `sfz/sfz.github.io` at the revision the workspace pins), read as
@@ -267,6 +282,7 @@ mod effect;
 ))]
 mod file;
 mod filter;
+mod frames;
 mod inputs;
 mod modulation;
 mod moves;
@@ -278,14 +294,37 @@ mod moves;
 mod parts;
 mod polyphony;
 mod random;
+#[cfg(all(
+    feature = "std",
+    any(
+        feature = "decode-wav",
+        feature = "decode-aiff",
+        feature = "decode-flac",
+        feature = "decode-vorbis",
+        feature = "decode-mp3"
+    )
+))]
+mod resident;
 mod select;
 mod sinc;
+mod stream;
 mod tone;
 mod voice;
 
 pub use bank::{
     Bank, BankError, BankLoader, InitialController, Origin, SampleSource, SkipReason, Skipped,
 };
+#[cfg(all(
+    feature = "std",
+    any(
+        feature = "decode-wav",
+        feature = "decode-aiff",
+        feature = "decode-flac",
+        feature = "decode-vorbis",
+        feature = "decode-mp3"
+    )
+))]
+pub use bank::{OpenSampleError, ReadSeek, Whole, WholeReason};
 #[cfg(all(
     feature = "std",
     any(
@@ -303,6 +342,7 @@ pub use modulation::{MAX_FLEX_ENVELOPES, MAX_FLEX_POINTS, MAX_LFOS};
 pub use polyphony::SoundingVoice;
 pub use select::{ControllerError, Draws, Note, NoteRecord, Orders, Selector, Strike};
 pub use sinc::SincTables;
+pub use stream::{Lead, LeadError, StreamSettings};
 pub use tutti_audio_file::{SliceReader, io};
 pub use tutti_dsp_sample::BandLimitError;
 pub use voice::{Inputs, Tuning, Voice, VoiceOutputs, VoiceSettings};

@@ -6,11 +6,13 @@ use core::fmt;
 use core::ops::Range;
 
 use tutti_audio_file::io::{Read, Seek, SeekFrom};
-use tutti_buffers::{ChannelCount, I24, Sample as _, SampleFormat, SignalSpec};
+use tutti_buffers::{ChannelCount, I24, PlanesBuf, Sample as _, SampleFormat, SignalSpec};
 use tutti_dsp_paging::{PageSample, WindowFilling};
 use tutti_units::{Frame, SampleRate, Samples};
 
 use crate::SkipReason;
+use crate::bank::Stated;
+use crate::frames::{Frames, Stored};
 
 /// The frames to decode at a time.
 const BLOCK: usize = 4096;
@@ -114,6 +116,7 @@ pub struct SampleFile<R: Read + Seek> {
     channels: ChannelCount,
     rate: SampleRate,
     frames: usize,
+    stated: Stated,
     /// The frames of the last read.
     read: Kept,
 }
@@ -171,6 +174,7 @@ impl<R: Read + Seek> SampleFile<R> {
         spec: SignalSpec,
         format: SampleFormat,
         frames: Option<Frame>,
+        stated: Stated,
     ) -> Result<Self, SampleFileError> {
         let refused = SampleFileError::Refused;
         let channels = spec.channels.channels();
@@ -187,30 +191,42 @@ impl<R: Read + Seek> SampleFile<R> {
             channels,
             rate: spec.sample_rate,
             frames: frames as usize,
+            stated,
             read: Kept::of(format)?,
         })
     }
 
     #[cfg(feature = "decode-wav")]
-    fn wav(reader: R) -> Result<Self, SampleFileError> {
+    fn wav(mut reader: R) -> Result<Self, SampleFileError> {
+        let chunks = without_samples(&mut reader, *b"data", u32::from_le_bytes, u32::to_le_bytes)?;
+        let mut stated = Stated::default();
+        crate::bank::wav_instrument(&mut stated, &chunks);
+        reader.seek(SeekFrom::Start(0)).map_err(failed)?;
         let decoder = tutti_wav::Reader::new(reader).map_err(failed)?;
         let (spec, format, frames) = (decoder.spec(), decoder.sample_format(), decoder.frames());
-        Self::new(Codec::Wav(Box::new(decoder)), spec, format, frames)
+        Self::new(Codec::Wav(Box::new(decoder)), spec, format, frames, stated)
     }
 
     #[cfg(feature = "decode-aiff")]
-    fn aiff(reader: R) -> Result<Self, SampleFileError> {
+    fn aiff(mut reader: R) -> Result<Self, SampleFileError> {
+        let chunks = without_samples(&mut reader, *b"SSND", u32::from_be_bytes, u32::to_be_bytes)?;
+        let mut stated = Stated::default();
+        crate::bank::aiff_instrument(&mut stated, &chunks);
+        stated.wavetable = crate::bank::is_aiff_wavetable(&chunks);
+        reader.seek(SeekFrom::Start(0)).map_err(failed)?;
         let decoder = tutti_aiff::Reader::new(reader).map_err(failed)?;
         let (spec, format, frames) = (decoder.spec(), decoder.sample_format(), decoder.frames());
-        Self::new(Codec::Aiff(Box::new(decoder)), spec, format, frames)
+        Self::new(Codec::Aiff(Box::new(decoder)), spec, format, frames, stated)
     }
 
     #[cfg(feature = "decode-flac")]
     fn flac(reader: R) -> Result<Self, SampleFileError> {
         let mut decoder = tutti_flac::Decoder::new(reader).map_err(failed)?;
+        let mut stated = Stated::default();
+        crate::bank::flac_instrument(&mut stated, decoder.application_blocks());
         let (spec, format, frames) = (decoder.spec(), decoder.sample_format(), decoder.frames());
         followed(decoder.next_part())?;
-        Self::new(Codec::Flac(Box::new(decoder)), spec, format, frames)
+        Self::new(Codec::Flac(Box::new(decoder)), spec, format, frames, stated)
     }
 
     #[cfg(feature = "decode-vorbis")]
@@ -223,6 +239,7 @@ impl<R: Read + Seek> SampleFile<R> {
             spec,
             SampleFormat::F32,
             frames,
+            Stated::default(),
         )
     }
 
@@ -236,6 +253,7 @@ impl<R: Read + Seek> SampleFile<R> {
             spec,
             SampleFormat::F32,
             frames,
+            Stated::default(),
         )
     }
 
@@ -262,6 +280,45 @@ impl<R: Read + Seek> SampleFile<R> {
     #[cfg(not(feature = "decode-mp3"))]
     fn mp3(_: R) -> Result<Self, SampleFileError> {
         Err(SampleFileError::Refused(SkipReason::CodecDisabled))
+    }
+
+    /// What the file states of itself besides its frames.
+    pub(crate) const fn stated(&self) -> Stated {
+        self.stated
+    }
+
+    /// The frames `spans` of the file, which it states, in order and apart.
+    pub(crate) fn resident(&mut self, spans: &[Range<usize>]) -> Result<Frames, SampleFileError> {
+        fn stored<S: tutti_buffers::Sample>(
+            planes: &mut Vec<(usize, PlanesBuf<S>)>,
+            start: usize,
+            interleaved: &[S],
+            channels: ChannelCount,
+        ) -> Result<(), SampleFileError> {
+            let block = tutti_buffers::Interleaved::new(interleaved, channels)
+                .map_err(|_| SampleFileError::Refused(SkipReason::Decode))?;
+            planes.push((start, PlanesBuf::from_interleaved(block)));
+            Ok(())
+        }
+        let (length, channels) = (self.frames, self.channels);
+        macro_rules! format {
+            ($variant:ident) => {{
+                let mut planes = Vec::with_capacity(spans.len());
+                for span in spans {
+                    self.read_span(span.clone())?;
+                    if let Kept::$variant(read) = &self.read {
+                        stored(&mut planes, span.start, read, channels)?;
+                    }
+                }
+                Frames::$variant(Stored::resident(length, channels, planes))
+            }};
+        }
+        Ok(match self.read {
+            Kept::I16(_) => format!(I16),
+            Kept::I24(_) => format!(I24),
+            Kept::I32(_) => format!(I32),
+            Kept::F32(_) => format!(F32),
+        })
     }
 
     /// The format [`fill`](Self::fill) gives frames in: `i16`, [`I24`], `i32` or `f32`.
@@ -481,4 +538,59 @@ fn read_at<R: Read + Seek>(reader: &mut R, at: u64, len: u64) -> Result<Vec<u8>,
         .read_to_end(&mut bytes)
         .map_err(failed)?;
     Ok(bytes)
+}
+
+/// The RIFF or IFF file in `reader` with its chunk `samples` left empty: every other chunk as it
+/// is, for the parsers of what a file states besides its samples. `size` and `bytes` are the byte
+/// order of the container's sizes. A chunk that is not complete ends the search.
+#[cfg(any(feature = "decode-wav", feature = "decode-aiff"))]
+fn without_samples<R: Read + Seek>(
+    reader: &mut R,
+    samples: [u8; 4],
+    size: fn([u8; 4]) -> u32,
+    bytes: fn(u32) -> [u8; 4],
+) -> Result<Vec<u8>, SampleFileError> {
+    let mut file = read_at(reader, 0, 12)?;
+    // RF64 states the size of the sample chunk in its `ds64` chunk (EBU Tech 3306).
+    let mut long = None;
+    let mut at = 12;
+    loop {
+        let header = read_at(reader, at, 8)?;
+        let Ok(header) = <[u8; 8]>::try_from(header.as_slice()) else {
+            break;
+        };
+        let [a, b, c, d, e, f, g, h] = header;
+        let (id, stated) = ([a, b, c, d], size([e, f, g, h]));
+        at += 8;
+        let mut length = u64::from(stated);
+        if id == samples {
+            if stated == u32::MAX {
+                length = long.unwrap_or(length);
+            }
+            file.extend_from_slice(&id);
+            file.extend_from_slice(&bytes(0));
+        } else {
+            let body = read_at(reader, at, length)?;
+            if body.len() as u64 != length {
+                break;
+            }
+            if id == *b"ds64" {
+                long = body
+                    .get(8..16)
+                    .and_then(|b| b.try_into().ok())
+                    .map(u64::from_le_bytes);
+            }
+            file.extend_from_slice(&header);
+            file.extend_from_slice(&body);
+            file.resize(file.len() + body.len() % 2, 0);
+        }
+        at = at.saturating_add(length).saturating_add(length % 2);
+    }
+    if let (Ok(len), true) = (
+        u32::try_from(file.len().saturating_sub(8)),
+        !file.starts_with(b"RF64") && !file.starts_with(b"BW64") && file.len() >= 8,
+    ) {
+        file[4..8].copy_from_slice(&bytes(len));
+    }
+    Ok(file)
 }

@@ -61,6 +61,10 @@ tutti-flac = { git = "https://github.com/tutti-audio/tutti-audio-formats", rev =
 tutti-vorbis = { git = "https://github.com/tutti-audio/tutti-audio-formats", rev = "881a7f158582cafa9ef6c594981c6d7b7828fb47", version = "0.1.0", default-features = false }
 tutti-mp3 = { git = "https://github.com/tutti-audio/tutti-audio-formats", rev = "881a7f158582cafa9ef6c594981c6d7b7828fb47", version = "0.1.0", default-features = false }
 assert_no_alloc = "1.1.2"
+# `Serialize` and `Deserialize` behind the opt-in `serde` feature; `alloc` keeps the crate `no_std`.
+serde = { version = "1.0.230", default-features = false, features = ["derive", "alloc"] }
+# The round trip of the `serde` feature's tests; a dev-dependency only.
+serde_json = "1.0.100"
 # `no_std`: the `Error` derive of the error types, with core's `Error`.
 thiserror = { version = "2", default-features = false }
 tutti-sfz-file = { path = "crates/tutti-sfz-file", version = "0.1.0" }

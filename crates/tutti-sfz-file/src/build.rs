@@ -147,6 +147,8 @@ impl State<'_> {
         let skeleton = Skeleton::new(&entry.name);
         if let Some(skeleton) = &skeleton
             && skeleton.text.starts_with("hint_")
+            // The one hint a player of a large instrument acts on.
+            && skeleton.text != "hint_ram_based"
         {
             self.ignored.insert(Ignored::Hint(entry.at, name()));
             return;
