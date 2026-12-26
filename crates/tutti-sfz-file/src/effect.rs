@@ -8,138 +8,160 @@ use tutti_units::{Db, Hz, Normalized, Seconds};
 
 use crate::{EqualizerBand, FilterSettings, Modulation, SourceNumber, Text};
 
-/// Where an effect sits (`bus`).
+/// Where an effect sits (the values of `bus`).
+///
+/// A *bus* is a path that sound is sent along. Effects on it change what passes.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[non_exhaustive]
 pub enum Bus {
-    /// `main`.
+    /// `main`, the default: the instrument's main output.
     #[default]
     Main,
-    /// `aux1`..`aux8`.
+    /// `aux1` to `aux8`, by number.
     Aux(u8),
-    /// `fx1`..`fx4`.
+    /// `fx1` to `fx4`, the buses that regions send to with `effect1` to `effect4`.
     Fx(u8),
     /// `midi`.
     Midi,
 }
 
-/// A parameter of an effect that a controller moves.
+/// A setting of an effect that a controller can move.
+///
+/// # Examples
+///
+/// A controller moves the reverb's level. The text states the level in percent, and the model keeps
+/// it as a part of 1:
+///
+/// ```
+/// use tutti_sfz_file::{Amount, EffectParameter, Limits, NoIncludes};
+///
+/// let text = b"<effect> type=fverb reverb_wet=25 reverb_wet_oncc91=50";
+/// let sfz = tutti_sfz_file::parse(text, &mut NoIncludes, &Limits::default())?;
+///
+/// let reverb = &sfz.effects()[0];
+/// assert_eq!(EffectParameter::ReverbWet.setting(&reverb.kind), Some(0.25));
+/// assert_eq!(
+///     reverb.modulations[0].amount,
+///     Amount::Effect(EffectParameter::ReverbWet, 50.0),
+/// );
+/// # Ok::<(), tutti_sfz_file::ParseError<tutti_sfz_file::IncludeRefused>>(())
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[non_exhaustive]
 pub enum EffectParameter {
-    /// `apan_depth`.
+    /// How far the auto-panner moves the sound (`apan_depth`).
     AutoPanDepth,
-    /// `apan_dry`.
+    /// The level of the unchanged sound beside the auto-panner (`apan_dry`).
     AutoPanDry,
-    /// `apan_freq`.
+    /// How fast the auto-panner moves (`apan_freq`).
     AutoPanRate,
-    /// `apan_phase`.
+    /// The phase of the auto-panner (`apan_phase`).
     AutoPanPhase,
-    /// `apan_wet`.
+    /// The level of the auto-panned sound (`apan_wet`).
     AutoPanWet,
-    /// `bitred`.
+    /// Coarser samples for a lo-fi sound (`bitred`).
     BitReduction,
-    /// `decim`.
+    /// A lower sample rate for a lo-fi sound (`decim`).
     Decimation,
-    /// `delay_cutoff`.
+    /// The cutoff of the echo's filter (`delay_cutoff`).
     DelayCutoff,
-    /// `delay_damphi`.
+    /// How much the echoes lose of their high frequencies (`delay_damphi`).
     DelayDampHigh,
-    /// `delay_damplo`.
+    /// How much the echoes lose of their low frequencies (`delay_damplo`).
     DelayDampLow,
-    /// `delay_dry`.
+    /// The level of the unchanged sound beside the echoes (`delay_dry`).
     DelayDry,
-    /// `delay_feedback`.
+    /// How much of each echo goes round again (`delay_feedback`).
     DelayFeedback,
-    /// `delay_input`.
+    /// The level going into the echo (`delay_input`).
     DelayInput,
-    /// `delay_lfofreq`.
+    /// How fast the echo time wavers (`delay_lfofreq`).
     DelayLfoRate,
-    /// `delay_moddepth`.
+    /// How far the echo time wavers (`delay_moddepth`).
     DelayModDepth,
-    /// `delay_levelc`.
+    /// The level of the center echo (`delay_levelc`).
     DelayLevelCenter,
-    /// `delay_levell`.
+    /// The level of the left echo (`delay_levell`).
     DelayLevelLeft,
-    /// `delay_levelr`.
+    /// The level of the right echo (`delay_levelr`).
     DelayLevelRight,
-    /// `delay_panc`.
+    /// The position of the center echo (`delay_panc`).
     DelayPanCenter,
-    /// `delay_panl`.
+    /// The position of the left echo (`delay_panl`).
     DelayPanLeft,
-    /// `delay_panr`.
+    /// The position of the right echo (`delay_panr`).
     DelayPanRight,
-    /// `delay_resonance`.
+    /// The resonance of the echo's filter (`delay_resonance`).
     DelayResonance,
-    /// `delay_spread`.
+    /// The stereo spread of the echoes (`delay_spread`).
     DelaySpread,
-    /// `delay_timec`.
+    /// The time of the center echo (`delay_timec`).
     DelayTimeCenter,
-    /// `delay_timel`.
+    /// The time of the left echo (`delay_timel`).
     DelayTimeLeft,
-    /// `delay_timer`.
+    /// The time of the right echo (`delay_timer`).
     DelayTimeRight,
-    /// `delay_wet`.
+    /// The level of the echoes (`delay_wet`).
     DelayWet,
-    /// `delay_syncc`.
+    /// The center echo's time in musical terms (`delay_syncc`).
     DelaySyncCenter,
-    /// `delay_syncl`.
+    /// The left echo's time in musical terms (`delay_syncl`).
     DelaySyncLeft,
-    /// `delay_syncr`.
+    /// The right echo's time in musical terms (`delay_syncr`).
     DelaySyncRight,
-    /// `disto_depth`.
+    /// How strong the distortion is (`disto_depth`).
     DistortionDepth,
-    /// `disto_dry`.
+    /// The level of the unchanged sound beside the distortion (`disto_dry`).
     DistortionDry,
-    /// `disto_tone`.
+    /// The tone of the distortion (`disto_tone`).
     DistortionTone,
-    /// `disto_wet`.
+    /// The level of the distorted sound (`disto_wet`).
     DistortionWet,
-    /// `eq_bw`.
+    /// The width of the equalizer's band (`eq_bw`).
     BandWidth,
-    /// `eq_freq`.
+    /// The frequency of the equalizer's band (`eq_freq`).
     BandFrequency,
-    /// `eq_gain`.
+    /// The gain of the equalizer's band (`eq_gain`).
     BandGain,
-    /// `filter_cutoff`.
+    /// The cutoff of the filter (`filter_cutoff`).
     FilterCutoff,
-    /// `filter_resonance`.
+    /// The resonance of the filter (`filter_resonance`).
     FilterResonance,
-    /// `phaser_depth`.
+    /// How deep the phaser sweeps (`phaser_depth`).
     PhaserDepth,
-    /// `phaser_feedback`.
+    /// The feedback of the phaser (`phaser_feedback`).
     PhaserFeedback,
-    /// `phaser_freq`.
+    /// How fast the phaser sweeps (`phaser_freq`).
     PhaserRate,
-    /// `phaser_wet`.
+    /// The level of the phased sound (`phaser_wet`).
     PhaserWet,
-    /// `phaser_phase`.
+    /// The phase of the phaser (`phaser_phase`).
     PhaserPhase,
-    /// `reverb_damp`.
+    /// How fast the reverb loses its high frequencies (`reverb_damp`).
     ReverbDamp,
-    /// `reverb_dry`.
+    /// The level of the unchanged sound beside the reverb (`reverb_dry`).
     ReverbDry,
-    /// `reverb_input`.
+    /// The level going into the reverb (`reverb_input`).
     ReverbInput,
-    /// `reverb_predelay`.
+    /// The wait before the reverb starts (`reverb_predelay`).
     ReverbPredelay,
-    /// `reverb_size`.
+    /// The size of the room (`reverb_size`).
     ReverbSize,
-    /// `reverb_tone`.
+    /// The tone of the reverb (`reverb_tone`).
     ReverbTone,
-    /// `reverb_wet`.
+    /// The level of the reverb (`reverb_wet`).
     ReverbWet,
-    /// `static_level`.
+    /// The level of the added static (`static_level`).
     StaticLevel,
-    /// `tdfir_dry`.
+    /// The level of the unchanged sound beside the convolution (`tdfir_dry`).
     ConvolutionDry,
-    /// `tdfir_wet`.
+    /// The level of the convolved sound (`tdfir_wet`).
     ConvolutionWet,
-    /// `strings_wet`.
+    /// The level of the string resonance (`strings_wet`).
     StringsWet,
-    /// `gate`.
+    /// Whether the gate is open (`gate`).
     GateOpen,
-    /// `bypass`.
+    /// Whether the effect is passed by (`bypass`).
     Bypass,
 }
 
@@ -208,11 +230,30 @@ impl EffectParameter {
         })
     }
 
-    /// This parameter as the text states it in `kind`, in the unit of the setting's field: a
-    /// percentage 0 to 1, a time in seconds, a frequency in hertz, any other number as it is.
-    /// `None` where the text states none, where `kind` has no such parameter and where no
-    /// field holds it (`delay_syncl` and its kin, `phaser_phase`, `strings_wet`, `gate`,
-    /// `bypass`).
+    /// Returns the value the text gives this parameter for an effect of `kind`.
+    ///
+    /// The value is in the unit of the matching field: a percentage as 0 to 1, a time in seconds, a
+    /// frequency in hertz, and any other number as written.
+    ///
+    /// Returns `None` in three cases. The text states no value. The effect has no such parameter.
+    /// Or no field keeps it: `delay_syncc`, `delay_syncl`, `delay_syncr`, `phaser_phase`,
+    /// `strings_wet`, `gate` and `bypass`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_sfz_file::{EffectParameter, Limits, NoIncludes};
+    ///
+    /// let text = b"<effect> type=delay delay_timel=0.25 delay_feedback=40";
+    /// let sfz = tutti_sfz_file::parse(text, &mut NoIncludes, &Limits::default())?;
+    /// let delay = &sfz.effects()[0].kind;
+    ///
+    /// assert_eq!(EffectParameter::DelayTimeLeft.setting(delay), Some(0.25)); // seconds
+    /// assert_eq!(EffectParameter::DelayFeedback.setting(delay), Some(0.4)); // 40 %
+    /// assert_eq!(EffectParameter::DelayWet.setting(delay), None); // not stated
+    /// assert_eq!(EffectParameter::ReverbWet.setting(delay), None); // not a delay's
+    /// # Ok::<(), tutti_sfz_file::ParseError<tutti_sfz_file::IncludeRefused>>(())
+    /// ```
     #[must_use]
     pub fn setting(self, kind: &EffectKind) -> Option<f64> {
         use EffectKind as K;
@@ -274,8 +315,21 @@ impl EffectParameter {
         }
     }
 
-    /// What one of the opcode's units is in the unit of [`setting`](Self::setting), for the
-    /// depth of a `*_onccN` and its `*_stepccN`: a hundredth for a percentage, else 1.
+    /// Returns what one unit of the opcode is in the unit of [`setting`](Self::setting).
+    ///
+    /// Use it on the depth of a `*_onccN` and on its `*_stepccN`, which the model keeps as written.
+    /// It is 0.01 for a percentage and 1 for everything else.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_sfz_file::EffectParameter;
+    ///
+    /// // `reverb_wet_oncc91=50` is half of full.
+    /// assert_eq!(50.0 * EffectParameter::ReverbWet.unit(), 0.5);
+    /// // A frequency is in hertz already.
+    /// assert_eq!(EffectParameter::FilterCutoff.unit(), 1.0);
+    /// ```
     #[must_use]
     pub fn unit(self) -> f64 {
         match self {
@@ -318,290 +372,294 @@ impl EffectParameter {
     }
 }
 
-/// `apan`.
+/// The settings of an auto-panner (`type=apan`), which moves a sound from side to side.
 #[derive(Debug, Clone, Default, PartialEq)]
 #[non_exhaustive]
 pub struct AutoPanParams {
-    /// `apan_freq`.
+    /// How fast it moves (`apan_freq`).
     pub rate: Option<Hz>,
-    /// `apan_depth`.
+    /// How far it moves (`apan_depth`).
     pub depth: Option<Normalized>,
-    /// `apan_dry`.
+    /// The level of the unchanged sound (`apan_dry`).
     pub dry: Option<Normalized>,
-    /// `apan_wet`.
+    /// The level of the panned sound (`apan_wet`).
     pub wet: Option<Normalized>,
-    /// `apan_phase`, in degrees.
+    /// The phase in degrees (`apan_phase`).
     pub phase: Option<f64>,
-    /// `apan_waveform`.
+    /// The shape of the movement (`apan_waveform`).
     pub waveform: Option<Text>,
 }
 
-/// `comp`.
+/// The settings of a compressor (`type=comp`), which turns down loud sound.
 #[derive(Debug, Clone, Default, PartialEq)]
 #[non_exhaustive]
 pub struct CompressorParams {
-    /// `comp_threshold`.
+    /// The level above which it acts (`comp_threshold`).
     pub threshold: Option<Db>,
-    /// `comp_ratio`.
+    /// How much it turns down (`comp_ratio`).
     pub ratio: Option<f64>,
-    /// `comp_attack`.
+    /// How fast it starts to act (`comp_attack`).
     pub attack: Option<Seconds>,
-    /// `comp_release`.
+    /// How fast it lets go (`comp_release`).
     pub release: Option<Seconds>,
-    /// `comp_gain`; the specification gives no unit.
+    /// The gain after it (`comp_gain`). The specification gives no unit.
     pub gain: Option<f64>,
-    /// `comp_stlink`.
+    /// Whether both sides are turned down together (`comp_stlink`).
     pub stereo_link: Option<bool>,
 }
 
-/// One tap of the delay.
+/// One echo of a delay: left, center or right.
 #[derive(Debug, Clone, Default, PartialEq)]
 #[non_exhaustive]
 pub struct Tap {
-    /// `delay_timel` and its kin, in seconds.
+    /// The time of the echo, in seconds (`delay_timel`, `delay_timec`, `delay_timer`).
     pub time: Option<Seconds>,
-    /// `delay_levell` and its kin.
+    /// Its level (`delay_levell`, `delay_levelc`, `delay_levelr`).
     pub level: Option<Normalized>,
-    /// `delay_panl` and its kin.
+    /// Its position (`delay_panl`, `delay_panc`, `delay_panr`).
     pub pan: Option<Normalized>,
 }
 
-/// `delay`.
+/// The settings of a delay, or echo (`type=delay`).
 #[derive(Debug, Clone, Default, PartialEq)]
 #[non_exhaustive]
 pub struct DelayParams {
     /// `delay_mode`.
     pub mode: Option<Text>,
-    /// `delay_input`.
+    /// The level going in (`delay_input`).
     pub input: Option<Normalized>,
-    /// `delay_dry`.
+    /// The level of the unchanged sound (`delay_dry`).
     pub dry: Option<Normalized>,
-    /// `delay_wet`.
+    /// The level of the echoes (`delay_wet`).
     pub wet: Option<Normalized>,
-    /// `delay_feedback`.
+    /// How much of each echo goes round again (`delay_feedback`).
     pub feedback: Option<Normalized>,
-    /// The left tap.
+    /// The left echo.
     pub left: Tap,
-    /// The centre tap.
+    /// The center echo.
     pub center: Tap,
-    /// The right tap.
+    /// The right echo.
     pub right: Tap,
     /// `delay_time_tap`.
     pub time_tap: Option<Text>,
-    /// `delay_spread`.
+    /// The stereo spread (`delay_spread`).
     pub spread: Option<Normalized>,
-    /// `delay_damplo`.
+    /// The loss of low frequencies (`delay_damplo`).
     pub damp_low: Option<Normalized>,
-    /// `delay_damphi`.
+    /// The loss of high frequencies (`delay_damphi`).
     pub damp_high: Option<Normalized>,
-    /// `delay_filter`.
+    /// The kind of filter on the echoes (`delay_filter`).
     pub filter: Option<Text>,
-    /// `delay_cutoff`.
+    /// The cutoff of that filter (`delay_cutoff`).
     pub cutoff: Option<Hz>,
-    /// `delay_resonance`.
+    /// The resonance of that filter (`delay_resonance`).
     pub resonance: Option<f64>,
-    /// `delay_lfofreq`.
+    /// How fast the echo time wavers (`delay_lfofreq`).
     pub lfo_rate: Option<Hz>,
-    /// `delay_moddepth`.
+    /// How far the echo time wavers (`delay_moddepth`).
     pub mod_depth: Option<Normalized>,
 }
 
-/// `disto`.
+/// The settings of a distortion (`type=disto`).
 #[derive(Debug, Clone, Default, PartialEq)]
 #[non_exhaustive]
 pub struct DistortionParams {
-    /// `disto_depth`.
+    /// How strong it is (`disto_depth`).
     pub depth: Option<Normalized>,
-    /// `disto_tone`.
+    /// Its tone (`disto_tone`).
     pub tone: Option<Normalized>,
-    /// `disto_stages`.
+    /// How many times it is applied one after another (`disto_stages`).
     pub stages: Option<u32>,
-    /// `disto_dry`.
+    /// The level of the unchanged sound (`disto_dry`).
     pub dry: Option<Normalized>,
-    /// `disto_wet`.
+    /// The level of the distorted sound (`disto_wet`).
     pub wet: Option<Normalized>,
 }
 
-/// `fverb`.
+/// The settings of a reverb (`type=fverb`), the ringing of a room.
 #[derive(Debug, Clone, Default, PartialEq)]
 #[non_exhaustive]
 pub struct ReverbParams {
-    /// `reverb_type`.
+    /// A named kind of reverb (`reverb_type`).
     pub preset: Option<Text>,
-    /// `reverb_size`.
+    /// The size of the room (`reverb_size`).
     pub size: Option<Normalized>,
-    /// `reverb_damp`.
+    /// The loss of high frequencies (`reverb_damp`).
     pub damp: Option<Normalized>,
-    /// `reverb_tone`.
+    /// Its tone (`reverb_tone`).
     pub tone: Option<Normalized>,
-    /// `reverb_predelay`.
+    /// The wait before it starts (`reverb_predelay`).
     pub predelay: Option<Seconds>,
-    /// `reverb_input`.
+    /// The level going in (`reverb_input`).
     pub input: Option<Normalized>,
-    /// `reverb_dry`.
+    /// The level of the unchanged sound (`reverb_dry`).
     pub dry: Option<Normalized>,
-    /// `reverb_wet`.
+    /// The level of the reverb (`reverb_wet`).
     pub wet: Option<Normalized>,
 }
 
-/// `gate`.
+/// The settings of a gate (`type=gate`), which silences quiet sound.
 #[derive(Debug, Clone, Default, PartialEq)]
 #[non_exhaustive]
 pub struct GateParams {
-    /// `gate_threshold`.
+    /// The level below which it closes (`gate_threshold`).
     pub threshold: Option<Db>,
-    /// `gate_attack`.
+    /// How fast it opens (`gate_attack`).
     pub attack: Option<Seconds>,
-    /// `gate_release`.
+    /// How fast it closes (`gate_release`).
     pub release: Option<Seconds>,
-    /// `gate_stlink`.
+    /// Whether both sides open and close together (`gate_stlink`).
     pub stereo_link: Option<bool>,
 }
 
-/// `lofi`.
+/// The settings of a lo-fi effect (`type=lofi`), which makes sound coarser.
 #[derive(Debug, Clone, Default, PartialEq)]
 #[non_exhaustive]
 pub struct LoFiParams {
-    /// `bitred`, in percent.
+    /// Coarser samples, in percent (`bitred`).
     pub bit_reduction: Option<f64>,
-    /// `decim`, in percent.
+    /// A lower sample rate, in percent (`decim`).
     pub decimation: Option<f64>,
 }
 
-/// `phaser`.
+/// The settings of a phaser (`type=phaser`), which sweeps notches through the sound.
 #[derive(Debug, Clone, Default, PartialEq)]
 #[non_exhaustive]
 pub struct PhaserParams {
-    /// `phaser_freq`.
+    /// How fast it sweeps (`phaser_freq`).
     pub rate: Option<Hz>,
-    /// `phaser_depth`.
+    /// How deep it sweeps (`phaser_depth`).
     pub depth: Option<Normalized>,
-    /// `phaser_feedback`.
+    /// Its feedback (`phaser_feedback`).
     pub feedback: Option<Normalized>,
-    /// `phaser_stages`.
+    /// The number of its stages (`phaser_stages`).
     pub stages: Option<u32>,
-    /// `phaser_waveform`.
+    /// The shape of the sweep (`phaser_waveform`).
     pub waveform: Option<Text>,
-    /// `phaser_wet`.
+    /// The level of the phased sound (`phaser_wet`).
     pub wet: Option<Normalized>,
 }
 
-/// `static`.
+/// The settings of added static and crackle (`type=static`).
 #[derive(Debug, Clone, Default, PartialEq)]
 #[non_exhaustive]
 pub struct StaticParams {
-    /// `static_level`.
+    /// Its level (`static_level`).
     pub level: Option<Normalized>,
-    /// `static_tone`.
+    /// Its tone (`static_tone`).
     pub tone: Option<Normalized>,
-    /// `static_filter`.
+    /// Its filter (`static_filter`).
     pub filter: Option<Text>,
     /// `static_stereo`.
     pub stereo: Option<Text>,
-    /// `static_cyclic_level`.
+    /// The level of the repeating crackle (`static_cyclic_level`).
     pub cyclic_level: Option<Normalized>,
-    /// `static_cyclic_time`.
+    /// The time between its repeats (`static_cyclic_time`).
     pub cyclic_time: Option<Seconds>,
-    /// `static_random_level`.
+    /// The level of the crackle at random times (`static_random_level`).
     pub random_level: Option<Normalized>,
-    /// `static_random_mintime`.
+    /// The shortest time between those (`static_random_mintime`).
     pub random_min: Option<Seconds>,
-    /// `static_random_maxtime`.
+    /// The longest time between those (`static_random_maxtime`).
     pub random_max: Option<Seconds>,
 }
 
-/// `strings`.
+/// The settings of string resonance (`type=strings`).
 #[derive(Debug, Clone, Default, PartialEq)]
 #[non_exhaustive]
 pub struct StringsParams {
-    /// `strings_number`.
+    /// The number of strings (`strings_number`).
     pub number: Option<u32>,
 }
 
-/// `tdfir`.
+/// The settings of a convolution (`type=tdfir`), which gives a sound the response of a recorded
+/// room or cabinet.
 #[derive(Debug, Clone, Default, PartialEq)]
 #[non_exhaustive]
 pub struct ConvolutionParams {
-    /// `tdfir_impulse`.
+    /// The file of the recorded response (`tdfir_impulse`).
     pub impulse: Option<Text>,
-    /// `tdfir_gain`; the specification gives no unit.
+    /// Its gain (`tdfir_gain`). The specification gives no unit.
     pub gain: Option<f64>,
-    /// `tdfir_dry`.
+    /// The level of the unchanged sound (`tdfir_dry`).
     pub dry: Option<Normalized>,
-    /// `tdfir_wet`.
+    /// The level of the convolved sound (`tdfir_wet`).
     pub wet: Option<Normalized>,
 }
 
-/// What an effect is (`type`).
+/// What an effect is (the values of `type`), with its settings.
 #[derive(Debug, Clone, Default, PartialEq)]
 #[non_exhaustive]
 pub enum EffectKind {
     /// No `type` is stated.
     #[default]
     Unstated,
-    /// `apan`.
+    /// `apan`: an auto-panner.
     AutoPan(AutoPanParams),
-    /// `comp`.
+    /// `comp`: a compressor.
     Compressor(CompressorParams),
-    /// `delay`.
+    /// `delay`: an echo.
     Delay(Box<DelayParams>),
-    /// `disto`.
+    /// `disto`: a distortion.
     Distortion(DistortionParams),
-    /// `eq`.
+    /// `eq`: one equalizer band.
     Equalizer(EqualizerBand),
-    /// `filter`.
+    /// `filter`: a filter.
     Filter(FilterSettings),
-    /// `fverb`.
+    /// `fverb`: a reverb.
     Reverb(ReverbParams),
-    /// `gate`.
+    /// `gate`: a gate.
     Gate(GateParams),
-    /// `limiter`.
+    /// `limiter`: a limiter, which keeps the level under a ceiling.
     Limiter,
-    /// `lofi`.
+    /// `lofi`: a lo-fi effect.
     LoFi(LoFiParams),
     /// `mverb`, which the specification leaves undocumented.
     ModernReverb,
-    /// `phaser`.
+    /// `phaser`: a phaser.
     Phaser(PhaserParams),
-    /// `static`.
+    /// `static`: static and crackle.
     Static(StaticParams),
-    /// `strings`.
+    /// `strings`: string resonance.
     Strings(StringsParams),
-    /// `tdfir`.
+    /// `tdfir`: a convolution.
     Convolution(ConvolutionParams),
-    /// Another name, such as `com.mda.Leslie`.
+    /// Any other name, such as `com.mda.Leslie`: an effect of one player or maker.
     Vendor(Text),
 }
 
-/// One `<effect>`.
+/// One `<effect>` section: an effect on one of the buses.
+///
+/// The crate only reads these. Running the effect is the job of whoever plays the instrument. A
+/// setting is `None` where the text does not state it, because the specification gives no defaults.
 #[derive(Debug, Clone, Default, PartialEq)]
 #[non_exhaustive]
 pub struct Effect {
-    /// `bus`.
+    /// Where it sits (`bus`).
     pub bus: Bus,
-    /// `type` and its settings.
+    /// What it is, with its settings (`type`).
     pub kind: EffectKind,
-    /// `dsp_order`.
+    /// Its place in the order of effects (`dsp_order`).
     pub dsp_order: Option<u16>,
-    /// `param_offset`: the controller of the effect's first parameter.
+    /// The controller of the effect's first parameter (`param_offset`).
     pub param_offset: Option<SourceNumber>,
     /// `internal`.
     pub internal: Option<bool>,
     /// `vendor_specific`.
     pub vendor_specific: Option<Text>,
-    /// The `*_onccN` of its parameters, and `bypass_onccN`.
+    /// The controllers that move its settings (`*_onccN`, and `bypass_onccN`).
     pub modulations: Vec<Modulation>,
 }
 
-/// The levels of the buses into the output (`assets/img/effect/routing.svg`).
+/// How much of each bus reaches the output (`assets/img/effect/routing.svg`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub struct Routing {
-    /// `directtomain`.
+    /// How much of the unsent sound reaches the main output (`directtomain`).
     pub direct_to_main: Normalized,
-    /// `fx1tomain`..`fx4tomain`.
+    /// The same for buses `fx1` to `fx4` (`fx1tomain` to `fx4tomain`).
     pub to_main: [Normalized; 4],
-    /// `fx1tomix`..`fx4tomix`.
+    /// How much of each of those buses goes to the mix (`fx1tomix` to `fx4tomix`).
     pub to_mix: [Normalized; 4],
 }
 

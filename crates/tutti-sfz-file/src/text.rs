@@ -3,33 +3,49 @@ use alloc::boxed::Box;
 use alloc::string::String;
 use core::fmt;
 
-/// The bytes of a name, a path or a label, as the file has them. SFZ states no encoding.
+/// A name, a path or a label from an SFZ file, as its bytes.
 ///
-/// `Display` writes printable ASCII and valid UTF-8 as they are and escapes the rest.
+/// SFZ states no text encoding, so a name may not be UTF-8. Showing a `Text` with `{}` writes
+/// printable ASCII and valid UTF-8 as they are and escapes everything else.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_sfz_file::Text;
+///
+/// let name = Text::from("Grand Piano");
+/// assert_eq!(name.to_str(), Ok("Grand Piano"));
+///
+/// // A byte that is not UTF-8 is kept, and shown escaped.
+/// let latin = Text::from(&b"caf\xe9"[..]);
+/// assert_eq!(latin.to_string(), "caf\\xe9");
+/// assert!(latin.to_str().is_err());
+/// assert_eq!(latin.as_bytes().len(), 4);
+/// ```
 #[derive(Clone, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Text(Box<[u8]>);
 
 impl Text {
-    /// The bytes.
+    /// Returns the bytes.
     pub fn as_bytes(&self) -> &[u8] {
         &self.0
     }
 
-    /// The text, where it is UTF-8.
+    /// Returns the text as a `str`.
     ///
     /// # Errors
     ///
-    /// The bytes are not UTF-8.
+    /// Returns an error if the bytes are not UTF-8. See [`Text`] for an example.
     pub fn to_str(&self) -> Result<&str, core::str::Utf8Error> {
         core::str::from_utf8(&self.0)
     }
 
-    /// The text, with each sequence that is not UTF-8 replaced.
+    /// Returns the text, with each sequence that is not UTF-8 replaced by `U+FFFD`.
     pub fn to_string_lossy(&self) -> Cow<'_, str> {
         String::from_utf8_lossy(&self.0)
     }
 
-    /// Whether there is no byte.
+    /// Returns `true` if there are no bytes.
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }

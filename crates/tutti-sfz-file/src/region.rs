@@ -12,7 +12,8 @@ use tutti_units::{
 
 use crate::{Envelopes, Lfos, Modulation, SourceNumber, Text, Variable};
 
-/// A region's number among the instrument's regions, in the order of the text.
+/// The position of a region among all the regions of an instrument, counting from 0 in the order of
+/// the text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct RegionIndex(pub(crate) u32);
 
@@ -22,70 +23,101 @@ impl From<RegionIndex> for usize {
     }
 }
 
-/// A `<global>`, `<master>` or `<group>` header, numbered in the order of the text.
+/// Which `<global>`, `<master>` or `<group>` header of the text is meant, counting from 0.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct HeaderId(pub(crate) u32);
 
-/// The headers a region inherits from.
+/// The headers a region takes settings from.
+///
+/// A *header* such as `<group>` starts a section of the text. The settings under it apply to every
+/// region that follows, until the next header of its kind or of a wider one.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct HeaderIds {
-    /// Its `<global>`.
+    /// The `<global>` header the region is under.
     pub global: Option<HeaderId>,
-    /// Its `<master>`.
+    /// The `<master>` header the region is under.
     pub master: Option<HeaderId>,
-    /// Its `<group>`.
+    /// The `<group>` header the region is under.
     pub group: Option<HeaderId>,
 }
 
-/// One region, as it sounds: the opcodes of its `<global>`, `<master>`, `<group>` and
-/// `<region>` applied in that order.
+/// One recording, or tone, and the rules for when and how it plays.
+///
+/// A *region* is what a `<region>` header of the text describes. Each `name=value` setting is an
+/// *opcode*. A region takes the opcodes of its `<global>`, `<master>`, `<group>` and its own, in
+/// that order, so the nearest one wins. A field that no opcode sets has the format's default.
+///
+/// # Examples
+///
+/// The second region has its own `volume`, and both take the group's `lokey`:
+///
+/// ```
+/// use tutti_sfz_file::{Limits, NoIncludes};
+///
+/// let text = b"<group> lokey=48 volume=-6
+/// <region> sample=soft.wav
+/// <region> sample=loud.wav volume=-3";
+/// let sfz = tutti_sfz_file::parse(text, &mut NoIncludes, &Limits::default())?;
+///
+/// let [soft, loud] = sfz.regions() else { panic!() };
+/// assert_eq!(soft.amplifier.volume.get(), -6.0);
+/// assert_eq!(loud.amplifier.volume.get(), -3.0);
+/// assert_eq!(loud.keys.as_ref().map(|keys| keys.start().get()), Some(48));
+/// # Ok::<(), tutti_sfz_file::ParseError<tutti_sfz_file::IncludeRefused>>(())
+/// ```
 #[derive(Debug, Clone, Default, PartialEq)]
 #[non_exhaustive]
 pub struct Region {
-    /// What it plays.
+    /// The recording or tone it plays (`sample`).
     pub source: SampleRef,
-    /// The keys that start it; `None` where no note does (`key=-1`, or an empty range).
+    /// The keys that start it, both ends included (`lokey`, `hikey`, `key`).
+    ///
+    /// Keys are MIDI note numbers, where 60 is middle C. `None` where no note starts it: `key=-1`,
+    /// or a low key above the high one.
     pub keys: Option<RangeInclusive<NoteNumber>>,
-    /// The velocities that start it.
+    /// The *velocities* that start it: how hard the key is struck, from 1 to 127 (`lovel`,
+    /// `hivel`).
     pub velocities: Velocities,
-    /// Where its inherited opcodes came from.
+    /// The headers it took opcodes from.
     pub headers: HeaderIds,
-    /// What else must hold for it to start.
+    /// What else must be true for it to start, such as a controller's position or its turn in a
+    /// round robin.
     pub conditions: Conditions,
-    /// What starts it and stops it.
+    /// What starts it, such as a key going down or coming up.
     pub trigger: Trigger,
-    /// Its groups, how it is turned off, and its output.
+    /// How other notes turn it off, and which output it plays on.
     pub lifecycle: Lifecycle,
-    /// The pedals it follows.
+    /// How it follows the sustain and sostenuto pedals.
     pub pedals: Pedals,
-    /// Delay, offset, end, loops and direction.
+    /// Where in the recording it starts and ends, how it loops, and which way it plays.
     pub playback: Playback,
-    /// The wavetable oscillator's settings.
+    /// The settings for playing one cycle of a wave as a tone (`oscillator_*`).
     pub oscillator: OscillatorSettings,
-    /// Keycenter, keytracking, tuning and bend.
+    /// How high it sounds for a given key.
     pub pitch: Pitch,
-    /// Levels, panning, velocity and crossfades.
+    /// How loud it is and where it sits between left and right.
     pub amplifier: Amplifier,
-    /// The two filters; `None` where no opcode names one.
+    /// The two filters, which cut or boost a range of frequencies. `None` where no opcode names
+    /// one.
     pub filters: [Option<FilterSettings>; 2],
-    /// The equalizer's bands, by number.
+    /// The bands of the equalizer (`eqN_*`), in order of their number N.
     pub equalizer: Vec<EqualizerBand>,
-    /// The noise generator's settings.
+    /// The noise added to the recording (`noise_*`).
     pub noise: Noise,
-    /// The envelopes.
+    /// The *envelopes*: shapes in time that a note's level, pitch or filter follows.
     pub envelopes: Envelopes,
-    /// The LFOs.
+    /// The *LFOs*: slow repeating waves that move a setting, as in vibrato and tremolo.
     pub lfos: Lfos,
-    /// Every source that moves a target.
+    /// Each pair of a *source* (a controller, an envelope, an LFO) and the setting it moves.
     pub modulations: Vec<Modulation>,
-    /// The `varNN` values.
+    /// The `varNN` values, which combine several controllers into one source.
     pub variables: Vec<Variable>,
-    /// What it sends to each effect bus: `effect1`..`effect4`.
+    /// How much of it goes to each effect bus, `effect1` to `effect4`, where 1 is all of it.
     pub sends: [Normalized; 4],
 }
 
-/// The velocity range.
+/// The range of velocities that start a region, both ends included.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Velocities(pub RangeInclusive<U7>);
 
@@ -107,106 +139,140 @@ pub(crate) fn key(n: u8) -> NoteNumber {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum SampleRef {
-    /// Nothing is named yet. No region of a parsed model has this.
+    /// Nothing is named. No region of a parsed instrument has this.
     #[default]
     None,
-    /// A file, by its path: `default_path` and `sample`, with `\` read as `/`.
+    /// A sound file, by its path: `default_path` followed by `sample`, with `\` read as `/`.
     File(Text),
-    /// A `<sample>` of the text, by its name ([`Sfz::embedded`](crate::Sfz::embedded)).
+    /// A recording written inside the text under `<sample>`, by its name. See
+    /// [`Sfz::embedded`](crate::Sfz::embedded).
     Embedded(Text),
-    /// A generator: `*sine`, `*saw`, `*square`, `*triangle`, `*tri`, `*noise`, `*silence`.
+    /// A tone the player makes itself, such as `sample=*sine`.
     Generator(Generator),
 }
 
-/// A sound no file holds (`opcodes/sample`).
+/// A tone that no file has, named where a file would be (`sample=*sine`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Generator {
-    /// `*sine`.
+    /// `*sine`: a sine wave.
     Sine,
-    /// `*saw`.
+    /// `*saw`: a sawtooth wave.
     Saw,
-    /// `*square`.
+    /// `*square`: a square wave.
     Square,
-    /// `*triangle` and `*tri`.
+    /// `*triangle` or `*tri`: a triangle wave.
     Triangle,
-    /// `*noise`.
+    /// `*noise`: white noise.
     Noise,
-    /// `*silence`.
+    /// `*silence`: no sound.
     Silence,
 }
 
-/// The values of one controller, in 0..1.
+/// The positions of one controller that a condition accepts.
+///
+/// A *controller* is a knob, slider or pedal of the keyboard, known by a number: MIDI's *CC*.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ControllerRange {
     /// The controller.
     pub number: SourceNumber,
-    /// Both ends included.
+    /// The positions, from 0 to 1, both ends included.
     pub range: RangeInclusive<Normalized>,
 }
 
-/// What a previous or pressed switch key asks of the region's velocity (`sw_vel`).
+/// Which velocity a region compares with `lovel` and `hivel` (`sw_vel`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum SwitchVelocity {
-    /// The note's own.
+    /// `current`: the velocity of this note.
     #[default]
     Current,
-    /// The previous note-on's.
+    /// `previous`: the velocity of the note before it.
     Previous,
 }
 
-/// The key switches a region follows.
+/// The *key switches* a region follows: keys that choose a way of playing and make no sound of
+/// their own.
 #[derive(Debug, Clone, Default, PartialEq)]
 #[non_exhaustive]
 pub struct Switches {
-    /// `sw_lokey`.
+    /// The lowest key of the switch range (`sw_lokey`).
     pub low: Option<NoteNumber>,
-    /// `sw_hikey`.
+    /// The highest key of the switch range (`sw_hikey`).
     pub high: Option<NoteNumber>,
-    /// `sw_last`, or `sw_lolast` and `sw_hilast`.
+    /// The switch key, or range of keys, that must have been pressed last (`sw_last`, or
+    /// `sw_lolast` and `sw_hilast`).
     pub last: Option<RangeInclusive<NoteNumber>>,
-    /// `sw_down`.
+    /// A key that must be down (`sw_down`).
     pub down: Option<NoteNumber>,
-    /// `sw_up`.
+    /// A key that must be up (`sw_up`).
     pub up: Option<NoteNumber>,
-    /// `sw_previous`.
+    /// The key that the note before this one must have had (`sw_previous`).
     pub previous: Option<NoteNumber>,
-    /// `sw_default`.
+    /// The switch taken as pressed last before any has been (`sw_default`).
     pub default: Option<NoteNumber>,
-    /// `sw_vel`.
+    /// Which velocity is compared (`sw_vel`).
     pub velocity: SwitchVelocity,
 }
 
-/// What must hold, besides key and velocity, for a region to start. Ranges include both ends.
+/// What must be true, besides key and velocity, for a region to start.
+///
+/// Every range includes both ends, except `random`.
+///
+/// # Round robin
+///
+/// A *round robin* plays a different recording each time a key is struck, so that a repeated note
+/// does not sound mechanical. `seq_length` says how many turns there are and `seq_position` which
+/// turn is this region's:
+///
+/// ```
+/// use tutti_sfz_file::{Limits, NoIncludes};
+///
+/// let text = b"<group> key=c4 seq_length=2
+/// <region> seq_position=1 sample=hit_a.wav
+/// <region> seq_position=2 sample=hit_b.wav";
+/// let sfz = tutti_sfz_file::parse(text, &mut NoIncludes, &Limits::default())?;
+///
+/// let turns: Vec<(u8, u8)> = sfz
+///     .regions()
+///     .iter()
+///     .map(|r| (r.conditions.sequence_position, r.conditions.sequence_length))
+///     .collect();
+/// assert_eq!(turns, [(1, 2), (2, 2)]);
+/// # Ok::<(), tutti_sfz_file::ParseError<tutti_sfz_file::IncludeRefused>>(())
+/// ```
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct Conditions {
-    /// `lochan`, `hichan`: 1..16.
+    /// The MIDI channels it answers to, from 1 to 16 (`lochan`, `hichan`).
     pub channels: RangeInclusive<u8>,
-    /// `loccN`, `hiccN`, `lohdccN`, `hihdccN`.
+    /// The positions controllers must be in (`loccN`, `hiccN`, `lohdccN`, `hihdccN`).
     pub controllers: Vec<ControllerRange>,
-    /// `lobend`, `hibend`: -8192..8192.
+    /// The positions of the pitch wheel, from -8192 to 8192 (`lobend`, `hibend`).
     pub bend: RangeInclusive<i16>,
-    /// `lochanaft`, `hichanaft`.
+    /// The channel pressure, how hard the keys are pressed after striking them (`lochanaft`,
+    /// `hichanaft`).
     pub channel_pressure: RangeInclusive<U7>,
-    /// `lopolyaft`, `hipolyaft`.
+    /// The pressure on the note's own key (`lopolyaft`, `hipolyaft`).
     pub poly_pressure: RangeInclusive<U7>,
-    /// `lobpm`: the tempo is at or above it (`opcodes/lobpm`).
+    /// The tempo must be at or above this (`lobpm`).
     pub tempo_at_least: Option<Bpm>,
-    /// `hibpm`: the tempo is below it.
+    /// The tempo must be below this (`hibpm`).
     pub tempo_below: Option<Bpm>,
-    /// `lorand`, `hirand`: the start included, the end not (`opcodes/lorand`).
+    /// A random number drawn for the message must fall here (`lorand`, `hirand`).
+    ///
+    /// The start is included and the end is not, so ranges that adjoin never both match
+    /// (`opcodes/lorand`).
     pub random: RangeInclusive<Normalized>,
-    /// `seq_length`.
+    /// The number of turns in a round robin (`seq_length`).
     pub sequence_length: u8,
-    /// `seq_position`.
+    /// The turn that is this region's, from 1 (`seq_position`).
     pub sequence_position: u8,
-    /// `loprog`, `hiprog`.
+    /// The MIDI program numbers, which choose among a keyboard's sounds (`loprog`, `hiprog`).
     pub programs: RangeInclusive<U7>,
-    /// `lotimer`.
+    /// The least time since the last start in the same `group` (`lotimer`).
     pub since_at_least: Option<Seconds>,
-    /// `hitimer`.
+    /// The most time since the last start in the same `group` (`hitimer`).
     pub since_at_most: Option<Seconds>,
     /// The key switches.
     pub switches: Switches,
@@ -233,20 +299,36 @@ impl Default for Conditions {
     }
 }
 
-/// What starts a region (`trigger`).
+/// What starts a region (the values of `trigger`).
+///
+/// # Examples
+///
+/// A recording of the damper coming down plays when the key comes up:
+///
+/// ```
+/// use tutti_sfz_file::{Limits, NoIncludes, TriggerKind};
+///
+/// let text = b"<region> sample=note.wav
+/// <region> sample=damper.wav trigger=release";
+/// let sfz = tutti_sfz_file::parse(text, &mut NoIncludes, &Limits::default())?;
+///
+/// assert_eq!(sfz.regions()[0].trigger.kind, TriggerKind::Attack);
+/// assert_eq!(sfz.regions()[1].trigger.kind, TriggerKind::Release);
+/// # Ok::<(), tutti_sfz_file::ParseError<tutti_sfz_file::IncludeRefused>>(())
+/// ```
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum TriggerKind {
-    /// A note-on.
+    /// `attack`, the default: a key goes down.
     #[default]
     Attack,
-    /// A note-off, or the pedal coming up after it.
+    /// `release`: a key comes up, or the pedal that kept it sounding comes up.
     Release,
-    /// A note-on with no other key down.
+    /// `first`: a key goes down while no other key is down.
     First,
-    /// A note-on with another key down.
+    /// `legato`: a key goes down while another key is down.
     Legato,
-    /// A note-off, pedals ignored.
+    /// `release_key`: a key comes up, whatever the pedals do.
     ReleaseKey,
 }
 
@@ -254,46 +336,50 @@ pub enum TriggerKind {
 #[derive(Debug, Clone, Default, PartialEq)]
 #[non_exhaustive]
 pub struct Trigger {
-    /// `trigger`.
+    /// Which key event starts it (`trigger`).
     pub kind: TriggerKind,
-    /// `on_loccN`, `on_hiccN` and their `hd` forms: a controller message starts the region.
+    /// Controller positions that start it when a controller moves into them (`on_loccN`,
+    /// `on_hiccN`, and their `hd` forms).
     pub on: Vec<ControllerRange>,
-    /// `stop_loccN`, `stop_hiccN` and their `hd` forms.
+    /// Controller positions that stop it (`stop_loccN`, `stop_hiccN`, and their `hd` forms).
     pub stop: Vec<ControllerRange>,
 }
 
-/// How a region's voices are turned off (`off_mode`).
+/// How a voice is turned off by another note (the values of `off_mode`).
+///
+/// A *voice* is one region sounding one note.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum OffMode {
-    /// Cut at once.
+    /// `fast`, the default: a very short fade.
     #[default]
     Fast,
-    /// Through the release of each envelope.
+    /// `normal`: the release stage of each envelope.
     Normal,
-    /// Over `off_time`.
+    /// `time`: a fade that lasts `off_time`.
     Time,
 }
 
-/// A region's groups, how it is turned off, its limits and its output.
+/// The groups a region belongs to, how its voices are turned off, and its output.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct Lifecycle {
-    /// `group`.
+    /// The number of the group of voices it belongs to (`group`). 0 is no group.
     pub group: i32,
-    /// `off_by`: 0 turns off nothing.
+    /// Starting a region of the group with this number turns this one off (`off_by`). 0 turns off
+    /// nothing.
     pub off_by: i32,
-    /// `off_mode`.
+    /// How it is turned off (`off_mode`).
     pub off_mode: OffMode,
-    /// `off_curve`.
+    /// The shape of the fade under `off_mode=time` (`off_curve`).
     pub off_curve: i8,
-    /// `off_shape`.
+    /// How curved that fade is (`off_shape`).
     pub off_shape: f64,
-    /// `off_time`.
+    /// How long that fade lasts (`off_time`).
     pub off_time: Seconds,
-    /// `rt_dead`.
+    /// Whether a release region plays even when the note's own voice has ended (`rt_dead`).
     pub rt_dead: bool,
-    /// `output`: which stereo pair it plays on.
+    /// Which stereo output it plays on, from 0 (`output`).
     pub output: u16,
 }
 
@@ -312,26 +398,28 @@ impl Default for Lifecycle {
     }
 }
 
-/// One pedal's controller and threshold.
+/// How a region follows one pedal.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub struct Pedal {
-    /// `sustain_cc` or `sostenuto_cc`.
+    /// The controller that is the pedal (`sustain_cc` or `sostenuto_cc`).
     pub controller: SourceNumber,
-    /// `sustain_lo` or `sostenuto_lo`, of 127.
+    /// The position, of 127, at which the pedal counts as down (`sustain_lo` or `sostenuto_lo`).
     pub threshold: f64,
-    /// `sustain_sw` or `sostenuto_sw`: whether the region follows the pedal at all
-    /// (`opcodes/sustain_sw`, "turns the sustain switch on or off"; as sfizz).
+    /// Whether the region follows the pedal at all (`sustain_sw` or `sostenuto_sw`).
+    ///
+    /// The page `opcodes/sustain_sw` says it "turns the sustain switch on or off", and sfizz reads
+    /// it so.
     pub enabled: bool,
 }
 
-/// The two pedals.
+/// The two pedals of a piano that keep notes sounding.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub struct Pedals {
-    /// The damper.
+    /// The sustain (damper) pedal: notes go on while it is down.
     pub sustain: Pedal,
-    /// The sostenuto.
+    /// The sostenuto pedal: only the notes whose keys are down when it is pressed go on.
     pub sostenuto: Pedal,
 }
 
@@ -352,182 +440,189 @@ impl Default for Pedals {
     }
 }
 
-/// How a sample loops (`loop_mode`).
+/// Whether and how a recording repeats a part of itself (the values of `loop_mode`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum LoopMode {
-    /// `no_loop`.
+    /// `no_loop`: play to the end once.
     NoLoop,
-    /// `one_shot`.
+    /// `one_shot`: play to the end even if the key comes up.
     OneShot,
-    /// `loop_continuous`.
+    /// `loop_continuous`: repeat the loop for as long as the voice sounds.
     Continuous,
-    /// `loop_sustain`.
+    /// `loop_sustain`: repeat the loop while the key is down, then play on.
     Sustain,
 }
 
-/// Which way a loop goes (`loop_type`).
+/// Which way a loop is played (the values of `loop_type`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum LoopType {
-    /// `forward`.
+    /// `forward`: from the loop's start to its end.
     #[default]
     Forward,
-    /// `backward`.
+    /// `backward`: from the loop's end to its start.
     Backward,
-    /// `alternate`.
+    /// `alternate`: forward and backward in turn.
     Alternate,
 }
 
-/// The unit of `offset` (`offset_mode`).
+/// The unit of `offset` (the values of `offset_mode`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum OffsetMode {
-    /// Frames of the file.
+    /// `samples`: frames of the file. A *frame* is one sample for each channel.
     #[default]
     Samples,
-    /// Percent of its length.
+    /// `percent`: hundredths of the file's length.
     Percent,
 }
 
-/// Which way the sample is read (`direction`).
+/// Which way the recording is read (the values of `direction`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum PlayDirection {
     /// `forward`.
     #[default]
     Forward,
-    /// `reverse`.
+    /// `reverse`: from the end to the start.
     Reverse,
 }
 
-/// Where a sample ends (`end`).
+/// Where a recording stops (`end`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum End {
     /// The last frame played.
     Frame(Samples),
-    /// `end=-1`: the sample is not played.
+    /// `end=-1`: the recording is not played at all.
     Muted,
 }
 
-/// Timing and position in the sample.
+/// When a recording starts, and which part of it plays.
+///
+/// A *frame* is one sample for each channel.
 #[derive(Debug, Clone, Default, PartialEq)]
 #[non_exhaustive]
 pub struct Playback {
-    /// `delay`.
+    /// The wait before it starts, in seconds (`delay`).
     pub delay: Seconds,
-    /// `delay_samples`, frames of the output.
+    /// A further wait, in frames of the output (`delay_samples`).
     pub delay_samples: Samples,
-    /// `delay_beats`.
+    /// A further wait, in beats at the song's tempo (`delay_beats`).
     pub delay_beats: Beat,
-    /// `sync_beats`.
+    /// Wait for the next multiple of this many beats in the song (`sync_beats`).
     pub sync_beats: Option<Beat>,
-    /// `sync_offset`.
+    /// How long after that multiple to start (`sync_offset`).
     pub sync_offset: Beat,
-    /// `stop_beats`.
+    /// Turn the voice off this many beats after the note (`stop_beats`).
     pub stop_beats: Option<Beat>,
-    /// `offset`.
+    /// The frame it starts from (`offset`).
     pub offset: Samples,
-    /// `offset_mode`.
+    /// The unit of `offset` in the text (`offset_mode`).
     pub offset_mode: OffsetMode,
-    /// `end`; `None` plays the whole sample.
+    /// Where it stops (`end`). `None` plays the whole recording.
     pub end: Option<End>,
-    /// `count`.
+    /// How many times to play it through (`count`).
     pub count: Option<u32>,
-    /// `loop_mode`; `None` takes the sample's.
+    /// How it loops (`loop_mode`). `None` leaves it to the sound file.
     pub loop_mode: Option<LoopMode>,
-    /// `loop_start`; `None` takes the sample's.
+    /// The first frame of the loop (`loop_start`). `None` takes the sound file's.
     pub loop_start: Option<Samples>,
-    /// `loop_end`; `None` takes the sample's.
+    /// The last frame of the loop (`loop_end`). `None` takes the sound file's.
     pub loop_end: Option<Samples>,
-    /// `loop_end_offset`: -1 or 0.
+    /// A correction of -1 or 0 frames to a loop end (`loop_end_offset`).
     pub loop_end_offset: i8,
-    /// `loop_type`.
+    /// Which way the loop is played (`loop_type`).
     pub loop_type: LoopType,
-    /// `loop_count`.
+    /// How many times the loop repeats (`loop_count`).
     pub loop_count: Option<u32>,
-    /// `loop_crossfade`.
+    /// How long the end of the loop fades into its start, to hide the join (`loop_crossfade`).
     pub loop_crossfade: Seconds,
-    /// `loop_tune`.
+    /// A change of pitch while inside the loop (`loop_tune`).
     pub loop_tune: Cents,
-    /// `direction`.
+    /// Which way the recording is read (`direction`).
     pub direction: PlayDirection,
-    /// `reverse_loccN`, `reverse_hiccN`.
+    /// Controller positions that turn the direction around (`reverse_loccN`, `reverse_hiccN`).
     pub reverse_when: Vec<ControllerRange>,
-    /// `sample_fadeout`.
+    /// How long before the end of the recording to start fading it out (`sample_fadeout`).
     pub sample_fadeout: Seconds,
-    /// `sample_dyn_paramN`: the number and its value.
+    /// `sample_dyn_paramN`: each number N with its value. The format leaves their meaning to the
+    /// player.
     pub dynamic_parameters: Vec<(u32, f64)>,
-    /// `waveguide`.
+    /// `waveguide`, which the format does not properly document.
     pub waveguide: bool,
-    /// `sample_quality`.
+    /// How carefully to read between samples when the pitch changes, from 1 to 10
+    /// (`sample_quality`).
     pub quality: Option<u8>,
-    /// `hint_ram_based`: the sample is to be in memory whole, however an instrument is played.
+    /// The recording is to be kept whole in memory (`hint_ram_based`).
     pub ram_based: bool,
 }
 
-/// The oscillator opcodes.
+/// The settings for playing one cycle of a wave as a tone.
 #[derive(Debug, Clone, Default, PartialEq)]
 #[non_exhaustive]
 pub struct OscillatorSettings {
-    /// `oscillator`.
+    /// Whether the sound file is one cycle of a wave (`oscillator`). `None` leaves it to the file.
     pub enabled: Option<bool>,
-    /// `oscillator_mode`.
+    /// How two oscillators combine: 0, 1 or 2 (`oscillator_mode`).
     pub mode: u8,
-    /// `oscillator_multi`; 1 where unset.
+    /// How many copies of the oscillator sound together (`oscillator_multi`). `None` is 1.
     pub voices: Option<u8>,
-    /// `oscillator_phase`, in degrees; a negative one is a random phase.
+    /// Where in the cycle it starts, in degrees (`oscillator_phase`). A negative one is random.
     pub phase: Option<f64>,
-    /// `oscillator_detune`.
+    /// How far apart in pitch the copies are (`oscillator_detune`).
     pub detune: Cents,
-    /// `oscillator_mod_depth`, in percent.
+    /// How strongly the second oscillator acts on the first, in percent (`oscillator_mod_depth`).
     pub mod_depth: f64,
-    /// `oscillator_quality`.
+    /// How carefully the wave is read, from 0 to 3 (`oscillator_quality`).
     pub quality: Option<u8>,
-    /// `oscillator_table_size`.
+    /// The samples in one cycle of the wave table (`oscillator_table_size`).
     pub table_size: Option<u32>,
 }
 
-/// The root key (`pitch_keycenter`).
+/// The *root key*: the key at which the recording plays at its own pitch (`pitch_keycenter`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Keycenter {
-    /// A note.
+    /// This key.
     Note(NoteNumber),
-    /// The sample file's root key.
+    /// `sample`: the root key written in the sound file.
     Sample,
 }
 
-/// Pitch.
+/// How high a region sounds.
+///
+/// A *cent* is a hundredth of a semitone, the step between neighbouring keys.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct Pitch {
-    /// `pitch_keycenter`.
+    /// The root key (`pitch_keycenter`, or `key`).
     pub keycenter: Keycenter,
-    /// `pitch_keytrack`, per key.
+    /// How far the pitch moves for each key away from the root key (`pitch_keytrack`). 100 cents,
+    /// the default, is the normal keyboard.
     pub keytrack: Cents,
-    /// `pitch_veltrack`, at full velocity.
+    /// The change of pitch at full velocity (`pitch_veltrack`).
     pub veltrack: Cents,
-    /// `tune`.
+    /// Fine tuning (`tune`).
     pub tune: Cents,
-    /// `global_tune`.
+    /// Fine tuning set for `<global>` (`global_tune`).
     pub global_tune: Cents,
-    /// `master_tune`.
+    /// Fine tuning set for `<master>` (`master_tune`).
     pub master_tune: Cents,
-    /// `group_tune`.
+    /// Fine tuning set for `<group>` (`group_tune`).
     pub group_tune: Cents,
-    /// `transpose`.
+    /// Coarse tuning in semitones (`transpose`).
     pub transpose: Semitones,
-    /// `bend_up`.
+    /// The change of pitch with the pitch wheel all the way up (`bend_up`).
     pub bend_up: Cents,
-    /// `bend_down`.
+    /// The change of pitch with the pitch wheel all the way down (`bend_down`).
     pub bend_down: Cents,
-    /// `bend_step`, or `bend_stepup`.
+    /// The steps the pitch moves in while bending up (`bend_step`, or `bend_stepup`).
     pub bend_step_up: Cents,
-    /// `bend_step`, or `bend_stepdown`.
+    /// The steps the pitch moves in while bending down (`bend_step`, or `bend_stepdown`).
     pub bend_step_down: Cents,
-    /// `bend_smooth`.
+    /// How slowly the pitch follows the wheel (`bend_smooth`).
     pub bend_smooth: Seconds,
 }
 
@@ -551,18 +646,21 @@ impl Default for Pitch {
     }
 }
 
-/// The curve of a crossfade (`xf_keycurve` and its kin).
+/// The shape of a crossfade (`xf_keycurve`, `xf_velcurve`, `xf_cccurve`).
+///
+/// A *crossfade* fades one region in as another fades out, across keys, velocities or a
+/// controller's positions.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum CrossfadeCurve {
-    /// Equal gain.
+    /// `gain`: the two levels add up to the same.
     Gain,
-    /// Equal power.
+    /// `power`, the default: the two loudnesses add up to the same.
     #[default]
     Power,
 }
 
-/// One fade, between two values.
+/// One fade of a crossfade.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Fade<T> {
@@ -572,37 +670,37 @@ pub struct Fade<T> {
     pub end: T,
 }
 
-/// The crossfades of one controller.
+/// The crossfades that one controller drives.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct ControllerFade {
     /// The controller.
     pub number: SourceNumber,
-    /// `xfin_loccN`, `xfin_hiccN`.
+    /// The positions over which the region fades in (`xfin_loccN`, `xfin_hiccN`).
     pub fade_in: Fade<U7>,
-    /// `xfout_loccN`, `xfout_hiccN`.
+    /// The positions over which the region fades out (`xfout_loccN`, `xfout_hiccN`).
     pub fade_out: Fade<U7>,
 }
 
-/// The key, velocity and controller crossfades.
+/// The crossfades of a region by key, velocity and controller.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Crossfades {
-    /// `xfin_lokey`, `xfin_hikey`.
+    /// The keys over which it fades in (`xfin_lokey`, `xfin_hikey`).
     pub key_in: Fade<NoteNumber>,
-    /// `xfout_lokey`, `xfout_hikey`.
+    /// The keys over which it fades out (`xfout_lokey`, `xfout_hikey`).
     pub key_out: Fade<NoteNumber>,
-    /// `xfin_lovel`, `xfin_hivel`.
+    /// The velocities over which it fades in (`xfin_lovel`, `xfin_hivel`).
     pub velocity_in: Fade<U7>,
-    /// `xfout_lovel`, `xfout_hivel`.
+    /// The velocities over which it fades out (`xfout_lovel`, `xfout_hivel`).
     pub velocity_out: Fade<U7>,
-    /// The controller crossfades.
+    /// The crossfades by controller.
     pub controllers: Vec<ControllerFade>,
-    /// `xf_keycurve`.
+    /// The shape of the fades by key (`xf_keycurve`).
     pub key_curve: CrossfadeCurve,
-    /// `xf_velcurve`.
+    /// The shape of the fades by velocity (`xf_velcurve`).
     pub velocity_curve: CrossfadeCurve,
-    /// `xf_cccurve`.
+    /// The shape of the fades by controller (`xf_cccurve`).
     pub controller_curve: CrossfadeCurve,
 }
 
@@ -629,23 +727,23 @@ impl Default for Crossfades {
     }
 }
 
-/// The law of `pan` (`pan_law`).
+/// How loud each side is as a sound moves between left and right (the values of `pan_law`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum PanLaw {
-    /// `mma`.
+    /// `mma`: the law the MIDI Manufacturers Association recommends.
     Mma,
-    /// `balance`.
+    /// `balance`: a balance control, which turns down one side and leaves the other.
     Balance,
 }
 
-/// `width`: how far apart, and whether the two sides are exchanged.
+/// How far apart the two sides of a stereo recording are (`width`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub struct Width {
-    /// The magnitude: 1 is the file's own.
+    /// 1 is as the file has it, 0 is mono.
     pub amount: StereoWidth,
-    /// A negative `width`.
+    /// Whether left and right change places, which a negative `width` asks.
     pub swapped: bool,
 }
 
@@ -658,73 +756,75 @@ impl Default for Width {
     }
 }
 
-/// One stage of `rt_decayN`.
+/// One stage of a release region's fading with the time the key was down (`rt_decayN`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub struct ReleaseDecayStage {
-    /// N.
+    /// The number N of the stage.
     pub number: u32,
-    /// `rt_decayN_time`.
+    /// How long after the note the stage starts (`rt_decayN_time`).
     pub time: Option<Seconds>,
-    /// `rt_decayN`, per second.
+    /// The decibels lost in each second (`rt_decayN`).
     pub rate: Option<Db>,
 }
 
-/// Levels, panning and what moves them.
+/// How loud a region is, where it sits between left and right, and what changes both.
+///
+/// A *decibel* (dB) measures level: -6 dB is about half.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct Amplifier {
-    /// `volume`.
+    /// The level in decibels (`volume`).
     pub volume: Db,
-    /// `global_volume`.
+    /// The level set for `<global>` (`global_volume`).
     pub global_volume: Db,
-    /// `master_volume`.
+    /// The level set for `<master>` (`master_volume`).
     pub master_volume: Db,
-    /// `group_volume`.
+    /// The level set for `<group>` (`group_volume`).
     pub group_volume: Db,
-    /// `amplitude`.
+    /// The level as a part of 1 (`amplitude`, which the text gives in percent).
     pub amplitude: Normalized,
-    /// `global_amplitude`.
+    /// The part set for `<global>` (`global_amplitude`).
     pub global_amplitude: Normalized,
-    /// `master_amplitude`.
+    /// The part set for `<master>` (`master_amplitude`).
     pub master_amplitude: Normalized,
-    /// `group_amplitude`.
+    /// The part set for `<group>` (`group_amplitude`).
     pub group_amplitude: Normalized,
-    /// `pan`.
+    /// The position from -1, left, to 1, right (`pan`).
     pub pan: Bipolar,
-    /// `pan_law`.
+    /// How the sides are weighted (`pan_law`). `None` where unstated.
     pub pan_law: Option<PanLaw>,
-    /// `pan_keycenter`.
+    /// The key at which `pan_keytrack` moves nothing (`pan_keycenter`).
     pub pan_keycenter: NoteNumber,
-    /// `pan_keytrack`, per key.
+    /// The move to the right for each key above that one (`pan_keytrack`).
     pub pan_keytrack: Bipolar,
-    /// `pan_veltrack`, at full velocity.
+    /// The move at full velocity (`pan_veltrack`).
     pub pan_veltrack: Bipolar,
-    /// `width`.
+    /// The stereo width (`width`).
     pub width: Width,
-    /// `position`.
+    /// Where a stereo recording sits after its width is set, from -1 to 1 (`position`).
     pub position: Bipolar,
-    /// `position_keycenter`.
+    /// The key at which `position_keytrack` moves nothing (`position_keycenter`).
     pub position_keycenter: NoteNumber,
-    /// `position_keytrack`, in percent per key.
+    /// The move of the position for each key, in percent (`position_keytrack`).
     pub position_keytrack: f64,
-    /// `position_veltrack`, in percent at full velocity.
+    /// The move of the position at full velocity, in percent (`position_veltrack`).
     pub position_veltrack: f64,
-    /// `amp_keycenter`.
+    /// The key at which `amp_keytrack` changes nothing (`amp_keycenter`).
     pub keycenter: NoteNumber,
-    /// `amp_keytrack`, per key.
+    /// The decibels added for each key above that one (`amp_keytrack`).
     pub keytrack: Db,
-    /// `amp_veltrack`.
+    /// How much velocity affects the level (`amp_veltrack`): 1, the default, fully, 0 not at all.
     pub veltrack: Bipolar,
-    /// `amp_veltrack_random`.
+    /// A random change of `veltrack` for each note (`amp_veltrack_random`).
     pub veltrack_random: Bipolar,
-    /// `amp_velcurve_N`: the gain at velocity N.
+    /// The level, from 0 to 1, at each velocity N the text names (`amp_velcurve_N`).
     pub velocity_curve: Vec<(U7, Normalized)>,
-    /// `phase=invert`.
+    /// Whether the waveform is turned upside down (`phase=invert`).
     pub inverted: bool,
-    /// `rt_decay`, per second.
+    /// The decibels a release region loses for each second the key was down (`rt_decay`).
     pub release_decay: Db,
-    /// `rt_decayN` and `rt_decayN_time`.
+    /// Further stages of that fading (`rt_decayN`, `rt_decayN_time`).
     pub release_decay_stages: Vec<ReleaseDecayStage>,
     /// The crossfades.
     pub crossfades: Crossfades,
@@ -764,88 +864,92 @@ impl Default for Amplifier {
     }
 }
 
-/// A filter's response (`fil_type`).
+/// The kind of a filter (the values of `fil_type`).
+///
+/// A *low-pass* keeps what is below the *cutoff* frequency, a *high-pass* what is above it, a
+/// *band-pass* what is near it, and a *band-reject* all but that. The `p` in a name counts *poles*:
+/// more of them cut more steeply.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum FilterType {
-    /// `lpf_1p`.
+    /// `lpf_1p`: a one-pole low-pass.
     Lpf1p,
-    /// `hpf_1p`.
+    /// `hpf_1p`: a one-pole high-pass.
     Hpf1p,
-    /// `lpf_2p`.
+    /// `lpf_2p`, the default: a two-pole low-pass.
     #[default]
     Lpf2p,
-    /// `hpf_2p`.
+    /// `hpf_2p`: a two-pole high-pass.
     Hpf2p,
-    /// `bpf_2p`.
+    /// `bpf_2p`: a two-pole band-pass.
     Bpf2p,
-    /// `brf_2p`.
+    /// `brf_2p`: a two-pole band-reject.
     Brf2p,
-    /// `bpf_1p`.
+    /// `bpf_1p`: a one-pole band-pass.
     Bpf1p,
-    /// `brf_1p`.
+    /// `brf_1p`: a one-pole band-reject.
     Brf1p,
-    /// `apf_1p`.
+    /// `apf_1p`: a one-pole all-pass, which changes timing and no level.
     Apf1p,
-    /// `lpf_2p_sv`.
+    /// `lpf_2p_sv`: a two-pole state-variable low-pass.
     Lpf2pSv,
-    /// `hpf_2p_sv`.
+    /// `hpf_2p_sv`: a two-pole state-variable high-pass.
     Hpf2pSv,
-    /// `bpf_2p_sv`.
+    /// `bpf_2p_sv`: a two-pole state-variable band-pass.
     Bpf2pSv,
-    /// `brf_2p_sv`.
+    /// `brf_2p_sv`: a two-pole state-variable band-reject.
     Brf2pSv,
-    /// `pkf_2p`.
+    /// `pkf_2p`: a two-pole peak, which boosts or cuts around the cutoff.
     Pkf2p,
-    /// `lpf_4p`.
+    /// `lpf_4p`: a four-pole low-pass.
     Lpf4p,
-    /// `hpf_4p`.
+    /// `hpf_4p`: a four-pole high-pass.
     Hpf4p,
-    /// `lpf_6p`.
+    /// `lpf_6p`: a six-pole low-pass.
     Lpf6p,
-    /// `hpf_6p`.
+    /// `hpf_6p`: a six-pole high-pass.
     Hpf6p,
-    /// `comb`.
+    /// `comb`: a comb filter, which the format does not define.
     Comb,
-    /// `pink`.
+    /// `pink`: a filter that turns white noise pink, cutting more the higher the frequency.
     Pink,
-    /// `lsh`.
+    /// `lsh`: a low shelf, which boosts or cuts below the cutoff.
     LowShelf,
-    /// `hsh`.
+    /// `hsh`: a high shelf, which boosts or cuts above the cutoff.
     HighShelf,
-    /// `peq`.
+    /// `peq`: a peaking equalizer.
     Peak,
 }
 
-/// The unit of a frequency's modulations (`fil_mode`, `eqN_mode`).
+/// The unit in which a source moves a frequency (`fil_mode`, `eqN_mode`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum FrequencyMode {
-    /// Cents.
+    /// Cents: hundredths of a semitone, so the same move is a ratio of frequencies.
     Cents,
-    /// Hertz.
+    /// Hertz, added to the frequency.
     Hertz,
 }
 
-/// One of the two filters.
+/// One of a region's two filters.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct FilterSettings {
-    /// `fil_type`.
+    /// The kind of filter (`fil_type`).
     pub kind: FilterType,
-    /// `cutoff`; `None` leaves the filter out.
+    /// The frequency it works around (`cutoff`). `None` leaves the filter out.
     pub cutoff: Option<Hz>,
-    /// `resonance`.
+    /// How much it boosts at the cutoff, in decibels (`resonance`).
     pub resonance: Db,
-    /// `fil_gain`.
+    /// The boost or cut of a shelf or peak (`fil_gain`).
     pub gain: Db,
-    /// `fil_keytrack`, per key.
+    /// The move of the cutoff for each key above the center key (`fil_keytrack`).
     pub keytrack: Cents,
-    /// `fil_keycenter`.
+    /// The key at which `keytrack` moves nothing (`fil_keycenter`).
     pub keycenter: NoteNumber,
-    /// `fil_veltrack`, at full velocity.
+    /// The move of the cutoff at full velocity (`fil_veltrack`).
     pub veltrack: Cents,
-    /// `fil_mode`; `None` is cents.
+    /// The unit in which sources move the cutoff (`fil_mode`). `None` is cents.
     pub mode: Option<FrequencyMode>,
 }
 
@@ -864,36 +968,36 @@ impl Default for FilterSettings {
     }
 }
 
-/// An equalizer band's shape (`eqN_type`).
+/// The shape of an equalizer band (the values of `eqN_type`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum BandType {
-    /// `peak`.
+    /// `peak`, the default: boosts or cuts around a frequency.
     #[default]
     Peak,
-    /// `lshelf`.
+    /// `lshelf`: boosts or cuts everything below it.
     LowShelf,
-    /// `hshelf`.
+    /// `hshelf`: boosts or cuts everything above it.
     HighShelf,
 }
 
-/// One equalizer band.
+/// One band of an equalizer, which boosts or cuts a range of frequencies.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct EqualizerBand {
-    /// N.
+    /// The number N in the band's opcodes.
     pub number: u32,
-    /// `eqN_type`.
+    /// Its shape (`eqN_type`).
     pub kind: BandType,
-    /// `eqN_freq`.
+    /// Its frequency (`eqN_freq`).
     pub frequency: Hz,
-    /// `eqN_bw`.
+    /// How wide a range it covers, in octaves (`eqN_bw`).
     pub bandwidth: Octaves,
-    /// `eqN_gain`.
+    /// Its boost or cut (`eqN_gain`).
     pub gain: Db,
-    /// `eqN_dynamic`.
+    /// Whether controllers move it while the note sounds (`eqN_dynamic`).
     pub dynamic: bool,
-    /// `eqN_mode`.
+    /// The unit in which sources move its frequency (`eqN_mode`).
     pub mode: Option<FrequencyMode>,
 }
 
@@ -916,28 +1020,28 @@ impl EqualizerBand {
     }
 }
 
-/// The noise generator.
+/// Noise added to a region's sound.
 #[derive(Debug, Clone, Default, PartialEq)]
 #[non_exhaustive]
 pub struct Noise {
-    /// `noise_level`; `None` is no noise.
+    /// How loud the noise is (`noise_level`). `None` is no noise.
     pub level: Option<Db>,
-    /// `noise_filter`; `None` is off or unset.
+    /// The filter on the noise (`noise_filter`). `None` is off or unset.
     pub filter: Option<NoiseFilter>,
-    /// `noise_stereo`.
+    /// Whether left and right have their own noise (`noise_stereo`).
     pub stereo: bool,
-    /// `noise_step`, 0..100. The specification does not say what it does.
+    /// `noise_step`, from 0 to 100. The specification does not say what it does.
     pub step: Option<u8>,
-    /// `noise_tone`, 0..100. The specification does not say what it does.
+    /// `noise_tone`, from 0 to 100. The specification does not say what it does.
     pub tone: Option<u8>,
 }
 
-/// `noise_filter`: a filter by name, or `on`.
+/// The values of `noise_filter`: a filter by name, or `on`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum NoiseFilter {
-    /// `on`, with no response named.
+    /// `on`, with no kind of filter named.
     On,
-    /// A response.
+    /// A filter of this kind.
     Type(FilterType),
 }
