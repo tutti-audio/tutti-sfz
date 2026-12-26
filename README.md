@@ -1,55 +1,60 @@
 # tutti-sfz
 
-SFZ instruments in Rust. No crate here opens a file, a device or a thread: the text is read from
-bytes the caller has, and the caller's resolver supplies each `#include`.
+[![license](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#license)
+[![rust 1.100+](https://img.shields.io/badge/rust-1.100%2B-orange.svg)](Cargo.toml)
+[![CI](https://github.com/tutti-audio/tutti-sfz/actions/workflows/ci.yml/badge.svg)](https://github.com/tutti-audio/tutti-sfz/actions/workflows/ci.yml)
 
-## Crates
+Load and play SFZ sampled instruments in Rust: pianos, drum kits and other sounds made of recordings.
 
-A crate's level is one above the highest crate of this repository it depends on, and 0 if it
-depends on none. Dependencies go one way: a crate depends only on crates at a lower level. CI runs
-`ci/check-layers.sh`, which fails on a dependency that does not point to a lower level and on a row
-of the table that is not at its crate's level.
+An SFZ instrument is a text file beside a folder of recordings. The text says which recording each key plays, and how.
 
-| Level | Crate | What it is |
-|---|---|---|
-| 0 | [`tutti-sfz-file`](crates/tutti-sfz-file) | Reads SFZ text into a typed, fully inherited model: no I/O, no synthesis. `no_std`. |
+- Read SFZ version 1, version 2 and ARIA opcodes, and see what was passed over.
+- Play the notes, with velocity layers, round robins, pedals, loops, envelopes and filters.
+- Stream instruments too large for memory.
 
-`crates/tutti-sfz` (selection and a voice) is not published: it depends on git revisions.
+## Example
 
-Both crates build for `thumbv7em-none-eabihf`, a target with no 64-bit atomics and no std. CI checks it.
+```toml
+[dependencies]
+tutti-sfz-file = { git = "https://github.com/tutti-audio/tutti-sfz" }
+```
 
-## The specification
+Three lines of SFZ: two keys (`key`), each with its own recording (`sample`), sharing a release of 0.3 seconds, the time a note takes to die away.
 
-The specification is [sfzformat.com](https://sfzformat.com): the repository `sfz/sfz.github.io`
-(CC0) at the revision in `ci/sfz-revision`, its opcode, header and modulation pages and
-`data/sfz/syntax.yml`. It is read as one format; a row's version tag says where a name came from.
-Where the site is silent the behaviour of sfizz is followed, read from its source, and where the
-text is unclear the documentation of the item concerned states the reading chosen. Neither the
-site's prose nor sfizz's code is copied here.
+```rust
+use tutti_sfz_file::{Limits, NoIncludes, SampleRef};
 
-## Conformance
+let text = b"<group> ampeg_release=0.3
+<region> sample=C4.wav key=c4
+<region> sample=D4.wav key=d4";
+let sfz = tutti_sfz_file::parse(text, &mut NoIncludes, &Limits::default())?;
 
-`conformance/<crate>.txt` lists what each crate answers for, each row `covered` by a tagged test,
-`missing`, or not applicable with a citation. A test claims a row with a `/// Spec: id` line.
-`cargo xtask check-conformance` holds the lists and the tags to each other and runs in CI; the
-`missing` rows are the work list.
+assert_eq!(sfz.regions().len(), 2);
+assert_eq!(sfz.regions()[0].source, SampleRef::File("C4.wav".into()));
+assert_eq!(sfz.regions()[1].envelopes.amplitude.release.get(), 0.3);
+assert!(sfz.ignored().is_empty());
+# Ok::<(), tutti_sfz_file::ParseError<tutti_sfz_file::IncludeRefused>>(())
+```
 
-The rows for names are generated from the list, and so is one test case for every name: the
-instrument of a text without the opcode, changed where `ci/sfz-paths.txt` says the name lands, in
-its unit, and equal to the instrument of the text with it. That file is where to review a path or a
-conversion. `ci/sfz-rows.py write <syntax.yml>` writes the rows, the range table and the cases, and
-`check <syntax.yml>` fails when a file differs from it. `ci/fetch-syntax.sh` fetches the list. The
-script needs Python's standard library only; `ci/yaml_subset.py` reads the list.
+To play the notes, see the example of [`tutti-sfz`](crates/tutti-sfz).
 
-## Minimum Rust version
+## The crates
 
-Rust 1.100, the toolchain `rust-toolchain.toml` pins. Raising it is a minor release.
+| Looking for | Use |
+|---|---|
+| Reading an instrument's text into regions and their settings | [`tutti-sfz-file`](crates/tutti-sfz-file) |
+| Playing an instrument: loading its recordings, choosing what a key starts, rendering the notes | [`tutti-sfz`](crates/tutti-sfz) |
+
+## Good to know
+
+Neither crate opens a device or starts a thread. Your code supplies the files, so an instrument can come from disk, an archive or memory.
+
+Every SFZ opcode and whether it is supported is listed, one a line, in [`conformance/`](conformance).
+
+Both crates work without the standard library (`no_std`, with `alloc`); streaming needs `std`. They need Rust 1.100 or later; that minimum is raised only in a minor release. They are not on crates.io yet. To work on this repository, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or
-[MIT license](LICENSE-MIT) at your option.
+Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or [MIT license](LICENSE-MIT) at your option.
 
-Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in
-these crates by you, as defined in the Apache-2.0 license, shall be dual licensed as above,
-without any additional terms or conditions.
+Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in these crates by you, as defined in the Apache-2.0 license, shall be dual licensed as above, without any additional terms or conditions.

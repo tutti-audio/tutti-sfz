@@ -14,7 +14,7 @@ failed=0
 fresh() {
   rm -rf "$scratch/ws"
   mkdir "$scratch/ws"
-  cp -R "$repo/Cargo.toml" "$repo/Cargo.lock" "$repo/README.md" "$repo/crates" "$repo/xtask" \
+  cp -R "$repo/Cargo.toml" "$repo/Cargo.lock" "$repo/CONTRIBUTING.md" "$repo/crates" "$repo/xtask" \
     "$scratch/ws/"
   if [ -d "$repo/testing" ]; then cp -R "$repo/testing" "$scratch/ws/"; fi
 }
@@ -63,12 +63,12 @@ add tutti-sfz-file dev-dependencies 'xtask = { path = "../../xtask" }'
 expect pass "a dev-dependency"
 
 fresh
-sed -i.orig 's/^| 0 | \[`tutti-sfz-file`\]/| 1 | [`tutti-sfz-file`]/' "$scratch/ws/README.md"
+sed -i.orig 's/^| 0 | \[`tutti-sfz-file`\]/| 1 | [`tutti-sfz-file`]/' "$scratch/ws/CONTRIBUTING.md"
 expect fail "a row above its crate's level" \
-  "tutti-sfz-file is at level 1 in the README table; its dependencies put it at level 0"
+  "tutti-sfz-file is at level 1 in the CONTRIBUTING.md table; its dependencies put it at level 0"
 
 fresh
-sed -i.orig '/^| 0 | \[`tutti-sfz-file`\]/d' "$scratch/ws/README.md"
-expect fail "a crate with no row" "tutti-sfz-file has no row in the README table"
+sed -i.orig '/^| 0 | \[`tutti-sfz-file`\]/d' "$scratch/ws/CONTRIBUTING.md"
+expect fail "a crate with no row" "tutti-sfz-file has no row in the CONTRIBUTING.md table"
 
 exit $failed
