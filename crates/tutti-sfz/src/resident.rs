@@ -216,6 +216,24 @@ fn region_spans(shape: Shape, region: &Region, lead: Lead, out: &mut Vec<Range<u
         if to.saturating_sub(from) <= shape.page {
             playback_spans.push(around(from, to));
         }
+        // A note that starts near the loop's end reaches it before its first page, and comes
+        // round: to the loop's start, or, read back down, to the frames under its end.
+        let ahead = head - reach;
+        let rest = high
+            .saturating_add(ahead)
+            .saturating_sub(*ends.start())
+            .min(ahead);
+        let down = matches!(playback.loop_type, LoopType::Backward | LoopType::Alternate);
+        if down && count.is_none() {
+            if rest > 0 {
+                let lowest = ends.start().saturating_sub(rest).max(*starts.start());
+                playback_spans.push(around(lowest, to));
+            }
+        } else if high.saturating_add(ahead).saturating_add(before) > *ends.start() {
+            // A note that starts inside the crossfade blends the lead-in from there.
+            let upper = starts.end().saturating_add(rest).min(*ends.end());
+            playback_spans.push(around(from, upper));
+        }
         // A release can come one frame before the end, before anyone knows.
         if mode == tutti_sfz_file::LoopMode::Sustain && count.is_none() {
             playback_spans.push(around(

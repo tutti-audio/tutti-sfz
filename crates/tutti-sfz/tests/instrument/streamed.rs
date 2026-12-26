@@ -158,6 +158,37 @@ fn a_head_is_at_every_start() {
     }
 }
 
+/// A note that starts inside a loop longer than a page reaches the loop's end within its lead
+/// and comes round to frames before where it started: those are in memory too.
+#[test]
+fn a_note_that_starts_near_a_loop_end_comes_round_in_memory() {
+    let long = "loop_mode=loop_continuous loop_start=60000 loop_end=198999";
+    for opcodes in [
+        "offset=198900",
+        "offset=198900 loop_type=backward",
+        "offset=198900 loop_type=alternate",
+        "offset=198900 direction=reverse",
+        "offset=198900 loop_crossfade=0.01",
+        "offset=198900 loop_type=backward loop_crossfade=0.001",
+        // In the crossfade, a long way from the loop's end.
+        "offset=160000 loop_crossfade=1",
+        "offset=198500 offset_random=499",
+        "offset=198000 loop_length_cc1=-1000",
+        "offset=198900 loop_mode=loop_sustain",
+    ] {
+        let files = Files::with([("a.wav", counting(LENGTH))]);
+        let text = format!(
+            "<global> bend_up=0 bend_down=0 pitch_keycenter=60 \
+             <region> sample=a.wav key=60 {long} {opcodes}"
+        );
+        let bank = streamed(&text, &files);
+        assert!(bank.paged_sample(first(&bank)).is_some(), "{opcodes}");
+        let mut play = Play::<f32>::new(bank, 60);
+        play.render(LEAD);
+        assert_eq!(play.voice.missing(), Samples::ZERO, "{opcodes}");
+    }
+}
+
 /// Regions that play one file have the union of their heads, those that meet joined.
 #[test]
 fn regions_of_one_file_have_the_union_of_their_heads() {
