@@ -294,7 +294,6 @@ mod file_error;
 mod filter;
 mod frames;
 mod inputs;
-mod late;
 mod modulation;
 mod moves;
 #[cfg(any(
@@ -309,7 +308,6 @@ mod random;
 mod resident;
 mod select;
 mod sinc;
-mod stream;
 mod tone;
 mod voice;
 
@@ -328,8 +326,7 @@ pub use modulation::{MAX_FLEX_ENVELOPES, MAX_FLEX_POINTS, MAX_LFOS};
 pub use polyphony::SoundingVoice;
 pub use select::{ControllerError, Draws, Note, NoteRecord, Orders, Selector, Strike};
 pub use sinc::SincTables;
-pub use stream::{Lead, LeadError, StreamSettings};
 pub use tutti_audio_file::{SliceReader, io};
-pub use tutti_dsp_paging::{PagedSample, SampleId, Window};
+pub use tutti_dsp_paging::{Lead, LeadError, PagedSample, SampleId, StreamSettings, Window};
 pub use tutti_dsp_sample::{BandLimitError, ReadRate, ReaderState, TouchedSpans};
 pub use voice::{Inputs, Playhead, Tuning, Voice, VoiceOutputs, VoiceSettings};

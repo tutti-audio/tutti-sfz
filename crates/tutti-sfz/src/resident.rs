@@ -4,12 +4,12 @@
 use alloc::vec::Vec;
 use core::ops::Range;
 
+use tutti_dsp_paging::Lead;
 use tutti_sfz_file::{Amount, Combine, End, LoopType, PlayDirection, Region, Source};
 use tutti_units::{Real, SampleRate};
 
 use crate::bank::FileLoop;
 use crate::sinc;
-use crate::stream::Lead;
 use crate::voice;
 
 /// The most the pitch of a region is taken to be raised: two octaves, up to which a sinc's

@@ -9,7 +9,7 @@ use core::fmt;
 use core::ops::Range;
 
 use tutti_audio_file::io::{Read, Seek, SeekFrom};
-use tutti_dsp_paging::{AnyPage, PagedSample, SampleId};
+use tutti_dsp_paging::{AnyPage, PagedSample, SampleId, StreamSettings};
 use tutti_sfz_file::{Region, SampleRef, Sfz, Text};
 use tutti_units::{SampleRate, Samples};
 
@@ -17,7 +17,6 @@ use super::{Bank, BankLoader, Loading, Sample, SampleSource, SkipReason};
 use crate::file::SampleFile;
 use crate::file_error::SampleFileError;
 use crate::resident;
-use crate::stream::StreamSettings;
 
 /// A reader of a sample file that any thread may have.
 pub trait ReadSeek: Read + Seek + Send {}

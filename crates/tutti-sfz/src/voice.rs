@@ -27,14 +27,13 @@ use crate::bank::{Bank, FileLoop, Sample, Sound};
 use crate::filter::{Chain, Controls, Design, MAX_BANDS};
 use crate::frames::{Frames, Stored};
 use crate::inputs::{ChannelInputs, InstrumentState, World};
-use crate::late::Late;
 use crate::modulation::{self, Generators, MAX_LFOS, MAX_STEPS, Oscillator, Points, Shape};
 use crate::moves::{
     Moved, Moves, SMOOTHED, Values, Which, depth_source, flex_moves, part, slots, source,
 };
 use crate::select::Strike;
 use crate::sinc::SincTables;
-use tutti_dsp_paging::{PageSample, SampleId, Window};
+use tutti_dsp_paging::{LateFade, PageSample, SampleId, Window};
 
 /// The frames between two looks at the controls, counted from the start of the sample.
 const PERIOD: usize = 64;
@@ -173,7 +172,7 @@ struct Playing<F: Real> {
     strike: Strike,
     sound: Sound,
     reader: Option<SampleReader>,
-    late: Late<F>,
+    late: LateFade<2>,
     /// Silent frames left before the sample starts.
     delay: u64,
     /// Frames since the sample started.
@@ -912,7 +911,7 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
             strike,
             sound,
             reader,
-            late: Late::default(),
+            late: LateFade::default(),
             delay,
             age: 0,
             end,
@@ -1521,7 +1520,7 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
                     }
                 }
                 let (l, r) = (&mut left[done..done + m], &mut right[done..done + m]);
-                *lost += self.late.apply(l, r, &missing[..m]);
+                *lost += self.late.apply([l, r], &missing[..m]);
                 done += m;
             }
             // A sample that ends during a slide ends after it.
