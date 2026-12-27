@@ -1280,9 +1280,9 @@ impl Selector {
             return false;
         }
         if !when.channel_pressure.contains(&inputs.channel_pressure())
-            || !when.poly_pressure.contains(&tutti_u7(
-                NoteNumber::new(key).map_or(0, |k| inputs.poly_pressure(k).get()),
-            ))
+            || !when
+                .poly_pressure
+                .contains(&NoteNumber::new(key).map_or(U7::MIN, |k| inputs.poly_pressure(k)))
             || !when.programs.contains(&inputs.program())
         {
             return false;

@@ -142,8 +142,9 @@ impl InstrumentState {
         self.own.binary_search_by_key(&number, |o| o.number).ok()
     }
 
-    /// The value of source `number` for a note of `key` on the channel of `inputs`, as a condition and a curve
-    /// read it: 0 to 1, the pitch wheel (128) and bipolar random (136) -1 to 1 (as sfizz).
+    /// The value of source `number` for a note of `key` on the channel of `inputs`, as a condition
+    /// and a curve read it: 0 to 1, the pitch wheel (128) and bipolar random (136) -1 to 1 (as
+    /// sfizz).
     ///
     /// 128 is the pitch wheel, 129 channel pressure, 130 polyphonic pressure, 131 and 132 the
     /// velocities of the last note-on and note-off, 133 the last key over 127, 134 whether a key

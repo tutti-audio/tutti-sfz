@@ -2,7 +2,8 @@
 
 use core::num::NonZeroUsize;
 
-use tutti_midi1::channel_voice::NoteNumber;
+use tutti_general_midi::{mpe, receiver as general_midi};
+use tutti_midi1::channel_voice::{Message as Midi1, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_sfz::tutti_midi_receiver::midi1::receiver;
@@ -10,6 +11,8 @@ use tutti_sfz::tutti_midi_receiver::tutti_ump::Group;
 use tutti_sfz::tutti_midi_receiver::tutti_ump::midi2::{BendValue, ChannelVoice, ControlValue};
 use tutti_sfz::tutti_midi_receiver::{ChannelSettings, Config, Receiver};
 use tutti_sfz::{ChannelInputs, ReceivedChannel};
+use tutti_units::Semitones;
+use tutti_universal_sysex::tuning::Capacity;
 
 use crate::{Disk, Rig};
 
@@ -128,4 +131,48 @@ fn a_member_channel_gives_no_wheel() {
     assert_eq!(wheel(member), 0.0);
     assert_eq!(wheel(manager), 1.0);
     assert_eq!(wheel(alone), 1.0);
+}
+
+/// Behind an MPE receiver a Manager Channel's controllers, pedal and program are each Member
+/// Channel's own (M1-100 sections 2.1 and 2.3), in MIDI 1.0 as in MIDI 2.0, and a Member's wheel
+/// is its notes' bend.
+#[test]
+fn a_member_channel_of_an_mpe_zone_reads_its_manager_s_controllers() {
+    let rig = Rig::with("<region> sample=*sine", Disk(Vec::new()));
+    let notes = NonZeroUsize::new(64).unwrap();
+    let config = general_midi::Config::new(notes, Semitones::new(48.0), Capacity::DEFAULT);
+    let mut mpe = mpe::Receiver::<u32>::new(Group::MIN, config);
+    let [manager, member] = [0, 1].map(|at| MidiChannel::new(at).unwrap());
+    let wire = |mpe: &mut mpe::Receiver<u32>, on, message| {
+        if let Some(message) = mpe.translate(on, message) {
+            mpe.receive(on, message, 1, |_| None);
+        }
+    };
+    let change = |raw, value| Midi1::ControlChange {
+        controller: number(raw),
+        value: u7(value),
+    };
+    // The MPE Configuration Message: RPN 6, two Member Channels.
+    for message in [change(101, 0), change(100, 6), change(6, 2)] {
+        wire(&mut mpe, manager, message);
+    }
+    wire(&mut mpe, manager, change(1, 10));
+    wire(&mut mpe, manager, change(64, 127));
+    wire(&mut mpe, manager, Midi1::ProgramChange(u7(5)));
+    let breath = ChannelVoice::control_change(number(2), ControlValue::from(u7(20)));
+    mpe.receive(manager, breath, 2, |_| None);
+    let bend = ChannelVoice::PitchBend(BendValue::MAX);
+    mpe.receive(member, bend, 3, |_| None);
+
+    let receiver = mpe
+        .general_midi()
+        .universal_receiver()
+        .channel_voice_receiver();
+    let channel = ReceivedChannel::new(receiver, member, &rig.bank);
+    for (raw, want) in [(1, 10.0), (2, 20.0), (64, 127.0)] {
+        let got = channel.controller(number(raw)).get();
+        assert!((got - want / 127.0).abs() < 1e-6, "CC {raw}: {got}");
+    }
+    assert_eq!(channel.program(), u7(5));
+    assert_eq!(channel.pitch_wheel().get(), 0.0);
 }

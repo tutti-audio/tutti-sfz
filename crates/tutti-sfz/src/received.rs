@@ -1,5 +1,6 @@
 //! A channel of a [`Receiver`], read as an instrument's inputs.
 
+use tutti_midi_receiver::tutti_ump::midi2::ControlValue;
 use tutti_midi_receiver::{PerNote, Receiver};
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::control_change::ControllerNumber;
@@ -9,7 +10,6 @@ use tutti_units::{Bipolar, Normalized, RoundFrom};
 
 use crate::bank::Bank;
 use crate::inputs::ChannelInputs;
-use tutti_midi_receiver::tutti_ump::midi2::ControlValue;
 
 /// One channel of a [`Receiver`], as an instrument of `bank` reads it. You make one where
 /// [`World::channel`](crate::World::channel) asks, so there is no state of your own to keep or to
@@ -18,7 +18,9 @@ use tutti_midi_receiver::tutti_ump::midi2::ControlValue;
 /// A controller is the value its number was last sent, on the scale of 7 bits over 127 as
 /// `set_ccN` is, with a MIDI 2.0 value's further bits kept. One that was sent nothing reads what
 /// the bank's file sets, else 0. A Member Channel, one the receiver was given another channel to
-/// manage ([`Receiver::set_manager`]), reads a wheel of 0. A value you put in the receiver's
+/// manage ([`Receiver::set_manager`]), reads a wheel of 0. Behind an MPE receiver
+/// (`tutti_general_midi::mpe`), a Manager Channel's controllers, pedals and program are each
+/// Member Channel's own, so there is nothing to merge. A value you put in the receiver's
 /// [`Config::start`](tutti_midi_receiver::Config::start) counts as sent.
 ///
 /// # Examples
