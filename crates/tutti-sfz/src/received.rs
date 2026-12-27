@@ -6,7 +6,7 @@ use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_sfz_file::SourceNumber;
-use tutti_units::{Bipolar, Normalized, RoundFrom};
+use tutti_units::{Bipolar, Normalized};
 
 use crate::bank::Bank;
 use crate::inputs::ChannelInputs;
@@ -104,7 +104,7 @@ impl<'a, Id: Copy + Eq + core::hash::Hash> ReceivedChannel<'a, Id> {
 
 impl<Id: Copy + Eq + core::hash::Hash> ChannelInputs for ReceivedChannel<'_, Id> {
     fn controller(&self, number: ControllerNumber) -> Normalized {
-        let sent = self.receiver.channel(self.channel).last_told(number);
+        let sent = self.receiver.channel(self.channel).last_received(number);
         sent.map_or_else(
             || {
                 let number = SourceNumber::new(u16::from(number.get()));
@@ -123,8 +123,7 @@ impl<Id: Copy + Eq + core::hash::Hash> ChannelInputs for ReceivedChannel<'_, Id>
     }
 
     fn channel_pressure(&self) -> U7 {
-        let pressure = self.receiver.channel(self.channel).pressure();
-        ControlValue::round_from(pressure).to_u7()
+        self.receiver.channel(self.channel).pressure_value().to_u7()
     }
 
     fn poly_pressure(&self, key: NoteNumber) -> U7 {
