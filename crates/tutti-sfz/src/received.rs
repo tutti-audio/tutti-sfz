@@ -17,7 +17,8 @@ use tutti_midi_receiver::tutti_ump::midi2::ControlValue;
 ///
 /// A controller is the value its number was last sent, on the scale of 7 bits over 127 as
 /// `set_ccN` is, with a MIDI 2.0 value's further bits kept. One that was sent nothing reads what
-/// the bank's file sets, else 0. A value you put in the receiver's
+/// the bank's file sets, else 0. A Member Channel, one the receiver was given another channel to
+/// manage ([`Receiver::set_manager`]), reads a wheel of 0. A value you put in the receiver's
 /// [`Config::start`](tutti_midi_receiver::Config::start) counts as sent.
 ///
 /// # Examples
@@ -91,6 +92,10 @@ impl<Id: Copy + Eq + core::hash::Hash> ChannelInputs for ReceivedChannel<'_, Id>
     }
 
     fn pitch_wheel(&self) -> Bipolar {
+        let manager = self.receiver.manager(self.channel);
+        if manager.is_some_and(|manager| manager != self.channel) {
+            return Bipolar::NEUTRAL;
+        }
         self.receiver.channel(self.channel).pitch_bend()
     }
 

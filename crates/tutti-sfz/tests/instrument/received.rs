@@ -7,7 +7,7 @@ use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_sfz::tutti_midi_receiver::midi1::receiver;
 use tutti_sfz::tutti_midi_receiver::tutti_ump::Group;
-use tutti_sfz::tutti_midi_receiver::tutti_ump::midi2::{ChannelVoice, ControlValue};
+use tutti_sfz::tutti_midi_receiver::tutti_ump::midi2::{BendValue, ChannelVoice, ControlValue};
 use tutti_sfz::tutti_midi_receiver::{ChannelSettings, Config, Receiver};
 use tutti_sfz::{ChannelInputs, ReceivedChannel};
 
@@ -98,14 +98,34 @@ fn the_wheel_the_pressures_and_the_program_are_the_channel_s() {
             bank: None,
         },
     );
-    send(
-        &mut receiver,
-        ChannelVoice::PitchBend(tutti_sfz::tutti_midi_receiver::tutti_ump::midi2::BendValue::MIN),
-    );
+    send(&mut receiver, ChannelVoice::PitchBend(BendValue::MIN));
     let channel = ReceivedChannel::new(&receiver, MidiChannel::MIN, &rig.bank);
     assert_eq!(channel.poly_pressure(key), u7(55));
     assert_eq!(channel.poly_pressure(other), u7(0));
     assert_eq!(channel.channel_pressure(), u7(40));
     assert_eq!(channel.program(), u7(5));
     assert_eq!(channel.pitch_wheel().get(), -1.0);
+}
+
+/// A Member Channel's wheel is its notes' own bend, which the voice is handed in
+/// `Tuning::bend`; the Manager Channel's and a channel outside a zone keep theirs.
+#[test]
+fn a_member_channel_gives_no_wheel() {
+    let rig = Rig::with("<region> sample=*sine", Disk(Vec::new()));
+    let mut receiver = receiver();
+    let [manager, member, alone] = [0, 1, 2].map(|at| MidiChannel::new(at).unwrap());
+    receiver.set_manager(manager, Some(manager));
+    receiver.set_manager(member, Some(manager));
+    for channel in [manager, member, alone] {
+        let top = ChannelVoice::PitchBend(BendValue::MAX);
+        receiver.receive(channel, top, 1, |_| None);
+    }
+    let wheel = |channel| {
+        ReceivedChannel::new(&receiver, channel, &rig.bank)
+            .pitch_wheel()
+            .get()
+    };
+    assert_eq!(wheel(member), 0.0);
+    assert_eq!(wheel(manager), 1.0);
+    assert_eq!(wheel(alone), 1.0);
 }

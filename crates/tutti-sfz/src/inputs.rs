@@ -20,7 +20,10 @@ use crate::bank::Bank;
 pub trait ChannelInputs {
     /// A Control Change, 0 to 127, at full resolution.
     fn controller(&self, number: ControllerNumber) -> Normalized;
-    /// The pitch wheel, 0 at rest.
+    /// The pitch wheel, 0 at rest. A voice bends it by the region's own `bend_up` and
+    /// `bend_down`, and adds [`Tuning::bend`](crate::Tuning::bend). A Member Channel of an MPE
+    /// zone gives 0: its wheel is each note's own bend, over the zone's range, and belongs in
+    /// `Tuning::bend`, or the note would bend twice.
     fn pitch_wheel(&self) -> Bipolar;
     /// Channel pressure.
     fn channel_pressure(&self) -> U7;
