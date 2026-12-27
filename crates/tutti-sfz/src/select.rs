@@ -15,9 +15,6 @@ use crate::bank::{Bank, BankId};
 use crate::inputs::{ALTERNATE, ChannelInputs, InstrumentState, World};
 use crate::random::Random;
 
-/// How many released keys a pedal can keep waiting.
-const WAITING: usize = 256;
-
 /// The sets of regions a waiting place has: the releases waiting, the release regions waiting,
 /// those sostenuto took, and the release regions that wait no longer.
 const SETS: usize = 4;
@@ -446,7 +443,7 @@ pub struct Selector {
     lifted: [u64; KEYS / 64],
     fired: Vec<u64>,
     /// The waiting places with release regions the message starts.
-    ready: [u64; WAITING / 64],
+    ready: [u64; Self::WAITING / 64],
     /// The `on_loccN` regions it starts, by their place among the bank's.
     triggered: Vec<u64>,
     /// Those it has asked, which it asks once.
@@ -463,6 +460,11 @@ pub struct Selector {
 }
 
 impl Selector {
+    /// How many released keys a pedal can keep waiting. A key past them ends at once and is
+    /// counted in [`overflows`](Self::overflows). What a host keeps for each waiting note (its
+    /// tuning, say) needs room for this many beside the notes sounding.
+    pub const WAITING: usize = 256;
+
     /// Creates a selector for `bank`. The same `seed` gives the same random numbers.
     ///
     /// See [`Selector`] for an example.
@@ -508,11 +510,11 @@ impl Selector {
             seen,
             words,
             taken: vec![0; KEYS * words],
-            waiting: vec![Waiting::default(); WAITING],
-            waits: vec![0; WAITING * SETS * words],
+            waiting: vec![Waiting::default(); Self::WAITING],
+            waits: vec![0; Self::WAITING * SETS * words],
             lifted: [0; KEYS / 64],
             fired: vec![0; KEYS * words],
-            ready: [0; WAITING / 64],
+            ready: [0; Self::WAITING / 64],
             triggered: vec![0; bank.by_controller.len().div_ceil(64)],
             asked: vec![0; bank.by_controller.len().div_ceil(64)],
             matched: Matched(Vec::with_capacity(longest)),
@@ -538,7 +540,7 @@ impl Selector {
 
     /// Returns how many released keys found no room to wait for their pedal, and ended at once.
     ///
-    /// 256 can wait. The count only grows.
+    /// [`WAITING`](Self::WAITING) can wait. The count only grows.
     pub fn overflows(&self) -> u64 {
         self.overflows
     }

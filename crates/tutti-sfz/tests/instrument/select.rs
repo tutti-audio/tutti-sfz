@@ -1,8 +1,8 @@
 //! Which regions a message starts.
 
-use crate::{Order, Rig, key, releases, starts, strikes};
+use crate::{Disk, Order, Rig, key, releases, starts, strikes};
 use tutti_midi1::{MidiChannel, U7};
-use tutti_sfz::{Note, Transport};
+use tutti_sfz::{Note, Selector, Transport};
 use tutti_sfz_file::SourceNumber;
 use tutti_units::{Beat, Bpm, Db};
 
@@ -650,4 +650,20 @@ fn a_later_message_turns_off_a_release_region() {
     assert_eq!(ringing(&rig, &orders), [(60, 0), (64, 0), (64, 1)]);
     orders.extend(rig.on(67));
     assert_eq!(ringing(&rig, &orders), [(60, 0), (64, 0), (67, 0), (67, 2)]);
+}
+
+/// A pedal keeps `Selector::WAITING` released keys waiting; the next one ends at once and is
+/// counted.
+#[test]
+fn a_released_key_past_the_waiting_room_ends_at_once() {
+    let mut rig = Rig::flat("<region> sample=*sine", Disk(Vec::new()));
+    for at in 0..Selector::WAITING + 1 {
+        rig.channel = MidiChannel::new((at / 128) as u8).unwrap();
+        let key = (at % 128) as u8;
+        rig.cc(64, 127);
+        rig.on(key);
+        let ended = rig.off(key);
+        assert_eq!(ended.is_empty(), at < Selector::WAITING, "release {at}");
+    }
+    assert_eq!(rig.selector.overflows(), 1);
 }
