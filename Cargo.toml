@@ -35,31 +35,31 @@ debug_assert_with_mut_call = "warn"
 
 [workspace.dependencies]
 # The units.
-tutti-units = { git = "https://github.com/tutti-audio/tutti-units", rev = "c0a9542c92841c351a762ac4931d39a9cc3d3a05", version = "0.1.0", default-features = false }
+tutti-units = { git = "https://github.com/tutti-audio/tutti-units", rev = "1abac986f9b3b7e860d2b5729c21b6efb1ebfd86", version = "0.1.0", default-features = false }
 # `U7` and `NoteNumber`.
-tutti-midi1 = { git = "https://github.com/tutti-audio/tutti-midi-spec", rev = "f971c440e8c5b229c47446e01cf4187564dc42ff", version = "0.1.0", default-features = false }
+tutti-midi1 = { git = "https://github.com/tutti-audio/tutti-midi-spec", rev = "79d32d92f4a1558fd4805afd50e2a24b5f6fb6ac", version = "0.1.0", default-features = false }
 # `tutti-sfz`: the sample planes a bank holds and a voice reads.
-tutti-buffers = { git = "https://github.com/tutti-audio/tutti-buffers", rev = "a2f1975955dc308825c7a4c0921b17328e0f5970", version = "0.1.0", default-features = false }
+tutti-buffers = { git = "https://github.com/tutti-audio/tutti-buffers", rev = "e222b4a991702c3a297d2fa5217c23eb4936a774", version = "0.1.0", default-features = false }
 # `tutti-sfz`: the voice's parts.
-tutti-dsp-noise = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "484f221aa5d0c4d33af2a37b8ecb395efabda43c", version = "0.1.0" }
-tutti-dsp-nonlinear = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "484f221aa5d0c4d33af2a37b8ecb395efabda43c", version = "0.1.0" }
-tutti-dsp-paging = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "484f221aa5d0c4d33af2a37b8ecb395efabda43c", version = "0.1.0" }
-tutti-dsp-oscillator = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "484f221aa5d0c4d33af2a37b8ecb395efabda43c", version = "0.1.0" }
-tutti-dsp-quantization = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "484f221aa5d0c4d33af2a37b8ecb395efabda43c", version = "0.1.0" }
-tutti-dsp-section = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "484f221aa5d0c4d33af2a37b8ecb395efabda43c", version = "0.1.0" }
-tutti-dsp-sample = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "484f221aa5d0c4d33af2a37b8ecb395efabda43c", version = "0.1.0" }
-tutti-dsp-interpolation = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "484f221aa5d0c4d33af2a37b8ecb395efabda43c", version = "0.1.0" }
-tutti-dsp-spatial = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "484f221aa5d0c4d33af2a37b8ecb395efabda43c", version = "0.1.0" }
-tutti-dsp-synthesis = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "484f221aa5d0c4d33af2a37b8ecb395efabda43c", version = "0.1.0" }
-tutti-dsp-window = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "484f221aa5d0c4d33af2a37b8ecb395efabda43c", version = "0.1.0" }
+tutti-dsp-noise = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "124aba34f31a8a03c41537522b5bea5235d63a11", version = "0.1.0" }
+tutti-dsp-nonlinear = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "124aba34f31a8a03c41537522b5bea5235d63a11", version = "0.1.0" }
+tutti-dsp-paging = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "124aba34f31a8a03c41537522b5bea5235d63a11", version = "0.1.0" }
+tutti-dsp-oscillator = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "124aba34f31a8a03c41537522b5bea5235d63a11", version = "0.1.0" }
+tutti-dsp-quantization = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "124aba34f31a8a03c41537522b5bea5235d63a11", version = "0.1.0" }
+tutti-dsp-section = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "124aba34f31a8a03c41537522b5bea5235d63a11", version = "0.1.0" }
+tutti-dsp-sample = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "124aba34f31a8a03c41537522b5bea5235d63a11", version = "0.1.0" }
+tutti-dsp-interpolation = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "124aba34f31a8a03c41537522b5bea5235d63a11", version = "0.1.0" }
+tutti-dsp-spatial = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "124aba34f31a8a03c41537522b5bea5235d63a11", version = "0.1.0" }
+tutti-dsp-synthesis = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "124aba34f31a8a03c41537522b5bea5235d63a11", version = "0.1.0" }
+tutti-dsp-window = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "124aba34f31a8a03c41537522b5bea5235d63a11", version = "0.1.0" }
 # `tutti-sfz`: the sample decoders, each behind its `decode-*` feature, and what they read a file
 # with.
-tutti-audio-file = { git = "https://github.com/tutti-audio/tutti-audio-formats", rev = "0d07e7d101bc06aefd5004f735cd919679d6a467", version = "0.1.0", default-features = false }
-tutti-wav = { git = "https://github.com/tutti-audio/tutti-audio-formats", rev = "0d07e7d101bc06aefd5004f735cd919679d6a467", version = "0.1.0", default-features = false }
-tutti-aiff = { git = "https://github.com/tutti-audio/tutti-audio-formats", rev = "0d07e7d101bc06aefd5004f735cd919679d6a467", version = "0.1.0", default-features = false }
-tutti-flac = { git = "https://github.com/tutti-audio/tutti-audio-formats", rev = "0d07e7d101bc06aefd5004f735cd919679d6a467", version = "0.1.0", default-features = false }
-tutti-vorbis = { git = "https://github.com/tutti-audio/tutti-audio-formats", rev = "0d07e7d101bc06aefd5004f735cd919679d6a467", version = "0.1.0", default-features = false }
-tutti-mp3 = { git = "https://github.com/tutti-audio/tutti-audio-formats", rev = "0d07e7d101bc06aefd5004f735cd919679d6a467", version = "0.1.0", default-features = false }
+tutti-audio-file = { git = "https://github.com/tutti-audio/tutti-audio-formats", rev = "644ef29ed178cf0cdc611c54f8d582a70be87340", version = "0.1.0", default-features = false }
+tutti-wav = { git = "https://github.com/tutti-audio/tutti-audio-formats", rev = "644ef29ed178cf0cdc611c54f8d582a70be87340", version = "0.1.0", default-features = false }
+tutti-aiff = { git = "https://github.com/tutti-audio/tutti-audio-formats", rev = "644ef29ed178cf0cdc611c54f8d582a70be87340", version = "0.1.0", default-features = false }
+tutti-flac = { git = "https://github.com/tutti-audio/tutti-audio-formats", rev = "644ef29ed178cf0cdc611c54f8d582a70be87340", version = "0.1.0", default-features = false }
+tutti-vorbis = { git = "https://github.com/tutti-audio/tutti-audio-formats", rev = "644ef29ed178cf0cdc611c54f8d582a70be87340", version = "0.1.0", default-features = false }
+tutti-mp3 = { git = "https://github.com/tutti-audio/tutti-audio-formats", rev = "644ef29ed178cf0cdc611c54f8d582a70be87340", version = "0.1.0", default-features = false }
 assert_no_alloc = "1.1.2"
 # `Serialize` and `Deserialize` behind the opt-in `serde` feature; `alloc` keeps the crate `no_std`.
 serde = { version = "1.0.230", default-features = false, features = ["derive", "alloc"] }
