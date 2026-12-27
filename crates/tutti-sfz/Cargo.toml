@@ -13,8 +13,8 @@ workspace = true
 
 [features]
 # `std::io`: a [`SampleSource`] may hand over any `Read + Seek`, a file among them, and a sample
-# file can be read a span at a time (`SampleFile`), a bank can be streamed, and `Folder` opens an
-# instrument from disk.
+# file can be read a span at a time (`SampleFile`), a bank can be streamed, and `Bank::open` opens
+# an instrument from disk.
 std = [
     "tutti-audio-file/std",
     "tutti-wav?/std",

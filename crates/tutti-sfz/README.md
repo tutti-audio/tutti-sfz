@@ -9,7 +9,7 @@ Play SFZ sampled instruments: pianos, drum kits and other sounds made of recordi
 - Plays them with their loops, envelopes, filters and modulation.
 - Plays WAV, AIFF, FLAC, Ogg Vorbis and MP3 files, each behind its own feature.
 - Streams instruments too large for memory.
-- Opens an instrument from its folder on disk.
+- Opens an instrument from its `.sfz` file on disk.
 - Safe to run in a real-time audio callback.
 
 ## Example
@@ -19,18 +19,12 @@ Play SFZ sampled instruments: pianos, drum kits and other sounds made of recordi
 tutti-sfz = { git = "https://github.com/tutti-audio/tutti-sfz" }
 ```
 
-To open an instrument from its folder on disk, turn on the `std` feature and the `decode-*` feature of its recordings' format:
+To open an instrument from disk, turn on the `std` feature and the `decode-*` feature of its recordings' format:
 
 ```rust,no_run
 #[cfg(feature = "std")]
-fn open() -> Result<tutti_sfz::Bank, Box<dyn std::error::Error>> {
-    use tutti_sfz::tutti_sfz_file::{self, Limits};
-    use tutti_sfz::{Bank, Folder};
-
-    let mut folder = Folder::new("instruments/piano");
-    let text = std::fs::read(folder.path().join("piano.sfz"))?;
-    let sfz = tutti_sfz_file::parse(&text, &mut folder, &Limits::default())?;
-    Ok(Bank::new(&sfz, &mut folder)?)
+fn open() -> Result<tutti_sfz::Bank, tutti_sfz::OpenError> {
+    tutti_sfz::Bank::open("instruments/piano/piano.sfz")
 }
 ```
 

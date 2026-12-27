@@ -10,8 +10,6 @@ mod effects;
 mod file;
 mod filter;
 mod flac;
-#[cfg(feature = "std")]
-mod folder;
 mod generators;
 mod loader;
 mod modulation;
@@ -19,6 +17,8 @@ mod parts;
 mod playback;
 mod polyphony;
 mod received;
+#[cfg(feature = "std")]
+mod sample_dir;
 mod select;
 #[cfg(feature = "std")]
 mod streamed;

@@ -158,8 +158,8 @@
 //!
 //! - To get an instrument ready, make a [`Bank`] from the parsed text. It decodes the recordings,
 //!   which your [`SampleSource`] supplies.
-//! - To open an instrument from its folder on disk, use a `Folder` (with the `std` feature), as
-//!   under "Opening an instrument from a folder".
+//! - To open an instrument from disk, call `Bank::open` with the path of its `.sfz` file (with the
+//!   `std` feature).
 //! - To show progress while loading, use a [`BankLoader`].
 //! - To decide what a key or controller starts, use a [`Selector`]. You tell it the state of your
 //!   channels through [`World`], and it calls your [`Orders`].
@@ -170,24 +170,20 @@
 //! - To run the instrument's effects, read them from `tutti-sfz-file`. A voice writes its sends,
 //!   and [`Bank::effect_value`] says where the controllers put each setting.
 //!
-//! # Opening an instrument from a folder
+//! # Opening an instrument from disk
 //!
-//! With the `std` feature, a `Folder` gives the parser the text of each `#include` and the bank its
-//! recordings. Turn on the `decode-*` feature of the recordings' format too.
+//! With the `std` feature, and the `decode-*` feature of the recordings' format:
 //!
 //! ```no_run
 //! # #[cfg(feature = "std")]
-//! # fn open() -> Result<(), Box<dyn std::error::Error>> {
-//! use tutti_sfz::tutti_sfz_file::{self, Limits};
-//! use tutti_sfz::{Bank, Folder};
-//!
-//! let mut folder = Folder::new("instruments/piano");
-//! let text = std::fs::read(folder.path().join("piano.sfz"))?;
-//! let sfz = tutti_sfz_file::parse(&text, &mut folder, &Limits::default())?;
-//! let bank = Bank::new(&sfz, &mut folder)?;
+//! # fn open() -> Result<(), tutti_sfz::OpenError> {
+//! let bank = tutti_sfz::Bank::open("instruments/piano/piano.sfz")?;
 //! # Ok(())
 //! # }
 //! ```
+//!
+//! `BankLoader::open` does the same a step at a time, to show progress or to stream. An instrument
+//! that is not on disk, such as in an archive, comes in through a [`SampleSource`] of yours.
 //!
 //! # Sound files
 //!
@@ -230,8 +226,8 @@
 //!
 //! None is on by default.
 //!
-//! - `std`: sources may hand over any `std::io` reader, an instrument can be opened from a folder
-//!   (`Folder`), sound files can be read a span at a time (`SampleFile`), and banks can be
+//! - `std`: sources may hand over any `std::io` reader, an instrument can be opened from disk
+//!   (`Bank::open`), sound files can be read a span at a time (`SampleFile`), and banks can be
 //!   streamed.
 //! - `serde`: `Serialize` and `Deserialize` for [`StreamSettings`] and [`Lead`].
 //! - `decode-wav`: WAV, RF64 and BW64 files.
@@ -272,8 +268,6 @@ mod file;
 #[cfg(feature = "std")]
 mod file_error;
 mod filter;
-#[cfg(feature = "std")]
-mod folder;
 mod frames;
 mod inputs;
 mod modulation;
@@ -289,6 +283,8 @@ mod random;
 mod received;
 #[cfg(feature = "std")]
 mod resident;
+#[cfg(feature = "std")]
+mod sample_dir;
 mod select;
 mod sinc;
 mod tone;
@@ -304,12 +300,12 @@ pub use file::SampleFile;
 #[cfg(feature = "std")]
 pub use file_error::SampleFileError;
 pub use filter::MAX_BANDS;
-#[cfg(feature = "std")]
-pub use folder::{Folder, FolderError};
 pub use inputs::{ChannelInputs, InstrumentState, Transport, World};
 pub use modulation::{MAX_FLEX_ENVELOPES, MAX_FLEX_POINTS, MAX_LFOS};
 pub use polyphony::SoundingVoice;
 pub use received::{ReceivedChannel, normalized_from_control_value};
+#[cfg(feature = "std")]
+pub use sample_dir::{OpenError, SampleDir, SampleDirError};
 pub use select::{ControllerError, Draws, Note, NoteRecord, Orders, Selector, Strike};
 pub use sinc::SincTables;
 pub use tutti_audio_file::{SliceReader, io};

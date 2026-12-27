@@ -30,7 +30,8 @@ mod streamed;
 #[cfg(feature = "std")]
 pub use streamed::{OpenSampleError, ReadSeek, Whole, WholeReason};
 
-/// Where a bank gets its sound files. You implement it over a folder, an archive or memory.
+/// Where a bank gets its sound files. You implement it over an archive or memory, say. `SampleDir`
+/// (with the `std` feature) is one over a directory on disk.
 ///
 /// The crate opens nothing itself. See [`Bank`] for an example.
 ///
