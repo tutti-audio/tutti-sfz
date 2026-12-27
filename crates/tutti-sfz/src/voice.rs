@@ -65,7 +65,7 @@ pub struct Tuning {
     pub key: Cents,
     /// What bends the note: a per-note or an MPE pitch bend, Channel and Master Tuning. The
     /// channel's pitch wheel is not in it, since the voice reads that
-    /// ([`ChannelInputs::pitch_wheel`](crate::ChannelInputs::pitch_wheel)), except on a Member
+    /// ([`ChannelInputs::pitch_wheel`]), except on a Member
     /// Channel of an MPE zone, whose wheel is here.
     pub bend: Cents,
 }
