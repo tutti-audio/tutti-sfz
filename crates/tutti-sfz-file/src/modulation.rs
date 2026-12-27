@@ -2,6 +2,7 @@
 
 use alloc::vec::Vec;
 
+use tutti_midi1::control_change::ControllerNumber;
 use tutti_units::{Beat, Bipolar, Cents, Db, FrameOffset, Hz, Normalized, Octaves, Seconds};
 
 use crate::EffectParameter;
@@ -41,6 +42,23 @@ impl SourceNumber {
     /// See [`SourceNumber::new`](Self::new) for an example.
     pub const fn get(self) -> u16 {
         self.0
+    }
+}
+
+/// The source of a controller, which has its number.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_sfz_file::SourceNumber;
+/// use tutti_sfz_file::tutti_midi1::control_change::ControllerNumber;
+///
+/// let pedal = SourceNumber::from(ControllerNumber::DAMPER_PEDAL);
+/// assert_eq!(pedal.get(), 64);
+/// ```
+impl From<ControllerNumber> for SourceNumber {
+    fn from(controller: ControllerNumber) -> Self {
+        Self(u16::from(controller.get()))
     }
 }
 

@@ -15,7 +15,7 @@ use tutti_sfz_file::{
     Amount, ControllerRange, End, Envelope as EnvelopeSettings, EnvelopeField, EnvelopeId,
     FilterSlot, FilterType, FrequencyDepth, Lfo as LfoSettings, LfoField, LfoId, LoopMode,
     LoopType, NoiseFilter, OffMode, OffsetMode, PlayDirection, Region, RegionIndex, Source,
-    SourceNumber, TriggerKind,
+    TriggerKind,
 };
 use tutti_units::{
     Amplitude, Bipolar, Cents, Db, Hz, Losses, Normalized, Real, SampleRate, Samples, Seconds,
@@ -1281,7 +1281,7 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
 
         let note = f64::from(strike.note.key.get());
         let pitch = &region.pitch;
-        let mut cents = (note - f64::from(bank.keycenter(index))) * pitch.keytrack.get()
+        let mut cents = (note - f64::from(bank.keycenter(index).get())) * pitch.keytrack.get()
             + 100.0 * pitch.transpose.get()
             + pitch.tune.get()
             + pitch.global_tune.get()
@@ -1533,12 +1533,7 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
             }
         }
         let controller = |number: ControllerNumber| {
-            state.source(
-                bank,
-                channel,
-                SourceNumber::new(number.get().into()),
-                strike.note.key.get(),
-            )
+            state.source(bank, channel, number.into(), strike.note.key.get())
         };
         if !bank.names_volume() {
             smooth(
@@ -1689,7 +1684,7 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
         self.rate = <f64 as Real>::exp2(cents / 1200.0) * self.step;
         if let Some(waves) = &mut self.waves {
             let oscillator = &region.oscillator;
-            let key = f64::from(bank.keycenter(strike.region));
+            let key = f64::from(bank.keycenter(strike.region).get());
             let hertz = 440.0 * <f64 as Real>::exp2((key - 69.0) / 12.0) * self.rate;
             let detune = moves.added(oscillator.detune.get(), |a| match a {
                 Amount::OscillatorDetune(c) => Some(c.get()),

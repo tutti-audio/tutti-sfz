@@ -130,11 +130,11 @@ impl Default for Velocities {
 }
 
 pub(crate) fn u7(n: u8) -> U7 {
-    U7::new(n & 0x7f).unwrap_or(U7::MAX)
+    U7::masked(n)
 }
 
 pub(crate) fn key(n: u8) -> NoteNumber {
-    NoteNumber::new(n & 0x7f).unwrap_or(NoteNumber::MIN)
+    NoteNumber::masked(n)
 }
 
 /// What a region plays.
@@ -429,12 +429,12 @@ impl Default for Pedals {
     fn default() -> Self {
         Self {
             sustain: Pedal {
-                controller: SourceNumber::new(ControllerNumber::DAMPER_PEDAL.get().into()),
+                controller: ControllerNumber::DAMPER_PEDAL.into(),
                 threshold: 0.5,
                 enabled: true,
             },
             sostenuto: Pedal {
-                controller: SourceNumber::new(ControllerNumber::SOSTENUTO.get().into()),
+                controller: ControllerNumber::SOSTENUTO.into(),
                 threshold: 0.5,
                 enabled: true,
             },

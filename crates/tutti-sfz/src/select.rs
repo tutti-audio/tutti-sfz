@@ -159,24 +159,48 @@ pub trait Orders {
     fn choke(&mut self, group: i32);
 }
 
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy)]
 struct Key {
     down: bool,
     record: NoteRecord,
-    velocity: u8,
+    velocity: U7,
     on: f64,
 }
 
+impl Default for Key {
+    fn default() -> Self {
+        Self {
+            down: false,
+            record: NoteRecord::default(),
+            velocity: U7::MIN,
+            on: 0.0,
+        }
+    }
+}
+
 /// A released key that a pedal keeps from ending.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy)]
 struct Waiting {
     used: bool,
-    channel: u8,
-    key: u8,
+    channel: MidiChannel,
+    key: NoteNumber,
     record: NoteRecord,
-    velocity: u8,
+    velocity: U7,
     /// How long the key was down.
     down_for: f64,
+}
+
+impl Default for Waiting {
+    fn default() -> Self {
+        Self {
+            used: false,
+            channel: MidiChannel::MIN,
+            key: NoteNumber::MIN,
+            record: NoteRecord::default(),
+            velocity: U7::MIN,
+            down_for: 0.0,
+        }
+    }
 }
 
 /// A controller's value as each channel last had it.
@@ -428,9 +452,9 @@ pub struct Selector {
     keys: Vec<Key>,
     /// The channels each key is down on.
     down: [u8; 128],
-    previous_key: Option<u8>,
-    previous_velocity: Option<u8>,
-    last_switch: Option<u8>,
+    previous_key: Option<NoteNumber>,
+    previous_velocity: Option<U7>,
+    last_switch: Option<NoteNumber>,
     /// The note-ons each region's key has had.
     counts: Vec<u32>,
     /// Whether each region's sequence step was its own at the last of them.
@@ -536,7 +560,7 @@ impl Selector {
     /// range of some region's `sw_lokey` and `sw_hikey` count, and `sw_last` is compared with this
     /// one (`opcodes/sw_last`). Before the first, each region reads its own `sw_default`.
     pub fn last_switch(&self) -> Option<NoteNumber> {
-        self.last_switch.and_then(NoteNumber::new)
+        self.last_switch
     }
 
     /// Returns how many released keys found no room to wait for their pedal, and ended at once.
@@ -634,12 +658,12 @@ impl Selector {
             self.down[usize::from(key)] += 1;
             self.state.keys_down += 1;
         }
-        slot.velocity = note.velocity.get();
+        slot.velocity = note.velocity;
         slot.on = now;
         let record = slot.record;
 
         if bank.switch_keys[usize::from(key)] {
-            self.last_switch = Some(key);
+            self.last_switch = Some(note.key);
         }
 
         let random = self.random.unit();
@@ -662,17 +686,17 @@ impl Selector {
                 TriggerKind::Legato => others,
                 _ => false,
             };
-            let velocity = velocity_for(region, note.velocity.get(), previous);
+            let velocity = velocity_for(region, note.velocity, previous);
             if triggered
-                && region.velocities.0.contains(&saturating_u7(velocity))
-                && self.holds(bank, region, index, note.channel, key, random, world)
+                && region.velocities.0.contains(&velocity)
+                && self.holds(bank, region, index, note.channel, note.key, random, world)
             {
                 let draws = Draws::new(&mut self.random);
                 self.matched.0.push((i, draws));
             }
         }
-        self.previous_key = Some(key);
-        self.previous_velocity = Some(note.velocity.get());
+        self.previous_key = Some(note.key);
+        self.previous_velocity = Some(note.velocity);
 
         self.choke(bank, out);
         for m in 0..self.matched.0.len() {
@@ -680,7 +704,7 @@ impl Selector {
             let Some((index, region)) = bank.at(i) else {
                 continue;
             };
-            let velocity = saturating_u7(velocity_for(region, note.velocity.get(), previous));
+            let velocity = velocity_for(region, note.velocity, previous);
             self.start(
                 region,
                 now,
@@ -789,7 +813,7 @@ impl Selector {
                 continue;
             };
             let taken = bit(&self.taken[at * words..(at + 1) * words], j);
-            let kept = self.pedal_keeps(bank, region, world, channel, k, taken);
+            let kept = self.pedal_keeps(bank, region, world, channel, key, taken);
             let release = match region.trigger.kind {
                 TriggerKind::Release => true,
                 TriggerKind::ReleaseKey => false,
@@ -809,8 +833,8 @@ impl Selector {
                 }
             };
             let velocity = velocity_for(region, struck, self.previous_velocity);
-            if !region.velocities.0.contains(&saturating_u7(velocity))
-                || !self.holds(bank, region, index, channel, k, random, world)
+            if !region.velocities.0.contains(&velocity)
+                || !self.holds(bank, region, index, channel, key, random, world)
             {
                 continue;
             }
@@ -833,8 +857,8 @@ impl Selector {
         if let Some(p) = place.filter(|_| waits) {
             self.waiting[p] = Waiting {
                 used: true,
-                channel: c as u8,
-                key: k,
+                channel,
+                key,
                 record,
                 velocity: struck,
                 down_for,
@@ -1130,11 +1154,14 @@ impl Selector {
         let words = self.words;
         for p in 0..self.waiting.len() {
             let waiting = self.waiting[p];
-            if !waiting.used || usize::from(waiting.channel) != channel.index() {
+            if !waiting.used || waiting.channel != channel {
                 continue;
             }
             let mut still = false;
-            for (j, &i) in bank.by_key[usize::from(waiting.key)].iter().enumerate() {
+            for (j, &i) in bank.by_key[usize::from(waiting.key.get())]
+                .iter()
+                .enumerate()
+            {
                 let sets = &self.waits[p * SETS * words..(p + 1) * SETS * words];
                 let attack = bit(&sets[..words], j);
                 let release = bit(&sets[words..2 * words], j);
@@ -1231,7 +1258,7 @@ impl Selector {
             }
         }
         for p in ones(&self.ready) {
-            let key = usize::from(self.waiting[p].key);
+            let key = usize::from(self.waiting[p].key.get());
             for j in ones(&self.waits[(p * SETS + 3) * words..][..words]) {
                 mark(&mut self.choking, &self.started, bank, bank.by_key[key][j]);
             }
@@ -1282,8 +1309,6 @@ impl Selector {
                 let p = n * 64 + places.trailing_zeros() as usize;
                 places &= places - 1;
                 let waiting = self.waiting[p];
-                let key = NoteNumber::new(waiting.key).unwrap_or(NoteNumber::MIN);
-                let note = MidiChannel::new(waiting.channel).unwrap_or(MidiChannel::MIN);
                 for w in 0..words {
                     let mut regions = core::mem::take(&mut self.waits[(p * SETS + 3) * words + w]);
                     while regions != 0 {
@@ -1291,10 +1316,10 @@ impl Selector {
                         regions &= regions - 1;
                         self.start_release(
                             bank,
-                            bank.by_key[usize::from(waiting.key)][j],
+                            bank.by_key[usize::from(waiting.key.get())][j],
                             (
-                                note,
-                                key,
+                                waiting.channel,
+                                waiting.key,
                                 waiting.velocity,
                                 waiting.record,
                                 waiting.down_for,
@@ -1319,7 +1344,7 @@ impl Selector {
                     region: index,
                     note: Note {
                         channel: channel.unwrap_or_else(|| lowest_channel(region)),
-                        key: NoteNumber::new(bank.keycenter(index)).unwrap_or(NoteNumber::MIN),
+                        key: bank.keycenter(index),
                         velocity: U7::MAX,
                     },
                     record: NoteRecord(self.records),
@@ -1337,7 +1362,7 @@ impl Selector {
         &mut self,
         bank: &Bank,
         i: u32,
-        (channel, key, velocity, record, down_for): (MidiChannel, NoteNumber, u8, NoteRecord, f64),
+        (channel, key, velocity, record, down_for): (MidiChannel, NoteNumber, U7, NoteRecord, f64),
         now: f64,
         out: &mut O,
     ) {
@@ -1358,12 +1383,12 @@ impl Selector {
         region: &Region,
         world: &W,
         channel: MidiChannel,
-        key: u8,
+        key: NoteNumber,
         taken: bool,
     ) -> bool {
         let value = |pedal: Pedal| {
             self.state
-                .source(bank, &world.channel(channel), pedal.controller, key)
+                .source(bank, &world.channel(channel), pedal.controller, key.get())
         };
         let Pedals {
             sustain, sostenuto, ..
@@ -1379,7 +1404,7 @@ impl Selector {
         region: &Region,
         index: RegionIndex,
         channel: MidiChannel,
-        key: u8,
+        key: NoteNumber,
         random: f64,
         world: &W,
     ) -> bool {
@@ -1394,15 +1419,13 @@ impl Selector {
             return false;
         }
         if !when.channel_pressure.contains(&inputs.channel_pressure())
-            || !when
-                .poly_pressure
-                .contains(&NoteNumber::new(key).map_or(U7::MIN, |k| inputs.poly_pressure(k)))
+            || !when.poly_pressure.contains(&inputs.poly_pressure(key))
             || !when.programs.contains(&inputs.program())
         {
             return false;
         }
         for range in &when.controllers {
-            let value = self.state.source(bank, inputs, range.number, key);
+            let value = self.state.source(bank, inputs, range.number, key.get());
             if value < range.range.start().get() || value > range.range.end().get() {
                 return false;
             }
@@ -1437,10 +1460,8 @@ impl Selector {
     fn switched(&self, region: &Region) -> bool {
         let switches = &region.conditions.switches;
         if let Some(last) = &switches.last {
-            let key = self.last_switch.or(switches.default.map(NoteNumber::get));
-            let met = key
-                .and_then(NoteNumber::new)
-                .is_some_and(|k| last.contains(&k));
+            let key = self.last_switch.or(switches.default);
+            let met = key.is_some_and(|k| last.contains(&k));
             if !met {
                 return false;
             }
@@ -1453,7 +1474,7 @@ impl Selector {
                 .is_none_or(|k| self.down[usize::from(k.get())] == 0)
             && switches
                 .previous
-                .is_none_or(|k| self.previous_key == Some(k.get()))
+                .is_none_or(|k| self.previous_key == Some(k))
     }
 
     fn last_start(&self, group: i32) -> Option<f64> {
@@ -1500,12 +1521,8 @@ fn down(pedal: Pedal, value: f64) -> bool {
     value * 127.0 >= pedal.threshold
 }
 
-fn saturating_u7(n: u8) -> U7 {
-    U7::new(n).unwrap_or(U7::MAX)
-}
-
 /// The velocity a region plays a note of `velocity` at (`sw_vel`).
-fn velocity_for(region: &Region, velocity: u8, previous: Option<u8>) -> u8 {
+fn velocity_for(region: &Region, velocity: U7, previous: Option<U7>) -> U7 {
     match region.conditions.switches.velocity {
         SwitchVelocity::Previous => previous.unwrap_or(velocity),
         _ => velocity,
@@ -1520,7 +1537,7 @@ fn released(
     index: RegionIndex,
     channel: MidiChannel,
     key: NoteNumber,
-    velocity: u8,
+    velocity: U7,
     record: NoteRecord,
     down_for: f64,
     draws: Draws,
@@ -1530,7 +1547,7 @@ fn released(
         note: Note {
             channel,
             key,
-            velocity: saturating_u7(velocity),
+            velocity,
         },
         record,
         attenuation: release_decay(region, Seconds::new(down_for)),

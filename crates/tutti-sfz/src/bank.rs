@@ -7,6 +7,7 @@ use core::ops::ControlFlow;
 use core::sync::atomic::{AtomicUsize, Ordering};
 use tutti_dsp_oscillator::OscillatorWave;
 use tutti_dsp_synthesis::Wavetable;
+use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::control_change::ControllerNumber;
 
 use tutti_audio_file::io::{Read, Seek};
@@ -715,15 +716,17 @@ impl Bank {
     }
 
     /// The root key of a region ([`voice::keycenter`]).
-    pub(crate) fn keycenter(&self, index: RegionIndex) -> u8 {
+    pub(crate) fn keycenter(&self, index: RegionIndex) -> NoteNumber {
         let root = match self.sound(index) {
             Sound::Sample(n) | Sound::Table { sample: n, .. } => {
                 self.sample(n).and_then(|s| s.stated.root)
             }
             _ => None,
         };
-        self.region(index)
-            .map_or(0, |region| voice::keycenter(region, root))
+        let key = self
+            .region(index)
+            .map_or(0, |region| voice::keycenter(region, root));
+        NoteNumber::new(key).unwrap_or(NoteNumber::MIN)
     }
 
     /// Whether the region plays to its end whatever the key does ([`voice::one_shot`]).
@@ -1222,8 +1225,7 @@ fn modulated(routes: &[Modulation], read: &mut impl FnMut(SourceNumber)) {
 /// Whether a region of `sfz` that can sound reads controller `number`, which then has no default
 /// mapping (as sfizz, which drops the regions with no sample before it looks).
 fn names(sfz: &Sfz, sounds: &[Sound], controller: ControllerNumber) -> bool {
-    let number = u16::from(controller.get());
-    let number = SourceNumber::new(number);
+    let number = SourceNumber::from(controller);
     let mut named = false;
     for (region, &sound) in sfz.regions().iter().zip(sounds) {
         if sound != Sound::Nothing {
@@ -1285,7 +1287,7 @@ fn initial_controllers(control: &Control) -> Vec<InitialController> {
         (ControllerNumber::EXPRESSION, 1.0),
     ];
     for (controller, value) in defaults {
-        let number = SourceNumber::new(controller.get().into());
+        let number = SourceNumber::from(controller);
         if !out.iter().any(|c| c.number == number) {
             out.push(InitialController {
                 number,

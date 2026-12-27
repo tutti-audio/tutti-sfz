@@ -107,7 +107,7 @@ impl<Id: Copy + Eq + core::hash::Hash> ChannelInputs for ReceivedChannel<'_, Id>
         let sent = self.receiver.channel(self.channel).last_received(number);
         sent.map_or_else(
             || {
-                let number = SourceNumber::new(u16::from(number.get()));
+                let number = SourceNumber::from(number);
                 Normalized::clamped(self.bank.initial(number).unwrap_or(0.0))
             },
             normalized_from_control_value,

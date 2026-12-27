@@ -7,12 +7,14 @@ use tutti_midi1::channel_voice::{Message as Midi1, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_sfz::tutti_midi_receiver::midi1::receiver;
-use tutti_sfz::tutti_midi_receiver::tutti_ump::Group;
 use tutti_sfz::tutti_midi_receiver::tutti_ump::midi2::{BendValue, ChannelVoice, ControlValue};
+use tutti_sfz::tutti_midi_receiver::tutti_ump::{Group, Message};
 use tutti_sfz::tutti_midi_receiver::{ChannelSettings, Config, Receiver};
 use tutti_sfz::{ChannelInputs, ReceivedChannel};
 use tutti_units::Semitones;
+use tutti_universal_sysex::DeviceId;
 use tutti_universal_sysex::tuning::Capacity;
+use tutti_universal_sysex::universal::Reader;
 
 use crate::{Disk, Rig};
 
@@ -143,10 +145,10 @@ fn a_member_channel_of_an_mpe_zone_reads_its_manager_s_controllers() {
     let config = general_midi::Config::new(notes, Semitones::new(48.0), Capacity::DEFAULT);
     let mut mpe = mpe::Receiver::<u32>::new(Group::MIN, config);
     let [manager, member] = [0, 1].map(|at| MidiChannel::new(at).unwrap());
-    let wire = |mpe: &mut mpe::Receiver<u32>, on, message| {
-        if let Some(message) = mpe.translate(on, message) {
-            mpe.receive(on, message, 1, |_| None);
-        }
+    let mut reader = Reader::new(Group::MIN, DeviceId::DEFAULT);
+    let mut wire = |mpe: &mut mpe::Receiver<u32>, on, message| {
+        let packet = Message::midi1(on, message).into();
+        mpe.receive_ump(&mut reader, packet, 1, |_| None);
     };
     let change = |raw, value| Midi1::ControlChange {
         controller: number(raw),
