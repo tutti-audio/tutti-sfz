@@ -899,10 +899,125 @@ impl Selector {
         }
         if moved {
             for reached in reached() {
-                self.release_waiting(bank, reached, world, out);
+                self.release_waiting(bank, reached, world, true, out);
             }
         }
         self.flush(bank, Some(channel), world, out);
+    }
+
+    /// Takes `channels` as they now read, without playing anything.
+    ///
+    /// Call it when what a channel reads has changed and no message of a controller said so: a
+    /// channel joined or left an MPE zone, or you put its state back. From then on a controller is
+    /// compared with its value in `world`, so sending that value again starts no `on_loccN`
+    /// region. It is the counterpart for channels of
+    /// [`restore_instrument_controller`](Self::restore_instrument_controller).
+    ///
+    /// No region starts, no `group` is turned off and no round robin moves. Lift the keys of such a
+    /// channel before you call it, with [`all_notes_off`](Self::all_notes_off). The pedals of
+    /// `world` then decide what stays:
+    ///
+    /// - A note that waits for a pedal is released where no pedal keeps it any longer, through
+    ///   [`Orders::release`], so that no voice waits for a pedal that is already up. Its
+    ///   `trigger=release` regions do not play. A note whose pedal is still down goes on waiting
+    ///   for it.
+    /// - A sostenuto pedal that now reads up lets go of the keys it caught. One that reads down
+    ///   keeps what it caught, and catches nothing more until it goes down again.
+    ///
+    /// `stop_loccN` regions are asked at messages only, and are not asked here.
+    ///
+    /// A bank the selector was not made for does nothing, and is counted in
+    /// [`losses`](Self::losses).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi1::channel_voice::NoteNumber;
+    /// # use tutti_midi1::control_change::ControllerNumber;
+    /// # use tutti_midi1::{MidiChannel, U7};
+    /// # use tutti_sfz::{ChannelInputs, NoteRecord, Orders, Strike, Transport, World};
+    /// # use tutti_sfz_file::RegionIndex;
+    /// # use tutti_units::{Bipolar, Normalized, Seconds};
+    /// # struct NoFiles;
+    /// # impl tutti_sfz::SampleSource for NoFiles {
+    /// #     type Reader<'a> = tutti_sfz::SliceReader<'a>;
+    /// #     type Error = std::fmt::Error;
+    /// #     fn open(
+    /// #         &self,
+    /// #         _: &tutti_sfz_file::Text,
+    /// #     ) -> Result<tutti_sfz::SliceReader<'_>, Self::Error> {
+    /// #         Err(std::fmt::Error)
+    /// #     }
+    /// # }
+    /// # struct Channel(Normalized);
+    /// # impl ChannelInputs for Channel {
+    /// #     fn controller(&self, _: ControllerNumber) -> Normalized { self.0 }
+    /// #     fn pitch_wheel(&self) -> Bipolar { Bipolar::NEUTRAL }
+    /// #     fn channel_pressure(&self) -> U7 { U7::MIN }
+    /// #     fn poly_pressure(&self, _: NoteNumber) -> U7 { U7::MIN }
+    /// #     fn program(&self) -> U7 { U7::MIN }
+    /// # }
+    /// # struct Host(Channel);
+    /// # impl World for Host {
+    /// #     type Channel<'a> = &'a Channel;
+    /// #     fn channel(&self, _: MidiChannel) -> &Channel { &self.0 }
+    /// #     fn now(&self) -> Seconds { Seconds::new(0.0) }
+    /// #     fn transport(&self) -> Option<Transport> { None }
+    /// #     fn is_sounding(&self, _: NoteRecord) -> bool { true }
+    /// # }
+    /// # #[derive(Default)]
+    /// # struct Started(u32);
+    /// # impl Orders for Started {
+    /// #     fn start(&mut self, _: Strike) { self.0 += 1; }
+    /// #     fn release(&mut self, _: NoteRecord, _: RegionIndex) {}
+    /// #     fn stop(&mut self, _: RegionIndex) {}
+    /// #     fn choke(&mut self, _: i32) {}
+    /// # }
+    /// #
+    /// # use tutti_sfz::{Bank, Selector};
+    /// # use tutti_sfz_file::{Limits, NoIncludes, SourceNumber};
+    /// // The mod wheel at full plays a tone.
+    /// let text = b"<region> sample=*sine on_locc1=127 on_hicc1=127";
+    /// let sfz = tutti_sfz_file::parse(text, &mut NoIncludes, &Limits::default())?;
+    /// let bank = Bank::new(&sfz, &mut NoFiles)?;
+    /// let mut selector = Selector::new(&bank, 1);
+    /// let mut started = Started::default();
+    ///
+    /// // The channel joins a zone whose wheel is already at full.
+    /// let host = Host(Channel(Normalized::MAX));
+    /// let channel = MidiChannel::MIN;
+    /// selector.restore_channels(&bank, [channel], &host, &mut started);
+    ///
+    /// // A message that says the same again is a repeat.
+    /// let wheel = [SourceNumber::new(1)];
+    /// selector.controller(&bank, channel, [channel], &wheel, &host, &mut started);
+    /// assert_eq!(started.0, 0);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn restore_channels<W: World, O: Orders>(
+        &mut self,
+        bank: &Bank,
+        channels: impl IntoIterator<Item = MidiChannel>,
+        world: &W,
+        out: &mut O,
+    ) {
+        if !self.is_for(bank) {
+            return;
+        }
+        for channel in channels {
+            let c = usize::from(channel.get() & 15);
+            for at in 0..self.seen.len() {
+                let number = self.seen[at].number;
+                if self.state.own_at(number).is_some() {
+                    continue;
+                }
+                let now = self.state.source(bank, &world.channel(channel), number, 0);
+                self.seen[at].values[c] = now;
+                // No press: the pedal is where it was, so it can only let go.
+                self.sostenuto(bank, c, number, now, now);
+            }
+            self.release_waiting(bank, channel, world, false, out);
+        }
     }
 
     /// Moves one of the instrument's own controllers
@@ -1005,12 +1120,13 @@ impl Selector {
     }
 
     /// Releases what no pedal keeps any longer, and marks its release regions for
-    /// [`flush`](Self::flush).
+    /// [`flush`](Self::flush). Where `play` is false those are dropped instead.
     fn release_waiting<W: World, O: Orders>(
         &mut self,
         bank: &Bank,
         channel: MidiChannel,
         world: &W,
+        play: bool,
         out: &mut O,
     ) {
         let words = self.words;
@@ -1039,7 +1155,7 @@ impl Selector {
                 set_bit(&mut self.waits[(p * SETS + 1) * words..][..words], j, false);
                 if attack {
                     out.release(waiting.record, index);
-                } else if region.lifecycle.rt_dead || world.is_sounding(waiting.record) {
+                } else if play && (region.lifecycle.rt_dead || world.is_sounding(waiting.record)) {
                     set_bit(&mut self.waits[(p * SETS + 3) * words..][..words], j, true);
                     set_bit(&mut self.ready, p, true);
                 }

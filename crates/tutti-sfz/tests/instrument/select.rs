@@ -667,3 +667,86 @@ fn a_released_key_past_the_waiting_room_ends_at_once() {
     }
     assert_eq!(rig.selector.overflows(), 1);
 }
+
+/// What a channel reads can change with no message of a controller, as at a change of MPE zones:
+/// restoring it plays nothing and moves no round robin, and the value it then has is a repeat.
+#[test]
+fn a_restored_channel_takes_a_repeat_as_one() {
+    let mut rig = Rig::new(
+        "<global> sample=*silence
+         <group> on_locc1=64 on_hicc1=127 seq_length=2
+         <region> seq_position=1 <region> seq_position=2
+         <group> on_locc2=0 on_hicc2=0 <region>",
+    );
+    assert_eq!(starts(&rig.cc(1, 100)), [0]);
+    rig.here().controllers[1] = 90.0 / 127.0;
+    rig.here().controllers[2] = 1.0;
+    let channel = rig.channel;
+    let restore = |rig: &mut Rig| {
+        rig.call(|s, bank, world, out| s.restore_channels(bank, [channel], world, out))
+    };
+    assert_eq!(restore(&mut rig), []);
+    assert_eq!(starts(&rig.cc(1, 90)), NONE, "a repeat of what it reads");
+    assert_eq!(starts(&rig.cc(1, 91)), [1], "the round robin stood still");
+    // Back where it started, a region asking that value plays at no restore.
+    rig.here().controllers[2] = 0.0;
+    assert_eq!(restore(&mut rig), []);
+    assert_eq!(starts(&rig.cc(2, 0)), NONE);
+}
+
+/// A note that waits for a pedal the restored channel no longer has down is released, with no
+/// release region; one whose pedal is still down waits for it.
+#[test]
+fn a_restored_channel_releases_what_no_pedal_keeps() {
+    let text = "<global> sample=*silence key=60 <region> <region> trigger=release";
+    for down in [true, false] {
+        let mut rig = Rig::new(text);
+        rig.on(60);
+        rig.cc(64, 127);
+        assert_eq!(releases(&rig.off(60)), NONE);
+        rig.here().controllers[64] = f64::from(u8::from(down));
+        let channel = rig.channel;
+        let got = rig.call(|s, bank, world, out| s.restore_channels(bank, [channel], world, out));
+        assert_eq!(starts(&got), NONE);
+        assert_eq!(releases(&got), if down { vec![] } else { vec![0] });
+        let up = rig.cc(64, 0);
+        assert_eq!(releases(&up), if down { vec![0] } else { vec![] });
+        // The release region of a note let go by the restore is dropped, not kept for later.
+        assert_eq!(starts(&up), if down { vec![1] } else { vec![] });
+    }
+}
+
+/// A sostenuto pedal a restored channel reads up lets go of the keys it caught; one it reads down
+/// keeps them and catches no more.
+#[test]
+fn a_restored_channel_lets_go_of_its_sostenuto() {
+    let text = "<region> sample=*silence";
+    let restore = |rig: &mut Rig, value: f64| {
+        rig.here().controllers[66] = value;
+        let channel = rig.channel;
+        rig.call(|s, bank, world, out| s.restore_channels(bank, [channel], world, out))
+    };
+
+    // Caught, then up: the key ends with its note-off.
+    let mut rig = Rig::new(text);
+    rig.on(60);
+    rig.cc(66, 127);
+    restore(&mut rig, 0.0);
+    rig.here().controllers[66] = 1.0;
+    assert_eq!(releases(&rig.off(60)), [0]);
+
+    // Caught, and still down: it waits for the pedal.
+    let mut rig = Rig::new(text);
+    rig.on(60);
+    rig.cc(66, 127);
+    restore(&mut rig, 1.0);
+    assert_eq!(releases(&rig.off(60)), NONE);
+    assert_eq!(releases(&rig.cc(66, 0)), [0]);
+
+    // Down at the restore: a repeat of it catches nothing.
+    let mut rig = Rig::new(text);
+    restore(&mut rig, 1.0);
+    rig.on(60);
+    rig.cc(66, 127);
+    assert_eq!(releases(&rig.off(60)), [0]);
+}
