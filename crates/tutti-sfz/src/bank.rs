@@ -634,6 +634,10 @@ impl Bank {
     /// channels, or an instrument may be silent. A [`Selector`](crate::Selector) takes the rest
     /// itself.
     ///
+    /// A controller's value is its 7-bit value over 127, as `set_ccN` gives it and a received one
+    /// reads. Volume starts at 100 and expression at 127 so. Pan starts at 0.5, the middle of its
+    /// law, which is no 7-bit value: a received 64 reads 64/127, just right of it.
+    ///
     /// # Examples
     ///
     /// ```
@@ -1270,7 +1274,9 @@ fn initial_controllers(control: &Control) -> Vec<InitialController> {
             },
         })
         .collect();
-    // CC 10 = 64 is the center, which 64 of 127 scales to by the min-center-max rule of MIDI 2.0.
+    // A controller is its 7-bit value over 127, as `set_ccN` and a received value are, which
+    // gives volume and expression theirs. Pan's is no 7-bit value: it is the middle of its
+    // law, so an instrument told nothing is centred, and a received 64 is 64/127.
     for (number, value) in [(7, 100.0 / 127.0), (10, 0.5), (11, 1.0)] {
         let number = SourceNumber::new(number);
         if !out.iter().any(|c| c.number == number) {
