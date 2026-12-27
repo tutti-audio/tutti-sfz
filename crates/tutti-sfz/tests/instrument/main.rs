@@ -16,6 +16,7 @@ mod modulation;
 mod parts;
 mod playback;
 mod polyphony;
+mod received;
 mod select;
 #[cfg(feature = "std")]
 mod streamed;
@@ -159,7 +160,7 @@ struct Surroundings {
 }
 
 impl World for Surroundings {
-    type Channel = Channel;
+    type Channel<'a> = &'a Channel;
 
     fn channel(&self, channel: MidiChannel) -> &Channel {
         &self.channels[usize::from(channel.get())]

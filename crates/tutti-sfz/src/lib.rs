@@ -58,7 +58,7 @@
 //! struct Host(Channel);
 //!
 //! impl World for Host {
-//!     type Channel = Channel;
+//!     type Channel<'a> = &'a Channel;
 //!     fn channel(&self, _: MidiChannel) -> &Channel {
 //!         &self.0
 //!     }
@@ -281,6 +281,7 @@ mod moves;
 mod parts;
 mod polyphony;
 mod random;
+mod received;
 #[cfg(feature = "std")]
 mod resident;
 mod select;
@@ -301,6 +302,7 @@ pub use filter::MAX_BANDS;
 pub use inputs::{ChannelInputs, InstrumentState, Transport, World};
 pub use modulation::{MAX_FLEX_ENVELOPES, MAX_FLEX_POINTS, MAX_LFOS};
 pub use polyphony::SoundingVoice;
+pub use received::ReceivedChannel;
 pub use select::{ControllerError, Draws, Note, NoteRecord, Orders, Selector, Strike};
 pub use sinc::SincTables;
 pub use tutti_audio_file::{SliceReader, io};
@@ -323,6 +325,9 @@ pub use tutti_dsp_sample;
 
 /// The wavetables of a bank's generated tones, re-exported.
 pub use tutti_dsp_synthesis;
+
+/// The crate whose `Receiver` a [`ReceivedChannel`] reads, re-exported.
+pub use tutti_midi_receiver;
 
 /// The MIDI channels, key numbers and controller numbers this crate takes, re-exported.
 pub use tutti_midi1;

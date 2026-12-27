@@ -53,7 +53,7 @@ impl ChannelInputs for Channel {
 struct Host(Channel);
 
 impl World for Host {
-    type Channel = Channel;
+    type Channel<'a> = &'a Channel;
     fn channel(&self, _: MidiChannel) -> &Channel {
         &self.0
     }

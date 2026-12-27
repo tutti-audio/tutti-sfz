@@ -11,9 +11,11 @@ use tutti_units::{Beat, Bipolar, Bpm, Normalized, Seconds};
 use crate::NoteRecord;
 use crate::bank::Bank;
 
-/// The state of one MIDI channel. You implement it and keep it up to date.
+/// The state of one MIDI channel. [`ReceivedChannel`](crate::ReceivedChannel) reads it from a
+/// `tutti-midi-receiver`, which takes the messages for you.
 ///
-/// When an instrument is loaded, write [`Bank::initial_controllers`] into it. See
+/// To keep the state yourself, implement this and keep it up to date, and write
+/// [`Bank::initial_controllers`] into it when an instrument is loaded. See
 /// [`Voice`](crate::Voice) for an example.
 pub trait ChannelInputs {
     /// A Control Change, 0 to 127, at full resolution.
@@ -27,6 +29,24 @@ pub trait ChannelInputs {
     fn poly_pressure(&self, key: NoteNumber) -> U7;
     /// The program number.
     fn program(&self) -> U7;
+}
+
+impl<C: ChannelInputs + ?Sized> ChannelInputs for &C {
+    fn controller(&self, number: ControllerNumber) -> Normalized {
+        (**self).controller(number)
+    }
+    fn pitch_wheel(&self) -> Bipolar {
+        (**self).pitch_wheel()
+    }
+    fn channel_pressure(&self) -> U7 {
+        (**self).channel_pressure()
+    }
+    fn poly_pressure(&self, key: NoteNumber) -> U7 {
+        (**self).poly_pressure(key)
+    }
+    fn program(&self) -> U7 {
+        (**self).program()
+    }
 }
 
 /// The tempo and the place in the song.
@@ -44,11 +64,14 @@ pub struct Transport {
 ///
 /// See [`Voice`](crate::Voice) for an example.
 pub trait World {
-    /// A channel's state.
-    type Channel: ChannelInputs;
+    /// A channel's state: a reference to what you keep, or a
+    /// [`ReceivedChannel`](crate::ReceivedChannel).
+    type Channel<'a>: ChannelInputs
+    where
+        Self: 'a;
 
     /// The state of `channel`.
-    fn channel(&self, channel: MidiChannel) -> &Self::Channel;
+    fn channel(&self, channel: MidiChannel) -> Self::Channel<'_>;
     /// The time of the message being handled, from any fixed origin.
     fn now(&self) -> Seconds;
     /// The host's transport; `None` where there is none.

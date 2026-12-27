@@ -320,7 +320,7 @@ impl Off {
 /// # struct Host(Channel);
 /// #
 /// # impl World for Host {
-/// #     type Channel = Channel;
+/// #     type Channel<'a> = &'a Channel;
 /// #     fn channel(&self, _: MidiChannel) -> &Channel {
 /// #         &self.0
 /// #     }
@@ -779,7 +779,7 @@ impl<F: Float + SamplePoint<F>> Voice<F> {
     /// # struct Host(Channel);
     /// #
     /// # impl World for Host {
-    /// #     type Channel = Channel;
+    /// #     type Channel<'a> = &'a Channel;
     /// #     fn channel(&self, _: MidiChannel) -> &Channel {
     /// #         &self.0
     /// #     }
@@ -1136,7 +1136,7 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
             Sound::Silence | Sound::Wave(_) | Sound::Noise | Sound::Table { .. } => None,
             Sound::Nothing => return None,
         };
-        let channel = inputs.world.channel(strike.note.channel);
+        let channel = &inputs.world.channel(strike.note.channel);
         let sum = |pick: &dyn Fn(Amount) -> Option<f64>, draw: f64| {
             modulated(
                 bank,
@@ -1442,7 +1442,7 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
         tuning: Tuning,
         rate: SampleRate,
     ) {
-        let channel = inputs.world.channel(self.strike.note.channel);
+        let channel = &inputs.world.channel(self.strike.note.channel);
         if !region.playback.reverse_when.is_empty()
             && let Some(reader) = &mut self.reader
         {
@@ -1497,7 +1497,7 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
         tuning: Tuning,
         rate: SampleRate,
     ) {
-        let channel = inputs.world.channel(self.strike.note.channel);
+        let channel = &inputs.world.channel(self.strike.note.channel);
         let state = inputs.instrument;
         let strike = self.strike;
         // A one-pole of the smoothing's time constant, moved once a period; the first period

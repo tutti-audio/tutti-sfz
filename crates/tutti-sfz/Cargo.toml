@@ -51,6 +51,7 @@ tutti-dsp-spatial = { workspace = true }
 tutti-dsp-synthesis = { workspace = true }
 tutti-dsp-window = { workspace = true }
 tutti-flac = { workspace = true, optional = true }
+tutti-midi-receiver = { workspace = true }
 tutti-midi1 = { workspace = true }
 tutti-mp3 = { workspace = true, optional = true }
 tutti-sfz-file = { workspace = true }

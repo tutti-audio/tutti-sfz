@@ -244,6 +244,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "tinyvec"
+version = "1.13.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
+
+[[package]]
 name = "tutti-aiff"
 version = "0.1.0"
 source = "git+https://github.com/tutti-audio/tutti-audio-formats?rev=644ef29ed178cf0cdc611c54f8d582a70be87340#644ef29ed178cf0cdc611c54f8d582a70be87340"
@@ -471,6 +477,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "tutti-midi-receiver"
+version = "0.1.0"
+source = "git+https://github.com/tutti-audio/tutti-midi-spec?rev=6fd166b818c929f5840fb7d1404329d1b4075a0b#6fd166b818c929f5840fb7d1404329d1b4075a0b"
+dependencies = [
+ "libm",
+ "thiserror",
+ "tutti-midi-set",
+ "tutti-midi1",
+ "tutti-ump",
+ "tutti-units",
+]
+
+[[package]]
 name = "tutti-midi-set"
 version = "0.1.0"
 source = "git+https://github.com/tutti-audio/tutti-midi-spec?rev=6fd166b818c929f5840fb7d1404329d1b4075a0b#6fd166b818c929f5840fb7d1404329d1b4075a0b"
@@ -533,6 +552,7 @@ dependencies = [
  "tutti-dsp-synthesis",
  "tutti-dsp-window",
  "tutti-flac",
+ "tutti-midi-receiver",
  "tutti-midi1",
  "tutti-mp3",
  "tutti-sfz-file",
@@ -558,6 +578,21 @@ version = "0.0.0"
 dependencies = [
  "thiserror",
  "tutti-sfz-file",
+]
+
+[[package]]
+name = "tutti-ump"
+version = "0.1.0"
+source = "git+https://github.com/tutti-audio/tutti-midi-spec?rev=6fd166b818c929f5840fb7d1404329d1b4075a0b#6fd166b818c929f5840fb7d1404329d1b4075a0b"
+dependencies = [
+ "bytemuck",
+ "libm",
+ "thiserror",
+ "tutti-midi-set",
+ "tutti-midi1",
+ "tutti-music",
+ "tutti-units",
+ "unicode-normalization",
 ]
 
 [[package]]
@@ -616,6 +651,15 @@ name = "unicode-ident"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
+
+[[package]]
+name = "unicode-normalization"
+version = "0.1.26"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "75cd3fb03d5288b3ba9a1ee103ac7e9cbb59f0b03d64f8ddfcc04dd42758a85d"
+dependencies = [
+ "tinyvec",
+]
 
 [[package]]
 name = "version_check"

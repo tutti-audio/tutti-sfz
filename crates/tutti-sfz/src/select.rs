@@ -282,7 +282,7 @@ impl Clone for Matched {
 /// # struct Host(Channel);
 /// #
 /// # impl World for Host {
-/// #     type Channel = Channel;
+/// #     type Channel<'a> = &'a Channel;
 /// #     fn channel(&self, _: MidiChannel) -> &Channel {
 /// #         &self.0
 /// #     }
@@ -879,7 +879,7 @@ impl Selector {
             if self.state.own_at(number).is_some() {
                 continue;
             }
-            let value = self.state.source(bank, world.channel(channel), number, 0);
+            let value = self.state.source(bank, &world.channel(channel), number, 0);
             // The controllers a pedal or a trigger reads; the value each channel had of one.
             let at = self.seen.binary_search_by_key(&number, |s| s.number).ok();
             let changed = at.is_none_or(|at| self.seen[at].values[c] != value);
@@ -887,7 +887,7 @@ impl Selector {
                 moved = true;
                 for reached in reached() {
                     let r = usize::from(reached.get());
-                    let now = self.state.source(bank, world.channel(reached), number, 0);
+                    let now = self.state.source(bank, &world.channel(reached), number, 0);
                     let before = core::mem::replace(&mut self.seen[at].values[r], now);
                     self.sostenuto(bank, r, number, before, now);
                 }
@@ -1247,7 +1247,7 @@ impl Selector {
     ) -> bool {
         let value = |pedal: Pedal| {
             self.state
-                .source(bank, world.channel(channel), pedal.controller, key)
+                .source(bank, &world.channel(channel), pedal.controller, key)
         };
         let Pedals {
             sustain, sostenuto, ..
@@ -1268,7 +1268,7 @@ impl Selector {
         world: &W,
     ) -> bool {
         let when = &region.conditions;
-        let inputs = world.channel(channel);
+        let inputs = &world.channel(channel);
         let number = channel.get() + 1;
         if !when.channels.contains(&number) || !self.in_step[usize::from(index)] {
             return false;
