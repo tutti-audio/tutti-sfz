@@ -361,8 +361,9 @@ pub(crate) fn scan<R: Resolver>(
             if s.stack.len() >= usize::from(limits.depth) {
                 return Err(Stop::TooDeep(at).into());
             }
+            let limit = limits.bytes.saturating_sub(s.used);
             let data = resolver
-                .include(path.as_bytes())
+                .include(path.as_bytes(), limit)
                 .map_err(|error| ParseError::Include { at, error })?;
             s.spend(data.len().max(1), at)?;
             let file = FileId(s.out.files.len() as u32);

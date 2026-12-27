@@ -14,7 +14,7 @@ pub struct NoFile(pub String);
 impl Resolver for Files<'_> {
     type Error = NoFile;
 
-    fn include(&mut self, path: &[u8]) -> Result<Vec<u8>, NoFile> {
+    fn include(&mut self, path: &[u8], _limit: usize) -> Result<Vec<u8>, NoFile> {
         self.0
             .iter()
             .find(|(name, _)| name.as_bytes() == path)

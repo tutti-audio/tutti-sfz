@@ -1,6 +1,6 @@
 //! Scanning: comments, directives, includes, embedded data, limits.
 
-use tutti_sfz_file::{Ignored, Limits, ParseError, SampleRef, Sfz, Text};
+use tutti_sfz_file::{Ignored, Limits, ParseError, Resolver, SampleRef, Sfz, Text};
 use tutti_sfz_testing::{Files, encode_data};
 
 use super::read;
@@ -270,4 +270,49 @@ fn an_undefined_name_is_kept_and_listed() {
         .map(|i| i.name().to_string_lossy().into_owned())
         .collect();
     assert_eq!(names, ["$", "$ab", "$cd_1"]);
+}
+
+/// A resolver is told how many bytes of text are still allowed. One whose text has no end reads one
+/// byte more than that and is refused as too large, and a text of exactly the allowed length is
+/// read.
+///
+/// Spec: text/refused#limits
+#[test]
+fn an_include_is_read_no_further_than_the_bytes_left() {
+    /// A text of spaces, `length` of them or without end, of which `read` counts those handed out.
+    struct Spaces {
+        length: Option<usize>,
+        read: usize,
+    }
+
+    impl Resolver for Spaces {
+        type Error = std::convert::Infallible;
+
+        fn include(&mut self, _: &[u8], limit: usize) -> Result<Vec<u8>, Self::Error> {
+            let length = self.length.unwrap_or(usize::MAX);
+            let text: Vec<u8> = std::iter::repeat_n(b' ', length.min(limit + 1)).collect();
+            self.read = text.len();
+            Ok(text)
+        }
+    }
+
+    let main = b"#include \"a\"";
+    let mut limits = Limits::default();
+    limits.bytes = 100;
+    // The main text is counted first.
+    let left = limits.bytes - main.len();
+
+    let mut endless = Spaces {
+        length: None,
+        read: 0,
+    };
+    let error = tutti_sfz_file::parse(main, &mut endless, &limits).unwrap_err();
+    assert!(matches!(error, ParseError::TooLarge { .. }), "{error:?}");
+    assert_eq!(endless.read, left + 1);
+
+    let mut exact = Spaces {
+        length: Some(left),
+        read: 0,
+    };
+    tutti_sfz_file::parse(main, &mut exact, &limits).unwrap();
 }
