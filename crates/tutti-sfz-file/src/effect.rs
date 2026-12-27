@@ -167,7 +167,7 @@ pub enum EffectParameter {
 
 impl EffectParameter {
     /// The parameter `name` moves, `name` being an opcode without its controller suffix.
-    pub(crate) fn of(name: &str) -> Option<Self> {
+    pub(crate) fn from_name(name: &str) -> Option<Self> {
         Some(match name {
             "apan_depth" => Self::AutoPanDepth,
             "apan_dry" => Self::AutoPanDry,

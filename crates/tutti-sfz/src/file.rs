@@ -43,7 +43,7 @@ enum Kept {
 impl Kept {
     /// Nothing, in the format a bank keeps a file of `format` in: unsigned and signed 8-bit
     /// become 16-bit, a 64-bit float 32-bit.
-    fn of(format: SampleFormat) -> Result<Self, SampleFileError> {
+    fn from_format(format: SampleFormat) -> Result<Self, SampleFileError> {
         Ok(match format {
             SampleFormat::I8 | SampleFormat::U8 | SampleFormat::I16 => Self::I16(Vec::new()),
             SampleFormat::I24 => Self::I24(Vec::new()),
@@ -195,7 +195,7 @@ impl<R: Read + Seek> SampleFile<R> {
             rate: spec.sample_rate,
             frames: frames as usize,
             stated,
-            read: Kept::of(format)?,
+            read: Kept::from_format(format)?,
         })
     }
 

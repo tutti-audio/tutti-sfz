@@ -147,7 +147,7 @@ impl Target {
             "lfoN_depth" => Amount::Lfo(self.lfo(), LfoField::Depth(x)),
             "lfoN_depthadd" => Amount::Lfo(self.lfo(), LfoField::DepthAdd(x)),
             name => {
-                if let Some(parameter) = EffectParameter::of(name) {
+                if let Some(parameter) = EffectParameter::from_name(name) {
                     return Some(Amount::Effect(parameter, x));
                 }
                 let (envelope, field) = name.split_once('_')?;

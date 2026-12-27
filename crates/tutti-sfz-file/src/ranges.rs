@@ -470,7 +470,7 @@ const RANGES: &[(&str, f64, f64)] = &[
     ("xfout_lovel", 0.0, 127.0),
 ];
 
-pub(crate) fn of(skeleton: &str) -> Option<(f64, f64)> {
+pub(crate) fn bounds(skeleton: &str) -> Option<(f64, f64)> {
     let at = RANGES.binary_search_by_key(&skeleton, |r| r.0).ok()?;
     let (_, low, high) = RANGES[at];
     Some((low, high))

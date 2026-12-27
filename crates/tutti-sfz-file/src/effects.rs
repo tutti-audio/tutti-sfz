@@ -203,7 +203,7 @@ fn modulation(effect: &mut Effect, name: &Skeleton, v: &mut Value<'_>) -> bool {
     let Some((stem, numbers, modifier, Some(controller))) = name::modifier(name) else {
         return false;
     };
-    let Some(parameter) = EffectParameter::of(stem) else {
+    let Some(parameter) = EffectParameter::from_name(stem) else {
         return false;
     };
     if !numbers.is_empty() {

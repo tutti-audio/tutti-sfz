@@ -195,7 +195,7 @@ def ranges(syntax):
         low, high = found[name]
         lines.append('    ("%s", %s, %s),' % (name, rust(low), rust(high)))
     lines += ["];", "",
-              "pub(crate) fn of(skeleton: &str) -> Option<(f64, f64)> {",
+              "pub(crate) fn bounds(skeleton: &str) -> Option<(f64, f64)> {",
               "    let at = RANGES.binary_search_by_key(&skeleton, |r| r.0).ok()?;",
               "    let (_, low, high) = RANGES[at];",
               "    Some((low, high))",

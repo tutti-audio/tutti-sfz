@@ -61,7 +61,7 @@ impl Value<'_> {
     }
 
     fn clamp(&mut self, x: f64) -> f64 {
-        let Some((low, high)) = ranges::of(self.skeleton) else {
+        let Some((low, high)) = ranges::bounds(self.skeleton) else {
             return x;
         };
         if x >= low && x <= high {
