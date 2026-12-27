@@ -265,11 +265,11 @@ impl Rig {
     }
 
     fn with(text: &str, mut disk: Disk) -> Self {
-        Self::of(Bank::new(&parse(text), &mut disk).unwrap())
+        Self::from_bank(Bank::new(&parse(text), &mut disk).unwrap())
     }
 
     /// A rig over a bank already loaded.
-    fn of(bank: Bank) -> Self {
+    fn from_bank(bank: Bank) -> Self {
         let mut channel = Channel {
             controllers: [0.0; 128],
             wheel: 0.0,

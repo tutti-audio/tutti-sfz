@@ -426,7 +426,7 @@ type Planes<F> = [Vec<F>; 2];
 impl<F: Float + SamplePoint<F> + std::fmt::Debug> Play<F> {
     /// The voice of the first region `key` starts.
     fn new(bank: Bank, key: u8) -> Self {
-        let mut rig = Rig::of(bank);
+        let mut rig = Rig::from_bank(bank);
         let on = rig.on(key);
         let sinc = SincTables::new(&rig.bank).unwrap();
         let mut voice = Voice::new(VoiceSettings {

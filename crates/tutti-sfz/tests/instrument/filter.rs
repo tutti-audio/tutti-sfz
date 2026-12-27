@@ -780,7 +780,7 @@ fn the_filter_envelope_moves_the_cutoff() {
 /// Spec: sfz-synth/opcode/fileg_start, sfz-synth/opcode/fileg_attack_shape,
 /// sfz-synth/opcode/fileg_decay_shape, sfz-synth/opcode/fileg_release_shape
 #[test]
-fn the_filter_envelope_starts_and_bends_as_told() {
+fn the_filter_envelope_starts_and_bends_as_its_opcodes_set() {
     let way = |k: f64, x: f64| (k * x).exp_m1() / k.exp_m1();
     let frames = seconds(600);
     for k in [3.0, -3.0] {
