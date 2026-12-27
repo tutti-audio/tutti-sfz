@@ -26,41 +26,25 @@
 //! Read the three lines, press a key and play one second of the note:
 //!
 //! ```
-//! use tutti_sfz::tutti_midi1::control_change::ControllerNumber;
+//! use std::num::NonZeroUsize;
 //! use tutti_sfz::tutti_midi1::{MidiChannel, U7};
-//! use tutti_sfz::tutti_units::{Bipolar, Normalized, Seconds};
-//! use tutti_sfz::{ChannelInputs, NoteRecord, Transport, World};
+//! use tutti_sfz::tutti_midi_receiver::tutti_ump::Group;
+//! use tutti_sfz::tutti_midi_receiver::{ChannelSettings, Config, Receiver, midi1::receiver};
+//! use tutti_sfz::tutti_units::Seconds;
+//! use tutti_sfz::{NoteRecord, ReceivedChannel, Transport, World};
 //!
-//! // What the caller keeps for each MIDI channel. Here every channel is the same.
-//! struct Channel {
-//!     controllers: [Normalized; 128],
+//! // What surrounds the instrument: the MIDI channels, the time and the song. The receiver keeps
+//! // what each channel was sent. A controller that was sent nothing, such as volume (CC 7), is where
+//! // the instrument's file sets it.
+//! struct Host<'a> {
+//!     receiver: &'a Receiver<u32>,
+//!     bank: &'a Bank,
 //! }
 //!
-//! impl ChannelInputs for Channel {
-//!     fn controller(&self, number: ControllerNumber) -> Normalized {
-//!         self.controllers[usize::from(number.get())]
-//!     }
-//!     fn pitch_wheel(&self) -> Bipolar {
-//!         Bipolar::clamped(0.0)
-//!     }
-//!     fn channel_pressure(&self) -> U7 {
-//!         U7::new(0).unwrap()
-//!     }
-//!     fn poly_pressure(&self, _: NoteNumber) -> U7 {
-//!         U7::new(0).unwrap()
-//!     }
-//!     fn program(&self) -> U7 {
-//!         U7::new(0).unwrap()
-//!     }
-//! }
-//!
-//! // What surrounds the instrument: the channels, the time and the song.
-//! struct Host(Channel);
-//!
-//! impl World for Host {
-//!     type Channel<'a> = &'a Channel;
-//!     fn channel(&self, _: MidiChannel) -> &Channel {
-//!         &self.0
+//! impl World for Host<'_> {
+//!     type Channel<'a> = ReceivedChannel<'a, u32> where Self: 'a;
+//!     fn channel(&self, channel: MidiChannel) -> ReceivedChannel<'_, u32> {
+//!         ReceivedChannel::new(self.receiver, channel, self.bank)
 //!     }
 //!     fn now(&self) -> Seconds {
 //!         Seconds::new(0.0)
@@ -118,21 +102,16 @@
 //!     // A bank holds the regions and their decoded recordings.
 //!     let bank = Bank::new(&sfz, &mut NoFiles)?;
 //!
-//!     // The bank says where each controller starts, volume (CC 7) among them.
-//!     let mut channel = Channel { controllers: [Normalized::MIN; 128] };
-//!     for initial in bank.initial_controllers() {
-//!         let number = usize::from(initial.number.get());
-//!         if let Some(value) = channel.controllers.get_mut(number) {
-//!             *value = initial.value;
-//!         }
-//!     }
-//!     let host = Host(channel);
+//!     // Your program passes the MIDI messages it gets to the receiver. Here none has arrived.
+//!     let notes = receiver::Config::new(NonZeroUsize::new(16).unwrap());
+//!     let receiver = Receiver::new(Group::MIN, Config::new(notes, ChannelSettings::DEFAULT));
+//!     let host = Host { receiver: &receiver, bank: &bank };
 //!
 //!     // Press A4, the key above middle C that sounds at 440 Hz.
 //!     let mut selector = Selector::new(&bank, 1); // 1 seeds its random numbers
 //!     let mut started = Started::default();
 //!     let note = Note {
-//!         channel: MidiChannel::new(0).unwrap(),
+//!         channel: MidiChannel::MIN, // the first one
 //!         key: NoteNumber::new(69).unwrap(),
 //!         velocity: U7::new(127).unwrap(),
 //!     };
