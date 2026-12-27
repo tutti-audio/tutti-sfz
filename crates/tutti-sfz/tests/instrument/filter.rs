@@ -387,9 +387,7 @@ fn controllers_and_pressures_move_the_cutoff() {
         assert_eq!(rig.render(&mut voice, FRAMES), impulse(&at(1000.0)));
         let text = format!("<region> sample=i.wav {cutoff}=500 {stem}_polyaft=1200");
         let mut rig = Rig::flat(&text, disk());
-        let channel = rig.channel;
-        rig.selector
-            .poly_pressure(channel, key(60), U7::new(127).unwrap());
+        rig.here().polyphonic[60] = 127;
         let on = rig.on(60);
         let mut voice = rig.voice(&on);
         assert_eq!(rig.render(&mut voice, FRAMES), impulse(&at(1000.0)));

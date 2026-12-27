@@ -61,11 +61,7 @@ fn channel_state_ranges() {
     assert_eq!(starts(&rig.on(60)), [3, 5]);
     rig.here().pressure = 41;
     rig.here().program = 5;
-    rig.selector.poly_pressure(
-        rig.channel,
-        crate::key(60),
-        tutti_midi1::U7::new(55).unwrap(),
-    );
+    rig.here().polyphonic[60] = 55;
     assert_eq!(starts(&rig.on(60)), [4]);
 }
 

@@ -8,7 +8,7 @@ use tutti_sfz_file::{
 
 use crate::amplitude;
 use crate::bank::Bank;
-use crate::inputs::{ChannelInputs, InstrumentState};
+use crate::inputs::{ChannelInputs, InstrumentState, polyphonic};
 use crate::modulation::{MAX_FLEX_ENVELOPES, MAX_LFOS};
 use crate::select::Strike;
 
@@ -300,12 +300,12 @@ pub(crate) fn source<C: ChannelInputs>(
     source: Source,
 ) -> Option<f64> {
     let note = strike.note;
-    let controller = |n| state.source(bank, channel, n, note.channel, note.key.get());
+    let controller = |n| state.source(bank, channel, n, note.key.get());
     Some(match source {
         Source::Controller(n) => controller(n),
         Source::Velocity => f64::from(note.velocity.get()) / 127.0,
         Source::ChannelPressure => f64::from(channel.channel_pressure().get()) / 127.0,
-        Source::PolyPressure => f64::from(state.pressure(note.channel, note.key.get())) / 127.0,
+        Source::PolyPressure => polyphonic(channel, note.key.get()),
         // Each controller of the variable, through its curve, times `varNN_onccX`; added, or
         // multiplied under `varNN_mod=mult` (`opcodes/varNN_mod`).
         Source::Variable(n) => {

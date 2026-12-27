@@ -270,6 +270,9 @@ impl Clone for Matched {
 /// #     fn channel_pressure(&self) -> U7 {
 /// #         U7::new(0).unwrap()
 /// #     }
+/// #     fn poly_pressure(&self, _: NoteNumber) -> U7 {
+/// #         U7::new(0).unwrap()
+/// #     }
 /// #     fn program(&self) -> U7 {
 /// #         U7::new(0).unwrap()
 /// #     }
@@ -572,7 +575,6 @@ impl Selector {
         state.unipolar = 0.0;
         state.bipolar = 0.0;
         state.alternate = ALTERNATE;
-        state.poly_pressure.iter_mut().for_each(|c| c.fill(0));
         self.keys.fill(Key::default());
         self.down = [0; 128];
         self.previous_key = None;
@@ -584,15 +586,6 @@ impl Selector {
         self.taken.fill(0);
         self.waiting.fill(Waiting::default());
         self.waits.fill(0);
-    }
-
-    /// Records how hard one key is pressed (polyphonic aftertouch).
-    ///
-    /// `lopolyaft`, `hipolyaft` and source 130 read it. See [`Selector`] for an example of a
-    /// selector.
-    pub fn poly_pressure(&mut self, channel: MidiChannel, key: NoteNumber, value: U7) {
-        self.state.poly_pressure[usize::from(channel.get() & 15)][usize::from(key.get())] =
-            value.get();
     }
 
     fn draw_note_sources(&mut self) {
@@ -886,9 +879,7 @@ impl Selector {
             if self.state.own_at(number).is_some() {
                 continue;
             }
-            let value = self
-                .state
-                .source(bank, world.channel(channel), number, channel, 0);
+            let value = self.state.source(bank, world.channel(channel), number, 0);
             // The controllers a pedal or a trigger reads; the value each channel had of one.
             let at = self.seen.binary_search_by_key(&number, |s| s.number).ok();
             let changed = at.is_none_or(|at| self.seen[at].values[c] != value);
@@ -896,9 +887,7 @@ impl Selector {
                 moved = true;
                 for reached in reached() {
                     let r = usize::from(reached.get());
-                    let now = self
-                        .state
-                        .source(bank, world.channel(reached), number, reached, 0);
+                    let now = self.state.source(bank, world.channel(reached), number, 0);
                     let before = core::mem::replace(&mut self.seen[at].values[r], now);
                     self.sostenuto(bank, r, number, before, now);
                 }
@@ -1258,7 +1247,7 @@ impl Selector {
     ) -> bool {
         let value = |pedal: Pedal| {
             self.state
-                .source(bank, world.channel(channel), pedal.controller, channel, key)
+                .source(bank, world.channel(channel), pedal.controller, key)
         };
         let Pedals {
             sustain, sostenuto, ..
@@ -1289,15 +1278,15 @@ impl Selector {
             return false;
         }
         if !when.channel_pressure.contains(&inputs.channel_pressure())
-            || !when
-                .poly_pressure
-                .contains(&tutti_u7(self.state.pressure(channel, key)))
+            || !when.poly_pressure.contains(&tutti_u7(
+                NoteNumber::new(key).map_or(0, |k| inputs.poly_pressure(k).get()),
+            ))
             || !when.programs.contains(&inputs.program())
         {
             return false;
         }
         for range in &when.controllers {
-            let value = self.state.source(bank, inputs, range.number, channel, key);
+            let value = self.state.source(bank, inputs, range.number, key);
             if value < range.range.start().get() || value > range.range.end().get() {
                 return false;
             }

@@ -308,6 +308,9 @@ impl Off {
 /// #     fn channel_pressure(&self) -> U7 {
 /// #         U7::new(0).unwrap()
 /// #     }
+/// #     fn poly_pressure(&self, _: NoteNumber) -> U7 {
+/// #         U7::new(0).unwrap()
+/// #     }
 /// #     fn program(&self) -> U7 {
 /// #         U7::new(0).unwrap()
 /// #     }
@@ -762,6 +765,9 @@ impl<F: Float + SamplePoint<F>> Voice<F> {
     /// #         Bipolar::clamped(0.0)
     /// #     }
     /// #     fn channel_pressure(&self) -> U7 {
+    /// #         U7::new(0).unwrap()
+    /// #     }
+    /// #     fn poly_pressure(&self, _: NoteNumber) -> U7 {
     /// #         U7::new(0).unwrap()
     /// #     }
     /// #     fn program(&self) -> U7 {
@@ -1527,7 +1533,6 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
                 bank,
                 channel,
                 SourceNumber::new(number),
-                strike.note.channel,
                 strike.note.key.get(),
             )
         };
@@ -1779,14 +1784,7 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
 
         let crossfades = &amplifier.crossfades;
         for fade in &crossfades.controllers {
-            let value = 127.0
-                * state.source(
-                    bank,
-                    channel,
-                    fade.number,
-                    strike.note.channel,
-                    strike.note.key.get(),
-                );
+            let value = 127.0 * state.source(bank, channel, fade.number, strike.note.key.get());
             level *= amplitude::fade_in(fade.fade_in, value, crossfades.controller_curve)
                 * amplitude::fade_out(fade.fade_out, value, crossfades.controller_curve);
         }
@@ -2161,7 +2159,7 @@ fn within<C: ChannelInputs>(
     range: &ControllerRange,
 ) -> bool {
     let note = strike.note;
-    let value = state.source(bank, channel, range.number, note.channel, note.key.get());
+    let value = state.source(bank, channel, range.number, note.key.get());
     value >= range.range.start().get() && value <= range.range.end().get()
 }
 

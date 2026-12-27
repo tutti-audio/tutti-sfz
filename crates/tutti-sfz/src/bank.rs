@@ -539,6 +539,9 @@ impl Bank {
     /// #     fn channel_pressure(&self) -> U7 {
     /// #         U7::new(0).unwrap()
     /// #     }
+    /// #     fn poly_pressure(&self, _: tutti_midi1::channel_voice::NoteNumber) -> U7 {
+    /// #         U7::new(0).unwrap()
+    /// #     }
     /// #     fn program(&self) -> U7 {
     /// #         U7::new(0).unwrap()
     /// #     }

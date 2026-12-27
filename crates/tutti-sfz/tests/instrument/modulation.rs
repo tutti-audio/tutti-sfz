@@ -522,9 +522,7 @@ fn controllers_and_pressures_move_an_sfz_1_lfo() {
                 rig.cc(number, value);
             }
             rig.here().pressure = pressure;
-            let channel = rig.channel;
-            rig.selector
-                .poly_pressure(channel, key(60), U7::new(pressure).unwrap());
+            rig.here().polyphonic[60] = pressure;
             let on = rig.on(60);
             let mut voice = rig.voice(&on);
             rig.render(&mut voice, 2048)

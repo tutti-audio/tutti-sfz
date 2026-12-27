@@ -129,6 +129,7 @@ struct Channel {
     wheel: f64,
     pressure: u8,
     program: u8,
+    polyphonic: [u8; 128],
 }
 
 impl ChannelInputs for Channel {
@@ -140,6 +141,9 @@ impl ChannelInputs for Channel {
     }
     fn channel_pressure(&self) -> U7 {
         U7::new(self.pressure).unwrap()
+    }
+    fn poly_pressure(&self, key: NoteNumber) -> U7 {
+        U7::new(self.polyphonic[usize::from(key.get())]).unwrap()
     }
     fn program(&self) -> U7 {
         U7::new(self.program).unwrap()
@@ -270,6 +274,7 @@ impl Rig {
             wheel: 0.0,
             pressure: 0,
             program: 0,
+            polyphonic: [0; 128],
         };
         for initial in bank.initial_controllers() {
             if let Some(c) = channel

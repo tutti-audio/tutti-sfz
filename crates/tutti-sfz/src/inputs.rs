@@ -1,8 +1,8 @@
 //! What selection and a voice read and do not own.
 
 use alloc::boxed::Box;
-use alloc::vec;
 
+use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_sfz_file::SourceNumber;
@@ -22,6 +22,9 @@ pub trait ChannelInputs {
     fn pitch_wheel(&self) -> Bipolar;
     /// Channel pressure.
     fn channel_pressure(&self) -> U7;
+    /// How hard `key` is pressed on its own (polyphonic aftertouch), 0 at rest. `lopolyaft`,
+    /// `hipolyaft` and source 130 read it.
+    fn poly_pressure(&self, key: NoteNumber) -> U7;
     /// The program number.
     fn program(&self) -> U7;
 }
@@ -55,7 +58,7 @@ pub trait World {
 }
 
 /// The sources a channel's state does not hold: those of `extensions/midi_ccs` that follow the
-/// notes, polyphonic pressure, and the instrument's own controllers
+/// notes, and the instrument's own controllers
 /// ([`Bank::instrument_controllers`]). A [`Selector`](crate::Selector) keeps it.
 #[derive(Debug, Clone)]
 pub struct InstrumentState {
@@ -66,7 +69,6 @@ pub struct InstrumentState {
     pub(crate) unipolar: f64,
     pub(crate) bipolar: f64,
     pub(crate) alternate: f64,
-    pub(crate) poly_pressure: Box<[[u8; 128]; 16]>,
     /// The instrument's own controllers, by number.
     pub(crate) own: Box<[Own]>,
 }
@@ -106,10 +108,6 @@ impl InstrumentState {
             unipolar: 0.0,
             bipolar: 0.0,
             alternate: ALTERNATE,
-            poly_pressure: vec![[0_u8; 128]; 16]
-                .into_boxed_slice()
-                .try_into()
-                .unwrap_or_else(|_| unreachable!("16 channels were made")),
         }
     }
 
@@ -118,11 +116,7 @@ impl InstrumentState {
         self.own.binary_search_by_key(&number, |o| o.number).ok()
     }
 
-    pub(crate) fn pressure(&self, channel: MidiChannel, key: u8) -> u8 {
-        self.poly_pressure[usize::from(channel.get() & 15)][usize::from(key & 127)]
-    }
-
-    /// The value of source `number` for a note of `channel` and `key`, as a condition and a curve
+    /// The value of source `number` for a note of `key` on the channel of `inputs`, as a condition and a curve
     /// read it: 0 to 1, the pitch wheel (128) and bipolar random (136) -1 to 1 (as sfizz).
     ///
     /// 128 is the pitch wheel, 129 channel pressure, 130 polyphonic pressure, 131 and 132 the
@@ -135,7 +129,6 @@ impl InstrumentState {
         bank: &Bank,
         inputs: &C,
         number: SourceNumber,
-        channel: MidiChannel,
         key: u8,
     ) -> f64 {
         match number.get() {
@@ -144,7 +137,7 @@ impl InstrumentState {
             }
             128 => inputs.pitch_wheel().get(),
             129 => f64::from(inputs.channel_pressure().get()) / 127.0,
-            130 => f64::from(self.pressure(channel, key)) / 127.0,
+            130 => polyphonic(inputs, key),
             131 => self.note_on_velocity,
             132 => self.note_off_velocity,
             133 => self.key,
@@ -158,4 +151,11 @@ impl InstrumentState {
             },
         }
     }
+}
+
+/// Source 130 of `key`: its polyphonic pressure over 127.
+pub(crate) fn polyphonic<C: ChannelInputs>(inputs: &C, key: u8) -> f64 {
+    NoteNumber::new(key).map_or(0.0, |key| {
+        f64::from(inputs.poly_pressure(key).get()) / 127.0
+    })
 }
