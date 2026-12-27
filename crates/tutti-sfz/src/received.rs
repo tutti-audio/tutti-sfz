@@ -11,6 +11,28 @@ use tutti_units::{Bipolar, Normalized, RoundFrom};
 use crate::bank::Bank;
 use crate::inputs::ChannelInputs;
 
+/// The value a controller has in SFZ when it was sent `value`: its place on the scale of 7 bits,
+/// over 127, as `set_ccN` gives one, with a MIDI 2.0 value's further bits kept.
+///
+/// [`ReceivedChannel`] reads a controller so. Use it where you keep a value of your own, such as
+/// a note's timbre.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_sfz::normalized_from_control_value;
+/// use tutti_sfz::tutti_midi_receiver::tutti_ump::midi2::ControlValue;
+/// use tutti_sfz::tutti_midi1::U7;
+///
+/// let sent = ControlValue::from(U7::new(64).unwrap());
+/// assert_eq!(normalized_from_control_value(sent).get(), 64.0 / 127.0);
+/// assert_eq!(normalized_from_control_value(ControlValue::MAX).get(), 1.0);
+/// ```
+#[must_use]
+pub fn normalized_from_control_value(value: ControlValue) -> Normalized {
+    Normalized::clamped(value.to_u7_steps() / 127.0)
+}
+
 /// One channel of a [`Receiver`], as an instrument of `bank` reads it. You make one where
 /// [`World::channel`](crate::World::channel) asks, so there is no state of your own to keep or to
 /// fill with [`Bank::initial_controllers`].
@@ -83,14 +105,13 @@ impl<'a, Id: Copy + Eq + core::hash::Hash> ReceivedChannel<'a, Id> {
 impl<Id: Copy + Eq + core::hash::Hash> ChannelInputs for ReceivedChannel<'_, Id> {
     fn controller(&self, number: ControllerNumber) -> Normalized {
         let sent = self.receiver.channel(self.channel).last_told(number);
-        let value = sent.map_or_else(
+        sent.map_or_else(
             || {
                 let number = SourceNumber::new(u16::from(number.get()));
-                self.bank.initial(number).unwrap_or(0.0)
+                Normalized::clamped(self.bank.initial(number).unwrap_or(0.0))
             },
-            |value| value.to_u7_steps() / 127.0,
-        );
-        Normalized::clamped(value)
+            normalized_from_control_value,
+        )
     }
 
     fn pitch_wheel(&self) -> Bipolar {

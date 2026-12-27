@@ -176,3 +176,20 @@ fn a_member_channel_of_an_mpe_zone_reads_its_manager_s_controllers() {
     assert_eq!(channel.program(), u7(5));
     assert_eq!(channel.pitch_wheel().get(), 0.0);
 }
+
+/// A value on the scale of 7 bits is that over 127, and one between two steps lies between them.
+#[test]
+fn a_control_value_is_on_the_scale_of_seven_bits() {
+    for raw in [0, 1, 64, 100, 127] {
+        let got = tutti_sfz::normalized_from_control_value(ControlValue::from(u7(raw)));
+        let want = f64::from(raw) / 127.0;
+        assert!((got.get() - want).abs() < 1e-6, "{raw}: {}", got.get());
+    }
+    let between = ControlValue::new(0x8000_0000 + (0x7fff_ffff / 126));
+    let got = tutti_sfz::normalized_from_control_value(between).get();
+    assert!(got > 64.0 / 127.0 && got < 65.0 / 127.0, "{got}");
+    assert_eq!(
+        tutti_sfz::normalized_from_control_value(ControlValue::MAX).get(),
+        1.0
+    );
+}
