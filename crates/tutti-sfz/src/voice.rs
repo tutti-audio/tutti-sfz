@@ -10,6 +10,7 @@ use tutti_dsp_sample::{
     LoopType as ReadType, ReadRate, ReaderState, SampleLayout, SamplePoint, SampleReader,
 };
 use tutti_dsp_synthesis::{Envelope, EnvelopeDesign, EnvelopeStage};
+use tutti_midi1::control_change::ControllerNumber;
 use tutti_sfz_file::{
     Amount, ControllerRange, End, Envelope as EnvelopeSettings, EnvelopeField, EnvelopeId,
     FilterSlot, FilterType, FrequencyDepth, Lfo as LfoSettings, LfoField, LfoId, LoopMode,
@@ -1531,19 +1532,27 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
                 }
             }
         }
-        let controller = |number: u16| {
+        let controller = |number: ControllerNumber| {
             state.source(
                 bank,
                 channel,
-                SourceNumber::new(number),
+                SourceNumber::new(number.get().into()),
                 strike.note.key.get(),
             )
         };
         if !bank.names_volume() {
-            smooth(&mut self.volume_cc, controller(7), DEFAULT_SMOOTH);
+            smooth(
+                &mut self.volume_cc,
+                controller(ControllerNumber::CHANNEL_VOLUME),
+                DEFAULT_SMOOTH,
+            );
         }
         if !bank.names_pan() {
-            smooth(&mut self.pan_cc, controller(10), DEFAULT_SMOOTH);
+            smooth(
+                &mut self.pan_cc,
+                controller(ControllerNumber::PAN),
+                DEFAULT_SMOOTH,
+            );
         }
 
         let mut values = Values::default();
@@ -1866,7 +1875,7 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
             // `_dynamic` opcodes have it; envelopes and LFOs move the band either way.
             if !band.dynamic && !self.primed {
                 for (fixed, pick) in self.bands[index].iter_mut().zip(picks) {
-                    *fixed = Moved::of(moves.parts(Which::Controllers, pick));
+                    *fixed = Moved::from_parts(moves.parts(Which::Controllers, pick));
                 }
             }
             let mut made = [0.0; 4];

@@ -4,6 +4,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use tutti_midi1::channel_voice::NoteNumber;
+use tutti_midi1::tutti_midi_set::Set;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_sfz_file::{
     Amount, ControllerRange, Pedal, Pedals, Region, RegionIndex, SourceNumber, SwitchVelocity,
@@ -78,7 +79,7 @@ pub struct Draws {
 
 impl Draws {
     /// The draw of a `*_random` that moves `amount`.
-    pub(crate) fn of(&self, amount: Amount) -> f64 {
+    pub(crate) fn draw(&self, amount: Amount) -> f64 {
         match amount {
             Amount::Volume(_) | Amount::Amplitude(_) => self.amplitude,
             Amount::Pan(_) => self.pan,
@@ -617,7 +618,7 @@ impl Selector {
             self.note_off(bank, note.channel, note.key, note.velocity, world, out);
             return None;
         }
-        let channel = usize::from(note.channel.get() & 15);
+        let channel = note.channel.index();
         let key = note.key.get();
         let now = world.now().get();
         self.state.note_on_velocity = f64::from(note.velocity.get()) / 127.0;
@@ -663,7 +664,7 @@ impl Selector {
             };
             let velocity = velocity_for(region, note.velocity.get(), previous);
             if triggered
-                && region.velocities.0.contains(&tutti_u7(velocity))
+                && region.velocities.0.contains(&saturating_u7(velocity))
                 && self.holds(bank, region, index, note.channel, key, random, world)
             {
                 let draws = Draws::new(&mut self.random);
@@ -679,7 +680,7 @@ impl Selector {
             let Some((index, region)) = bank.at(i) else {
                 continue;
             };
-            let velocity = tutti_u7(velocity_for(region, note.velocity.get(), previous));
+            let velocity = saturating_u7(velocity_for(region, note.velocity.get(), previous));
             self.start(
                 region,
                 now,
@@ -755,7 +756,7 @@ impl Selector {
         world: &W,
         out: &mut O,
     ) {
-        let c = usize::from(channel.get() & 15);
+        let c = channel.index();
         let k = key.get();
         let at = c * 128 + usize::from(k);
         if !self.keys[at].down {
@@ -808,7 +809,7 @@ impl Selector {
                 }
             };
             let velocity = velocity_for(region, struck, self.previous_velocity);
-            if !region.velocities.0.contains(&tutti_u7(velocity))
+            if !region.velocities.0.contains(&saturating_u7(velocity))
                 || !self.holds(bank, region, index, channel, k, random, world)
             {
                 continue;
@@ -871,11 +872,8 @@ impl Selector {
         if !self.is_for(bank) {
             return;
         }
-        let reached = reached
-            .into_iter()
-            .fold(0_u16, |set, c| set | 1 << (c.get() & 15));
-        let reached = || MidiChannel::all().filter(move |c| reached & (1 << c.get()) != 0);
-        let c = usize::from(channel.get() & 15);
+        let reached: Set<MidiChannel> = reached.into_iter().collect();
+        let c = channel.index();
         let mut moved = false;
         for &number in numbers {
             if self.state.own_at(number).is_some() {
@@ -887,8 +885,8 @@ impl Selector {
             let changed = at.is_none_or(|at| self.seen[at].values[c] != value);
             if let Some(at) = at {
                 moved = true;
-                for reached in reached() {
-                    let r = usize::from(reached.get());
+                for reached in reached {
+                    let r = reached.index();
                     let now = self.state.source(bank, &world.channel(reached), number, 0);
                     let before = core::mem::replace(&mut self.seen[at].values[r], now);
                     self.sostenuto(bank, r, number, before, now);
@@ -898,7 +896,7 @@ impl Selector {
             self.triggers(bank, Some(channel), number, changed, value, world, out);
         }
         if moved {
-            for reached in reached() {
+            for reached in reached {
                 self.release_waiting(bank, reached, world, true, out);
             }
         }
@@ -1005,7 +1003,7 @@ impl Selector {
             return;
         }
         for channel in channels {
-            let c = usize::from(channel.get() & 15);
+            let c = channel.index();
             for at in 0..self.seen.len() {
                 let number = self.seen[at].number;
                 if self.state.own_at(number).is_some() {
@@ -1132,7 +1130,7 @@ impl Selector {
         let words = self.words;
         for p in 0..self.waiting.len() {
             let waiting = self.waiting[p];
-            if !waiting.used || usize::from(waiting.channel) != usize::from(channel.get() & 15) {
+            if !waiting.used || usize::from(waiting.channel) != channel.index() {
                 continue;
             }
             let mut still = false;
@@ -1187,7 +1185,7 @@ impl Selector {
                 continue;
             };
             // The instrument's own controller is no channel's, so no `lochan` is asked of it.
-            let heard = channel.is_none_or(|c| region.conditions.channels.contains(&(c.get() + 1)));
+            let heard = channel.is_none_or(|c| region.conditions.channels.contains(&c.one_based()));
             if heard && within(&region.trigger.stop) {
                 out.stop(index);
             }
@@ -1387,7 +1385,7 @@ impl Selector {
     ) -> bool {
         let when = &region.conditions;
         let inputs = &world.channel(channel);
-        let number = channel.get() + 1;
+        let number = channel.one_based();
         if !when.channels.contains(&number) || !self.in_step[usize::from(index)] {
             return false;
         }
@@ -1502,7 +1500,7 @@ fn down(pedal: Pedal, value: f64) -> bool {
     value * 127.0 >= pedal.threshold
 }
 
-fn tutti_u7(n: u8) -> U7 {
+fn saturating_u7(n: u8) -> U7 {
     U7::new(n).unwrap_or(U7::MAX)
 }
 
@@ -1532,7 +1530,7 @@ fn released(
         note: Note {
             channel,
             key,
-            velocity: tutti_u7(velocity),
+            velocity: saturating_u7(velocity),
         },
         record,
         attenuation: release_decay(region, Seconds::new(down_for)),

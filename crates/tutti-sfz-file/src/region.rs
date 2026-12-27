@@ -10,6 +10,8 @@ use tutti_units::{
     StereoWidth,
 };
 
+use tutti_midi1::control_change::ControllerNumber;
+
 use crate::{Envelopes, Lfos, Modulation, SourceNumber, Text, Variable};
 
 /// The position of a region among all the regions of an instrument, counting from 0 in the order of
@@ -427,12 +429,12 @@ impl Default for Pedals {
     fn default() -> Self {
         Self {
             sustain: Pedal {
-                controller: SourceNumber::new(64),
+                controller: SourceNumber::new(ControllerNumber::DAMPER_PEDAL.get().into()),
                 threshold: 0.5,
                 enabled: true,
             },
             sostenuto: Pedal {
-                controller: SourceNumber::new(66),
+                controller: SourceNumber::new(ControllerNumber::SOSTENUTO.get().into()),
                 threshold: 0.5,
                 enabled: true,
             },

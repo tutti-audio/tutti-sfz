@@ -7,6 +7,7 @@ use core::ops::ControlFlow;
 use core::sync::atomic::{AtomicUsize, Ordering};
 use tutti_dsp_oscillator::OscillatorWave;
 use tutti_dsp_synthesis::Wavetable;
+use tutti_midi1::control_change::ControllerNumber;
 
 use tutti_audio_file::io::{Read, Seek};
 use tutti_buffers::{AnyAudioBuf, PlanesBuf, Sample as _};
@@ -980,8 +981,8 @@ impl Loading {
             id: BankId::next().ok_or(BankError::TooManyBanks)?,
             initial: initial_controllers(sfz.control()),
             own: instrument_controllers(sfz),
-            names_volume: names(sfz, &sounds, 7),
-            names_pan: names(sfz, &sounds, 10),
+            names_volume: names(sfz, &sounds, ControllerNumber::CHANNEL_VOLUME),
+            names_pan: names(sfz, &sounds, ControllerNumber::PAN),
             control: sfz.control().clone(),
             polyphony: sfz.polyphony_limits().to_vec(),
             regions,
@@ -1220,7 +1221,8 @@ fn modulated(routes: &[Modulation], read: &mut impl FnMut(SourceNumber)) {
 
 /// Whether a region of `sfz` that can sound reads controller `number`, which then has no default
 /// mapping (as sfizz, which drops the regions with no sample before it looks).
-fn names(sfz: &Sfz, sounds: &[Sound], number: u16) -> bool {
+fn names(sfz: &Sfz, sounds: &[Sound], controller: ControllerNumber) -> bool {
+    let number = u16::from(controller.get());
     let number = SourceNumber::new(number);
     let mut named = false;
     for (region, &sound) in sfz.regions().iter().zip(sounds) {
@@ -1277,8 +1279,13 @@ fn initial_controllers(control: &Control) -> Vec<InitialController> {
     // A controller is its 7-bit value over 127, as `set_ccN` and a received value are, which
     // gives volume and expression theirs. Pan's is no 7-bit value: it is the middle of its
     // law, so an instrument told nothing is centred, and a received 64 is 64/127.
-    for (number, value) in [(7, 100.0 / 127.0), (10, 0.5), (11, 1.0)] {
-        let number = SourceNumber::new(number);
+    let defaults = [
+        (ControllerNumber::CHANNEL_VOLUME, 100.0 / 127.0),
+        (ControllerNumber::PAN, 0.5),
+        (ControllerNumber::EXPRESSION, 1.0),
+    ];
+    for (controller, value) in defaults {
+        let number = SourceNumber::new(controller.get().into());
         if !out.iter().any(|c| c.number == number) {
             out.push(InitialController {
                 number,

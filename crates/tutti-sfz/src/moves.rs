@@ -80,7 +80,7 @@ impl Default for Moved {
 }
 
 impl Moved {
-    pub(crate) fn of(parts: impl Iterator<Item = (Combine, f64)>) -> Self {
+    pub(crate) fn from_parts(parts: impl Iterator<Item = (Combine, f64)>) -> Self {
         let mut moved = Self::default();
         for (combine, x) in parts {
             match combine {
@@ -146,7 +146,7 @@ impl<'a, C: ChannelInputs> Moves<'a, C> {
             }
             let value = match route.source {
                 Source::Random => {
-                    return Some((route.combine, depth * self.strike.draws.of(route.amount)));
+                    return Some((route.combine, depth * self.strike.draws.draw(route.amount)));
                 }
                 // An envelope's level or an LFO's value times its depth, which other sources
                 // move.
