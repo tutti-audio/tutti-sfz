@@ -15,6 +15,12 @@ use crate::EffectParameter;
 pub struct SourceNumber(u16);
 
 impl SourceNumber {
+    /// The pitch wheel, source 128 (`extensions/midi_ccs`).
+    pub const PITCH_WHEEL: Self = Self(128);
+
+    /// Channel pressure, source 129 (`extensions/midi_ccs`).
+    pub const CHANNEL_PRESSURE: Self = Self(129);
+
     /// Creates the source numbered `n`.
     ///
     /// # Examples

@@ -162,8 +162,10 @@ impl InstrumentState {
             n @ 0..=127 => {
                 ControllerNumber::new(n as u8).map_or(0.0, |n| inputs.controller(n).get())
             }
-            128 => inputs.pitch_wheel().get(),
-            129 => f64::from(inputs.channel_pressure().get()) / 127.0,
+            n if n == SourceNumber::PITCH_WHEEL.get() => inputs.pitch_wheel().get(),
+            n if n == SourceNumber::CHANNEL_PRESSURE.get() => {
+                f64::from(inputs.channel_pressure().get()) / 127.0
+            }
             130 => polyphonic(inputs, key),
             131 => self.note_on_velocity,
             132 => self.note_off_velocity,
