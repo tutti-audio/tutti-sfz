@@ -10,6 +10,8 @@ mod effects;
 mod file;
 mod filter;
 mod flac;
+#[cfg(feature = "std")]
+mod folder;
 mod generators;
 mod loader;
 mod modulation;

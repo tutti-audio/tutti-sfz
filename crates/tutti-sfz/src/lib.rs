@@ -179,6 +179,8 @@
 //!
 //! - To get an instrument ready, make a [`Bank`] from the parsed text. It decodes the recordings,
 //!   which your [`SampleSource`] supplies.
+//! - To open an instrument from its folder on disk, use a `Folder` (with the `std` feature), as
+//!   under "Opening an instrument from a folder".
 //! - To show progress while loading, use a [`BankLoader`].
 //! - To decide what a key or controller starts, use a [`Selector`]. You tell it the state of your
 //!   channels through [`World`], and it calls your [`Orders`].
@@ -188,6 +190,25 @@
 //!   [streaming](BankLoader#method.streamed) (with the `std` feature).
 //! - To run the instrument's effects, read them from `tutti-sfz-file`. A voice writes its sends,
 //!   and [`Bank::effect_value`] says where the controllers put each setting.
+//!
+//! # Opening an instrument from a folder
+//!
+//! With the `std` feature, a `Folder` gives the parser the text of each `#include` and the bank its
+//! recordings. Turn on the `decode-*` feature of the recordings' format too.
+//!
+//! ```no_run
+//! # #[cfg(feature = "std")]
+//! # fn open() -> Result<(), Box<dyn std::error::Error>> {
+//! use tutti_sfz::tutti_sfz_file::{self, Limits};
+//! use tutti_sfz::{Bank, Folder};
+//!
+//! let mut folder = Folder::new("instruments/piano");
+//! let text = std::fs::read(folder.path().join("piano.sfz"))?;
+//! let sfz = tutti_sfz_file::parse(&text, &mut folder, &Limits::default())?;
+//! let bank = Bank::new(&sfz, &mut folder)?;
+//! # Ok(())
+//! # }
+//! ```
 //!
 //! # Sound files
 //!
@@ -230,8 +251,9 @@
 //!
 //! None is on by default.
 //!
-//! - `std`: sources may hand over any `std::io` reader, sound files can be read a span at a time
-//!   (`SampleFile`), and banks can be streamed.
+//! - `std`: sources may hand over any `std::io` reader, an instrument can be opened from a folder
+//!   (`Folder`), sound files can be read a span at a time (`SampleFile`), and banks can be
+//!   streamed.
 //! - `serde`: `Serialize` and `Deserialize` for [`StreamSettings`] and [`Lead`].
 //! - `decode-wav`: WAV, RF64 and BW64 files.
 //! - `decode-aiff`: AIFF and AIFF-C files.
@@ -249,6 +271,8 @@
 #![forbid(unsafe_code)]
 
 extern crate alloc;
+#[cfg(feature = "std")]
+extern crate std;
 
 mod amplitude;
 mod bank;
@@ -269,6 +293,8 @@ mod file;
 #[cfg(feature = "std")]
 mod file_error;
 mod filter;
+#[cfg(feature = "std")]
+mod folder;
 mod frames;
 mod inputs;
 mod modulation;
@@ -299,6 +325,8 @@ pub use file::SampleFile;
 #[cfg(feature = "std")]
 pub use file_error::SampleFileError;
 pub use filter::MAX_BANDS;
+#[cfg(feature = "std")]
+pub use folder::{Folder, FolderError};
 pub use inputs::{ChannelInputs, InstrumentState, Transport, World};
 pub use modulation::{MAX_FLEX_ENVELOPES, MAX_FLEX_POINTS, MAX_LFOS};
 pub use polyphony::SoundingVoice;
