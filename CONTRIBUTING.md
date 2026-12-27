@@ -63,7 +63,8 @@ takes one revision of each repository, or the types do not unify; `cargo xtask c
 checks it.
 
 The README of each crate is compiled as tests. The repository's README is not; its example is
-the one of `crates/tutti-sfz-file/README.md`.
+the one of `crates/tutti-sfz-file/README.md`. A test of `xtask` fails when
+the two differ.
 
 ## Minimum Rust version
 

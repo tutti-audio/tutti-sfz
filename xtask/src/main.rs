@@ -4,6 +4,8 @@
 //! `Cargo.lock` (see [`revisions`]). It is std only.
 
 mod conformance;
+#[cfg(test)]
+mod readme;
 mod revisions;
 mod toml;
 mod tree;
