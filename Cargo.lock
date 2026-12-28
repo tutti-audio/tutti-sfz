@@ -276,6 +276,7 @@ source = "git+https://github.com/tutti-audio/tutti-buffers?rev=e9aa52f9bdbfaab3c
 dependencies = [
  "bytemuck",
  "libm",
+ "serde",
  "thiserror",
  "tutti-units",
 ]
@@ -311,6 +312,7 @@ name = "tutti-dsp-interpolation"
 version = "0.1.0"
 source = "git+https://github.com/tutti-audio/tutti-dsp?rev=252d688411a5de76ee0277728d3f74afd301e9fe#252d688411a5de76ee0277728d3f74afd301e9fe"
 dependencies = [
+ "serde",
  "thiserror",
  "tutti-buffers",
  "tutti-dsp-window",
@@ -404,6 +406,7 @@ version = "0.1.0"
 source = "git+https://github.com/tutti-audio/tutti-dsp?rev=252d688411a5de76ee0277728d3f74afd301e9fe#252d688411a5de76ee0277728d3f74afd301e9fe"
 dependencies = [
  "bytemuck",
+ "serde",
  "thiserror",
  "tutti-buffers",
  "tutti-dsp-interpolation",
@@ -445,6 +448,7 @@ version = "0.1.0"
 source = "git+https://github.com/tutti-audio/tutti-dsp?rev=252d688411a5de76ee0277728d3f74afd301e9fe#252d688411a5de76ee0277728d3f74afd301e9fe"
 dependencies = [
  "num-complex",
+ "serde",
  "thiserror",
  "tutti-buffers",
  "tutti-dsp-fir",
@@ -461,6 +465,7 @@ name = "tutti-dsp-window"
 version = "0.1.0"
 source = "git+https://github.com/tutti-audio/tutti-dsp?rev=252d688411a5de76ee0277728d3f74afd301e9fe#252d688411a5de76ee0277728d3f74afd301e9fe"
 dependencies = [
+ "serde",
  "tutti-units",
 ]
 
@@ -507,6 +512,7 @@ version = "0.1.0"
 source = "git+https://github.com/tutti-audio/tutti-midi-spec?rev=50bb76e036cddb0a5a3313abb1f791898d92f24d#50bb76e036cddb0a5a3313abb1f791898d92f24d"
 dependencies = [
  "libm",
+ "serde",
  "thiserror",
  "tutti-midi-set",
  "tutti-midi1",
@@ -526,6 +532,7 @@ source = "git+https://github.com/tutti-audio/tutti-midi-spec?rev=50bb76e036cddb0
 dependencies = [
  "bytemuck",
  "libm",
+ "serde",
  "thiserror",
  "tutti-midi-set",
  "tutti-music",
@@ -561,6 +568,7 @@ version = "0.1.0"
 source = "git+https://github.com/tutti-audio/tutti-units?rev=904b8f5c8c208befd5711492754c29d9c914fc47#904b8f5c8c208befd5711492754c29d9c914fc47"
 dependencies = [
  "libm",
+ "serde",
  "thiserror",
  "tutti-units",
 ]

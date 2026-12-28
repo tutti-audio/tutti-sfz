@@ -24,7 +24,18 @@ std = [
     "tutti-mp3?/std",
 ]
 # `Serialize` and `Deserialize` of the settings an app saves.
-serde = ["dep:serde", "tutti-units/serde", "tutti-dsp-paging/serde", "tutti-sfz-file/serde"]
+# It turns on that of each crate re-exported here.
+serde = [
+    "dep:serde",
+    "tutti-units/serde",
+    "tutti-dsp-paging/serde",
+    "tutti-sfz-file/serde",
+    "tutti-buffers/serde",
+    "tutti-dsp-sample/serde",
+    "tutti-dsp-synthesis/serde",
+    "tutti-midi-receiver/serde",
+    "tutti-midi1/serde",
+]
 # The sample formats a bank decodes, none by default.
 decode-wav = ["dep:tutti-wav"]
 decode-aiff = ["dep:tutti-aiff"]

@@ -16,7 +16,8 @@ workspace = true
 
 [features]
 # `Serialize` and `Deserialize` for `SourceNumber`.
-serde = ["dep:serde"]
+# It turns on that of each crate re-exported here.
+serde = ["dep:serde", "tutti-midi1/serde", "tutti-units/serde"]
 
 [dependencies]
 serde = { workspace = true, optional = true }
