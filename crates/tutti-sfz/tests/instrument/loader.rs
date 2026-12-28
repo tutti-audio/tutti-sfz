@@ -1,6 +1,7 @@
 //! A bank loaded a file at a time is the bank loaded in one call, and a step reads one file.
 
 use std::cell::RefCell;
+use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
 use std::sync::Arc;
 
 use tutti_dsp_synthesis::Wavetable;
@@ -239,4 +240,37 @@ fn a_step_asks_for_one_table() {
     }
     assert_eq!(steps, 6, "three files, then three tables");
     assert_eq!(loader.into_parts().2.asked.borrow().len(), 6);
+}
+
+#[test]
+fn a_bank_equals_itself_and_its_clones_and_no_other_of_the_same_files() {
+    let load = || Bank::new(&parse(TEXT), &mut disk()).expect("a bank");
+    let (one, other) = (load(), load());
+    assert!(one == one.clone());
+    assert!(one != other);
+    let hashed = |bank: &Bank| BuildHasherDefault::<DefaultHasher>::default().hash_one(bank);
+    assert_eq!(hashed(&one.clone()), hashed(&one));
+    assert_ne!(hashed(&one), hashed(&other));
+}
+
+/// The instrument names five files, so each is a sixth of the load, and finishing the bank is one.
+#[test]
+fn each_file_read_adds_the_same_progress() {
+    let mut loader = BankLoader::new(parse(TEXT), disk());
+    assert_eq!((loader.files(), loader.progress()), (5, 0.0));
+    let mut seen = Vec::new();
+    loop {
+        let done = loader.step().expect("a step").is_break();
+        let read = loader.files_read() as f32;
+        if !done {
+            assert_eq!(loader.progress(), read / 6.0);
+        }
+        seen.push(loader.progress());
+        if done {
+            break;
+        }
+    }
+    assert!(seen.windows(2).all(|pair| pair[0] <= pair[1]), "{seen:?}");
+    assert_eq!(seen[0], 1.0 / 6.0);
+    assert_eq!(seen.last(), Some(&1.0));
 }

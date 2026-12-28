@@ -3,6 +3,7 @@
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
+use core::hash::{Hash, Hasher};
 use core::ops::ControlFlow;
 use core::sync::atomic::{AtomicUsize, Ordering};
 use tutti_dsp_oscillator::OscillatorWave;
@@ -178,7 +179,7 @@ pub enum BankError {
 
 /// Which bank this is: a number no other bank of the program has. A clone has its original's,
 /// being the same data, which nothing changes once it is made.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct BankId(usize);
 
 impl BankId {
@@ -337,6 +338,9 @@ pub(crate) enum Sound {
 /// #     example::main().unwrap();
 /// # }
 /// ```
+///
+/// Two banks are equal, and hash the same, by identity: a bank equals itself and its clones, not
+/// another bank loaded from the same instrument and files.
 #[derive(Debug, Clone)]
 pub struct Bank {
     id: BankId,
@@ -364,6 +368,20 @@ pub struct Bank {
     stream: Option<streamed::Stream>,
     #[cfg(feature = "std")]
     whole: Vec<streamed::Whole>,
+}
+
+impl PartialEq for Bank {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+
+impl Eq for Bank {}
+
+impl Hash for Bank {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.id.hash(state);
+    }
 }
 
 impl Bank {
@@ -1107,6 +1125,44 @@ impl<S: SampleSource> BankLoader<S> {
     #[must_use]
     pub const fn files_read(&self) -> usize {
         self.files_read
+    }
+
+    /// Returns how much of the load is done, from 0 to 1, for a progress bar.
+    ///
+    /// Each of the [`files`](Self::files) counts the same, since a source does not say how long
+    /// one is before it is read, and finishing the bank counts as one more. It never goes back,
+    /// not even at an error, and is 1 once the bank is loaded.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_sfz::{SampleSource, SliceReader};
+    /// # use tutti_sfz_file::{Limits, NoIncludes, Text};
+    /// # struct Empty;
+    /// # impl SampleSource for Empty {
+    /// #     type Reader<'a> = SliceReader<'a>;
+    /// #     type Error = std::fmt::Error;
+    /// #     fn open(&self, _: &Text) -> Result<SliceReader<'_>, Self::Error> {
+    /// #         Err(std::fmt::Error)
+    /// #     }
+    /// # }
+    /// use tutti_sfz::BankLoader;
+    ///
+    /// let text = b"<region> sample=low.wav <region> sample=high.wav";
+    /// let sfz = tutti_sfz_file::parse(text, &mut NoIncludes, &Limits::default())?;
+    /// let mut loader = BankLoader::new(sfz, Empty);
+    /// assert_eq!(loader.progress(), 0.0);
+    /// while loader.step()?.is_continue() {}
+    /// assert_eq!(loader.progress(), 1.0);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn progress(&self) -> f32 {
+        if self.bank.is_some() {
+            1.0
+        } else {
+            (self.files_read as f64 / (self.files + 1) as f64) as f32
+        }
     }
 
     /// Does the next part of the load.
