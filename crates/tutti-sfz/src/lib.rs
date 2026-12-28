@@ -229,7 +229,8 @@
 //! - `std`: sources may hand over any `std::io` reader, an instrument can be opened from disk
 //!   (`Bank::open`), sound files can be read a span at a time (`SampleFile`), and banks can be
 //!   streamed.
-//! - `serde`: `Serialize` and `Deserialize` for [`StreamSettings`] and [`Lead`].
+//! - `serde`: `Serialize` and `Deserialize` for [`StreamSettings`], [`Lead`] and
+//!   [`SourceNumber`](tutti_sfz_file::SourceNumber).
 //! - `decode-wav`: WAV, RF64 and BW64 files.
 //! - `decode-aiff`: AIFF and AIFF-C files.
 //! - `decode-flac`: FLAC files, native or in Ogg. One made from a WAV or AIFF file keeps its root

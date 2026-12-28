@@ -112,6 +112,10 @@
 //! `Cargo.toml` does not have to list them.
 //!
 //! The crate is `no_std` (with `alloc`) and has no `unsafe` code.
+//!
+//! # Crate features
+//!
+//! - `serde` (off by default): `Serialize` and `Deserialize` for [`SourceNumber`].
 
 #![no_std]
 #![forbid(unsafe_code)]

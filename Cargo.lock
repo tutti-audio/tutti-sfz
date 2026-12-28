@@ -604,6 +604,8 @@ dependencies = [
 name = "tutti-sfz-file"
 version = "0.1.0"
 dependencies = [
+ "serde",
+ "serde_json",
  "thiserror",
  "tutti-midi1",
  "tutti-sfz-testing",

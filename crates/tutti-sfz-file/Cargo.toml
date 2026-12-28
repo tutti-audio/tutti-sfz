@@ -14,12 +14,19 @@ exclude = ["tests/"]
 [lints]
 workspace = true
 
+[features]
+# `Serialize` and `Deserialize` for `SourceNumber`.
+serde = ["dep:serde"]
+
 [dependencies]
+serde = { workspace = true, optional = true }
 thiserror = { workspace = true }
 tutti-midi1 = { workspace = true }
 tutti-units = { workspace = true }
 
 [dev-dependencies]
+# The round trip of the `serde` feature's test.
+serde_json = { workspace = true }
 tutti-sfz-testing = { workspace = true }
 
 [package.metadata.docs.rs]

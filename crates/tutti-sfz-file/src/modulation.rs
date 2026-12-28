@@ -12,7 +12,10 @@ use crate::EffectParameter;
 /// A *modulation* is a setting that moves while you play. Its source is often a MIDI controller,
 /// numbered 0 to 127. Higher numbers name further sources (`extensions/midi_ccs`), or knobs the
 /// instrument makes up.
+///
+/// With the `serde` feature it is saved as its number.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SourceNumber(u16);
 
 impl SourceNumber {
