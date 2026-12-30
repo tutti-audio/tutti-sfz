@@ -310,7 +310,7 @@ pub use sample_dir::{OpenError, SampleDir, SampleDirError};
 pub use select::{ControllerError, Draws, Note, NoteRecord, Orders, Selector, Strike};
 pub use sinc::SincTables;
 pub use tutti_audio_file::{SliceReader, io};
-pub use tutti_dsp_paging::{Lead, LeadError, PagedSample, SampleId, StreamSettings, Window};
+pub use tutti_audio_paging::{Lead, LeadError, PagedSample, SampleId, StreamSettings, Window};
 pub use tutti_dsp_sample::{BandLimitError, ReadRate, ReaderState, TouchedSpans};
 pub use voice::{Inputs, Playhead, Tuning, Voice, VoiceOutputs, VoiceSettings};
 
@@ -322,7 +322,7 @@ pub use tutti_audio_file;
 pub use tutti_buffers;
 
 /// The pages and windows that playing from disk uses, re-exported.
-pub use tutti_dsp_paging;
+pub use tutti_audio_paging;
 
 /// The read positions and playback rates of a voice, re-exported.
 pub use tutti_dsp_sample;

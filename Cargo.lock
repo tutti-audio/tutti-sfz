@@ -318,6 +318,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "tutti-audio-paging"
+version = "0.1.0"
+source = "git+https://github.com/tutti-audio/tutti-stream?rev=b80caa0700b3b7e8d0f438b76d36df704e079871#b80caa0700b3b7e8d0f438b76d36df704e079871"
+dependencies = [
+ "serde",
+ "thiserror",
+ "tutti-buffers",
+ "tutti-dsp-sample",
+ "tutti-units",
+]
+
+[[package]]
 name = "tutti-buffers"
 version = "0.1.0"
 source = "git+https://github.com/tutti-audio/tutti-buffers?rev=765206c9556367797281fd84a41c139a659fa195#765206c9556367797281fd84a41c139a659fa195"
@@ -409,18 +421,6 @@ name = "tutti-dsp-oscillator"
 version = "0.1.0"
 source = "git+https://github.com/tutti-audio/tutti-dsp?rev=fab542eff742985a8953c2ebc37490fa46b9a261#fab542eff742985a8953c2ebc37490fa46b9a261"
 dependencies = [
- "tutti-units",
-]
-
-[[package]]
-name = "tutti-dsp-paging"
-version = "0.1.0"
-source = "git+https://github.com/tutti-audio/tutti-dsp?rev=fab542eff742985a8953c2ebc37490fa46b9a261#fab542eff742985a8953c2ebc37490fa46b9a261"
-dependencies = [
- "serde",
- "thiserror",
- "tutti-buffers",
- "tutti-dsp-sample",
  "tutti-units",
 ]
 
@@ -636,12 +636,12 @@ dependencies = [
  "thiserror",
  "tutti-aiff",
  "tutti-audio-file",
+ "tutti-audio-paging",
  "tutti-buffers",
  "tutti-dsp-interpolation",
  "tutti-dsp-noise",
  "tutti-dsp-nonlinear",
  "tutti-dsp-oscillator",
- "tutti-dsp-paging",
  "tutti-dsp-quantization",
  "tutti-dsp-sample",
  "tutti-dsp-section",

@@ -34,7 +34,7 @@ use crate::moves::{
 };
 use crate::select::Strike;
 use crate::sinc::SincTables;
-use tutti_dsp_paging::{LateFade, PageSample, SampleId, Window};
+use tutti_audio_paging::{LateFade, PageSample, SampleId, Window};
 
 /// The frames between two looks at the controls, counted from the start of the sample.
 const PERIOD: usize = 64;

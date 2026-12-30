@@ -12,8 +12,8 @@ use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::control_change::ControllerNumber;
 
 use tutti_audio_file::io::{Read, Seek};
+use tutti_audio_paging::SampleId;
 use tutti_buffers::{AnyAudioBuf, PlanesBuf, Sample as _};
-use tutti_dsp_paging::SampleId;
 use tutti_sfz_file::{
     Control, CurveIndex, DepthSource, Generator, Modulation, PolyphonyLimit, Region, RegionIndex,
     SampleRef, Sfz, Source, SourceNumber, Text,
