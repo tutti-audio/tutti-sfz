@@ -1,4 +1,4 @@
-//! The `serde` feature reaches the stream settings, which `tutti-dsp-paging` defines and tests.
+//! The `serde` feature reaches the stream settings, which `tutti-audio-paging` defines and tests.
 
 #![cfg(feature = "serde")]
 

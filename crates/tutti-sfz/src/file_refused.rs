@@ -8,8 +8,8 @@ use core::marker::PhantomData;
 use core::ops::Range;
 
 use tutti_audio_file::io::{Read, Seek};
+use tutti_audio_paging::WindowFilling;
 use tutti_buffers::{ChannelCount, SampleFormat};
-use tutti_dsp_paging::WindowFilling;
 use tutti_units::{SampleRate, Samples};
 
 use crate::bank::Stated;

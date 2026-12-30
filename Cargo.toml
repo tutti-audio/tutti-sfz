@@ -35,6 +35,7 @@ debug_assert_with_mut_call = "warn"
 
 [workspace.dependencies]
 # The units.
+tutti-audio-paging = { git = "https://github.com/tutti-audio/tutti-stream", rev = "b80caa0700b3b7e8d0f438b76d36df704e079871", version = "0.1.0" }
 tutti-units = { git = "https://github.com/tutti-audio/tutti-units", rev = "f0a7c0fdd3444e0ad59b3afc95d71bbbfd9cc3ce", version = "0.1.0", default-features = false }
 # The MPE receiver and the tuning room it takes; a dev-dependency only.
 tutti-general-midi = { git = "https://github.com/tutti-audio/tutti-midi-spec", rev = "c6425e6bbc525d5c8528a6f0a3ff0339cd94ae9d", version = "0.1.0", features = ["receiver", "mpe"] }
@@ -48,7 +49,6 @@ tutti-buffers = { git = "https://github.com/tutti-audio/tutti-buffers", rev = "7
 # `tutti-sfz`: the voice's parts.
 tutti-dsp-noise = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "fab542eff742985a8953c2ebc37490fa46b9a261", version = "0.1.0" }
 tutti-dsp-nonlinear = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "fab542eff742985a8953c2ebc37490fa46b9a261", version = "0.1.0" }
-tutti-dsp-paging = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "fab542eff742985a8953c2ebc37490fa46b9a261", version = "0.1.0" }
 tutti-dsp-oscillator = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "fab542eff742985a8953c2ebc37490fa46b9a261", version = "0.1.0" }
 tutti-dsp-quantization = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "fab542eff742985a8953c2ebc37490fa46b9a261", version = "0.1.0" }
 tutti-dsp-section = { git = "https://github.com/tutti-audio/tutti-dsp", rev = "fab542eff742985a8953c2ebc37490fa46b9a261", version = "0.1.0" }

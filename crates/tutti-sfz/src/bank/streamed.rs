@@ -9,7 +9,7 @@ use core::fmt;
 use core::ops::Range;
 
 use tutti_audio_file::io::{Read, Seek, SeekFrom};
-use tutti_dsp_paging::{AnyPage, PagedSample, SampleId, StreamSettings};
+use tutti_audio_paging::{AnyPage, PagedSample, SampleId, StreamSettings};
 use tutti_sfz_file::{Region, SampleRef, Sfz, Text};
 use tutti_units::{SampleRate, Samples};
 
@@ -254,7 +254,7 @@ impl<S: SampleSource> BankLoader<S> {
     /// of page slots of its own. After each block, ask where the voice is
     /// ([`Voice::playhead`](crate::Voice::playhead)) and what it reads next
     /// ([`SincTables::upcoming`](crate::SincTables::upcoming)). A `WindowPlanner` of
-    /// `tutti-dsp-paging` says which pages those are. Load them off the audio thread and hand them
+    /// `tutti-audio-paging` says which pages those are. Load them off the audio thread and hand them
     /// over between blocks.
     ///
     /// A frame that is not there in time is *late*. The voice slides to silence, keeps its time,
@@ -296,7 +296,7 @@ impl<S: SampleSource> BankLoader<S> {
     /// #     tutti_wav::encode(&AudioBuf::from_mono(SampleRate::HZ_48000, &samples)).unwrap()
     /// # }
     /// #
-    /// # use tutti_dsp_paging::{AnyPage, WindowPlanner, WindowStep};
+    /// # use tutti_audio_paging::{AnyPage, WindowPlanner, WindowStep};
     /// # use tutti_sfz::{BankLoader, SampleId, StreamSettings, Window};
     /// # use tutti_units::Samples;
     /// # pub fn main() -> Result<(), Box<dyn std::error::Error>> {

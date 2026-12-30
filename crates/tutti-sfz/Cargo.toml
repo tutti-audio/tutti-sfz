@@ -28,7 +28,7 @@ std = [
 serde = [
     "dep:serde",
     "tutti-units/serde",
-    "tutti-dsp-paging/serde",
+    "tutti-audio-paging/serde",
     "tutti-sfz-file/serde",
     "tutti-buffers/serde",
     "tutti-dsp-sample/serde",
@@ -55,7 +55,7 @@ tutti-dsp-interpolation = { workspace = true }
 tutti-dsp-noise = { workspace = true }
 tutti-dsp-nonlinear = { workspace = true }
 tutti-dsp-oscillator = { workspace = true }
-tutti-dsp-paging = { workspace = true }
+tutti-audio-paging = { workspace = true }
 tutti-dsp-quantization = { workspace = true }
 tutti-dsp-sample = { workspace = true }
 tutti-dsp-section = { workspace = true }

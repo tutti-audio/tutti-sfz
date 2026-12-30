@@ -4,7 +4,7 @@
 use alloc::vec::Vec;
 use core::ops::Range;
 
-use tutti_dsp_paging::Lead;
+use tutti_audio_paging::Lead;
 use tutti_sfz_file::{Amount, Combine, End, LoopType, PlayDirection, Region, Source};
 use tutti_units::{Real, SampleRate};
 

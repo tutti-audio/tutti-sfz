@@ -3,12 +3,12 @@
 
 use std::ops::Range;
 
+use tutti_audio_paging::{
+    AnyPage, PageSample, PagedSample, SampleId, Window, WindowPlanner, WindowStep,
+};
 use tutti_buffers::{
     AudioBuf, ChannelCount, ChannelMap, I24, Interleaved, Origin, PlanesBuf, Sample, SampleFormat,
     SignalSpec,
-};
-use tutti_dsp_paging::{
-    AnyPage, PageSample, PagedSample, SampleId, Window, WindowPlanner, WindowStep,
 };
 use tutti_sfz::{SampleFile, SampleFileError, SkipReason, SliceReader};
 use tutti_units::{SampleRate, Samples};
