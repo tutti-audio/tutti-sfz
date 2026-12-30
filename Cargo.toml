@@ -37,12 +37,12 @@ debug_assert_with_mut_call = "warn"
 # The units.
 tutti-units = { git = "https://github.com/tutti-audio/tutti-units", rev = "f0a7c0fdd3444e0ad59b3afc95d71bbbfd9cc3ce", version = "0.1.0", default-features = false }
 # The MPE receiver and the tuning room it takes; a dev-dependency only.
-tutti-general-midi = { git = "https://github.com/tutti-audio/tutti-midi-spec", rev = "fa7a52254d836f8726f45ec2e46222993d77c5d0", version = "0.1.0", features = ["receiver", "mpe"] }
-tutti-universal-sysex = { git = "https://github.com/tutti-audio/tutti-midi-spec", rev = "fa7a52254d836f8726f45ec2e46222993d77c5d0", version = "0.1.0" }
+tutti-general-midi = { git = "https://github.com/tutti-audio/tutti-midi-spec", rev = "c6425e6bbc525d5c8528a6f0a3ff0339cd94ae9d", version = "0.1.0", features = ["receiver", "mpe"] }
+tutti-universal-sysex = { git = "https://github.com/tutti-audio/tutti-midi-spec", rev = "c6425e6bbc525d5c8528a6f0a3ff0339cd94ae9d", version = "0.1.0" }
 # `Receiver`, whose channels `ReceivedChannel` reads.
-tutti-midi-receiver = { git = "https://github.com/tutti-audio/tutti-midi-spec", rev = "fa7a52254d836f8726f45ec2e46222993d77c5d0", version = "0.1.0" }
+tutti-midi-receiver = { git = "https://github.com/tutti-audio/tutti-midi-spec", rev = "c6425e6bbc525d5c8528a6f0a3ff0339cd94ae9d", version = "0.1.0" }
 # `U7` and `NoteNumber`.
-tutti-midi1 = { git = "https://github.com/tutti-audio/tutti-midi-spec", rev = "fa7a52254d836f8726f45ec2e46222993d77c5d0", version = "0.1.0", default-features = false }
+tutti-midi1 = { git = "https://github.com/tutti-audio/tutti-midi-spec", rev = "c6425e6bbc525d5c8528a6f0a3ff0339cd94ae9d", version = "0.1.0", default-features = false }
 # `tutti-sfz`: the sample planes a bank holds and a voice reads.
 tutti-buffers = { git = "https://github.com/tutti-audio/tutti-buffers", rev = "765206c9556367797281fd84a41c139a659fa195", version = "0.1.0", default-features = false }
 # `tutti-sfz`: the voice's parts.
