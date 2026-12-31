@@ -85,8 +85,9 @@ pub struct Inputs<'a, W, F> {
     pub sinc: &'a SincTables<F>,
     /// The pages of the voice's sample that are not in memory with the bank, where it is
     /// streamed. A frame in neither is late: the voice slides to silence over 64 frames and
-    /// fades back in over 64 once it is there, and [`Voice::missing`] counts the frames in
-    /// between. A bank that was loaded whole reads none of it: an empty [`Window::new`] does.
+    /// fades back in over 64 once it is there, and [`Voice::missing`] counts the frames of the
+    /// slide, of the silence and of the fade back. A bank that was loaded whole reads none of
+    /// it: an empty [`Window::new`] does.
     pub window: &'a Window,
 }
 
@@ -641,8 +642,11 @@ impl<F: Float + SamplePoint<F>> Voice<F> {
 
     /// Returns how many frames of output were given in place of a recording not yet in memory.
     ///
-    /// They are the frames of a slide to silence, and the silence after it. It stays at 0 for a
-    /// bank loaded whole.
+    /// They are the frames of a slide to silence, of the silence after it, and of the fade back
+    /// but for its last, which is at full level. Past a sample's end only those of a slide still
+    /// under way count. A region's filter goes on from
+    /// what it was given, so what comes after these frames can differ for as long as it rings,
+    /// and is not counted. It stays at 0 for a bank loaded whole.
     pub fn missing(&self) -> Samples {
         Samples::new(self.missing)
     }
@@ -1012,7 +1016,8 @@ impl<F: Float + SamplePoint<F>> Voice<F> {
 
 /// Reads `left.len()` frames, at most [`PERIOD`], of what the bank keeps of the sample `id`: of
 /// its planes where it has all of it, and else through `window`, marking in `missing` the frames
-/// that read one in neither. A frame the sample has not is silence.
+/// that read one in neither. A frame the sample has not is silence. Returns how many frames, from
+/// the first, the sample has.
 fn read_kept<F: Float, S: PageSample + SamplePoint<F>>(
     reader: &mut SampleReader,
     kept: &Stored<S>,
@@ -1022,21 +1027,28 @@ fn read_kept<F: Float, S: PageSample + SamplePoint<F>>(
     left: &mut [F],
     right: &mut [F],
     missing: &mut [bool],
-) {
+) -> Samples {
+    let mut within = Samples::ZERO;
     // The sample has the length and width of the reader's, so neither read is refused. They give
     // the same output; `read` over planes is the faster.
     let channels = kept.channels();
     match kept.all() {
         Some(planes) => read(channels, left, right, |modulation, out| {
-            let _ = reader.read(planes, interpolation, rate, modulation, out);
+            if let Ok(read) = reader.read(planes, interpolation, rate, modulation, out) {
+                within = read.frames;
+            }
         }),
         None => {
             let view = window.view(id, kept);
             read(channels, left, right, |modulation, out| {
-                let _ = reader.read_from(&view, interpolation, rate, modulation, out, missing);
+                let read = reader.read_from(&view, interpolation, rate, modulation, out, missing);
+                if let Ok(read) = read {
+                    within = read.frames;
+                }
             });
         }
     }
+    within
 }
 
 /// Fills `left` and `right`, at most [`PERIOD`] frames, from the block of one or two channels
@@ -1974,18 +1986,23 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
                     }
                 }
                 let (l, r) = (&mut left[done..done + m], &mut right[done..done + m]);
+                // The frames of the chunk that the sample has.
+                let within;
                 match &sample.frames {
                     Frames::I16(p) => {
                         let m = &mut missing[..m];
-                        read_kept::<F, _>(reader, p, (window, id), interpolation, speed, l, r, m);
+                        let at = (window, id);
+                        within = read_kept::<F, _>(reader, p, at, interpolation, speed, l, r, m);
                     }
                     Frames::I24(p) => {
                         let m = &mut missing[..m];
-                        read_kept::<F, _>(reader, p, (window, id), interpolation, speed, l, r, m);
+                        let at = (window, id);
+                        within = read_kept::<F, _>(reader, p, at, interpolation, speed, l, r, m);
                     }
                     Frames::I32(p) => {
                         let m = &mut missing[..m];
-                        read_kept::<F, _>(reader, p, (window, id), interpolation, speed, l, r, m);
+                        let at = (window, id);
+                        within = read_kept::<F, _>(reader, p, at, interpolation, speed, l, r, m);
                     }
                     Frames::F32(p) => {
                         // 32-bit data is read as 32-bit and widened, which is exact.
@@ -1993,7 +2010,8 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
                         let mut b = [0.0_f32; PERIOD];
                         let (a_m, b_m) = (&mut a[..m], &mut b[..m]);
                         let m = &mut missing[..m];
-                        read_kept::<f32, _>(reader, p, (window, id), single, speed, a_m, b_m, m);
+                        let at = (window, id);
+                        within = read_kept::<f32, _>(reader, p, at, single, speed, a_m, b_m, m);
                         for (out, x) in l.iter_mut().zip(a) {
                             *out = F::from_design(f64::from(x));
                         }
@@ -2003,7 +2021,7 @@ impl<F: Float + SamplePoint<F>> Playing<F> {
                     }
                 }
                 let (l, r) = (&mut left[done..done + m], &mut right[done..done + m]);
-                *lost += self.late.apply([l, r], &missing[..m]);
+                *lost += self.late.apply([l, r], &missing[..m], within);
                 done += m;
             }
             // A sample that ends during a slide ends after it.

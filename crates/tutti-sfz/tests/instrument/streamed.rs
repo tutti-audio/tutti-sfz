@@ -719,7 +719,7 @@ const STILL: &str = "<region> sample=a.wav pitch_keycenter=60 key=60 bend_up=0 b
 const LATE_FROM: usize = LEAD + 2;
 
 /// A voice whose first page is not there slides from the last frame to silence over 64 frames,
-/// counts what it gives in the sample's place, and fades back in over 64 once the page comes,
+/// counts what differs from the sample's, and fades back in over 64 once the page comes,
 /// having kept its time; a slide runs to its end, and a fade in cut short slides from where it
 /// was. The frames of its blocks change none of it.
 #[test]
@@ -765,7 +765,8 @@ fn a_late_page_slides_to_silence_and_fades_back() {
                     "page at {arrives}, blocks of {block}, frame {t}: {x}, expected {w}"
                 );
             }
-            assert_eq!(play.voice.missing().get(), back - LATE_FROM);
+            // The fade back counts too, but for its last frame, which is at full level.
+            assert_eq!(play.voice.missing().get(), back - LATE_FROM + 63);
         }
     }
 }
@@ -914,4 +915,40 @@ fn a_file_read_before_streaming_is_listed_whole() {
     let bank = loader.streamed(settings()).run().unwrap();
     let whole: Vec<&[u8]> = bank.whole().iter().map(|w| w.path.as_bytes()).collect();
     assert_eq!(whole, [b"a.wav"]);
+}
+
+/// A page that comes shortly before a sample ends, or never: past the end the sample is silence,
+/// so no frame there is counted, and the count does not turn on the blocks.
+#[test]
+fn a_late_page_counts_no_frame_past_the_end_of_the_sample() {
+    const END: usize = 100_000;
+    let files = Files::with([("a.wav", counting(END))]);
+    let text = unity(STILL);
+    // How many frames before the end the page comes.
+    for short in [0, 1, 10, 40, 100] {
+        // With the page, the frames up to it and then those of the fade back but for its last.
+        let want = END - short - LATE_FROM + short.min(63);
+        for block in [1, 7, 64, 4_096] {
+            let mut play = Play::<f32>::new(streamed(&text, &files), 60);
+            let mut at = 0;
+            while at < END + 200 {
+                let to = if at < END - short {
+                    END - short
+                } else {
+                    END + 200
+                };
+                if at == END - short && short > 0 {
+                    play.feed(2_000);
+                }
+                let frames = block.min(to - at);
+                play.render(frames);
+                at += frames;
+            }
+            assert_eq!(
+                play.voice.missing().get(),
+                want,
+                "page {short} frames before the end, blocks of {block}"
+            );
+        }
+    }
 }
