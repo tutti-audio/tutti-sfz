@@ -38,12 +38,12 @@ debug_assert_with_mut_call = "warn"
 tutti-audio-paging = { git = "https://github.com/tutti-audio/tutti-stream", rev = "f711ecdb32e29476fe094e46528510ddc60b1585", version = "0.1.0" }
 tutti-units = { git = "https://github.com/tutti-audio/tutti-units", rev = "24ba525b9a434a57e5b8e8b2bfd4e7b78acabacd", version = "0.1.0", default-features = false }
 # The MPE receiver and the tuning room it takes; a dev-dependency only.
-tutti-general-midi = { git = "https://github.com/tutti-audio/tutti-midi-spec", rev = "bdb67f1f619681c431649ad9d75385a131674927", version = "0.1.0", features = ["receiver", "mpe"] }
-tutti-universal-sysex = { git = "https://github.com/tutti-audio/tutti-midi-spec", rev = "bdb67f1f619681c431649ad9d75385a131674927", version = "0.1.0" }
+tutti-general-midi = { git = "https://github.com/tutti-audio/tutti-midi-spec", rev = "7c6fc5cb7471c6b4287ac26f059daa3e6f0cc3a5", version = "0.1.0", features = ["receiver", "mpe"] }
+tutti-universal-sysex = { git = "https://github.com/tutti-audio/tutti-midi-spec", rev = "7c6fc5cb7471c6b4287ac26f059daa3e6f0cc3a5", version = "0.1.0" }
 # `Receiver`, whose channels `ReceivedChannel` reads.
-tutti-midi-receiver = { git = "https://github.com/tutti-audio/tutti-midi-spec", rev = "bdb67f1f619681c431649ad9d75385a131674927", version = "0.1.0" }
+tutti-midi-receiver = { git = "https://github.com/tutti-audio/tutti-midi-spec", rev = "7c6fc5cb7471c6b4287ac26f059daa3e6f0cc3a5", version = "0.1.0" }
 # `U7` and `NoteNumber`.
-tutti-midi1 = { git = "https://github.com/tutti-audio/tutti-midi-spec", rev = "bdb67f1f619681c431649ad9d75385a131674927", version = "0.1.0", default-features = false }
+tutti-midi1 = { git = "https://github.com/tutti-audio/tutti-midi-spec", rev = "7c6fc5cb7471c6b4287ac26f059daa3e6f0cc3a5", version = "0.1.0", default-features = false }
 # `tutti-sfz`: the sample planes a bank holds and a voice reads.
 tutti-buffers = { git = "https://github.com/tutti-audio/tutti-buffers", rev = "b28fc9a5ffcd74b8111ba8ce1a87e74abc8cf7b2", version = "0.1.0", default-features = false }
 # `tutti-sfz`: the voice's parts.
